@@ -152,7 +152,7 @@ class FloatService : Service() {
         val m = JSONObject().put("role", "user").put("text", text)
         if (img != null) m.put("img", img)
         val body = JSONObject().put("messages", JSONArray().put(m)).put("edit", false)
-        val c = URL(getString(R.string.server_url).trimEnd('/') + "/api/chat").openConnection() as HttpURLConnection
+        val c = URL((getSharedPreferences("mhx", 0).getString("server", null) ?: getString(R.string.server_url)).trim().trimEnd('/') + "/api/chat").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.connectTimeout = 20000; c.readTimeout = 120000; c.doOutput = true
         c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("X-Token", tok)
         c.outputStream.use { it.write(body.toString().toByteArray()) }
