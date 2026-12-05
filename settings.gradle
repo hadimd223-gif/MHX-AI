@@ -1,24 +1,4 @@
-pluginManagement {
-    repositories {
-        google()
-        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-        mavenCentral()
-        gradlePluginPortal()
-    }
-    resolutionStrategy {
-        eachPlugin {
-            if (requested.id.id == 'org.jetbrains.kotlin.android') {
-                useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:${requested.version}")
-            }
-        }
-    }
-}
-dependencyResolutionManagement {
-    repositories {
-        google()
-        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-        mavenCentral()
-    }
-}
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = "MHXAI"
 include ':app'

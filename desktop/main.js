@@ -6,7 +6,7 @@ app.whenReady().then(() => {
     const s = await desktopCapturer.getSources({ types: ['screen'] });
     cb({ video: s[0] });
   });
-  const w = new BrowserWindow({ width: 1100, height: 780, backgroundColor: '#0d0a1d', autoHideMenuBar: true });
+  const w = new BrowserWindow({ width: 1100, height: 780, backgroundColor: '#000000', autoHideMenuBar: true });
   w.loadURL(serverUrl);
 });
 app.on('window-all-closed', () => app.quit());

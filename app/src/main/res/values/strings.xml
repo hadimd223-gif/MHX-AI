@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">MHX AI</string>
     <!-- CHANGE THIS to your hosted server address, e.g. https://ai.yoursite.com -->
-    <string name="server_url">https://zkeftuyj7t.apps.bot-hosting.cloud</string>
+    <string name="server_url">https://YOUR-SERVER.com</string>
+    <string name="access_desc">Lets MHX AI open apps, tap buttons and type for you when you give a voice command.</string>
 </resources>

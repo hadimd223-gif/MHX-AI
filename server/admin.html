@@ -1,39 +1,152 @@
 <!doctype html>
-<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MHX AI Admin</title><link rel="icon" href="/icon.png">
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MHX AI · অ্যাডমিন</title><link rel="icon" href="/icon.png"><meta name="theme-color" content="#0a0716">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0f0b1e;--card:#1a1433;--line:#31285a;--tx:#efeaff;--mu:#9a90c4;--v:#7c5cff;--g:#ffbf8c}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#2a1c63,transparent),var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Bengali",sans-serif;padding:20px}
-.w{max-width:900px;margin:auto}h1{margin:0 0 4px}h2{margin:0 0 12px;font-size:17px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
-input{background:#120d28;border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:10px 12px;font:inherit;max-width:100%}
-button{background:var(--v);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;cursor:pointer}
-button.g{background:var(--g);color:#2a1500}button.d{background:#3a1c35;color:#ff9ab3;padding:6px 10px}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{color:var(--mu);font-weight:500}
-.tbl{overflow-x:auto}code{background:#120d28;padding:2px 7px;border-radius:6px;user-select:all}.ok{color:#7be0a4}.no{color:#ff9ab3}
-#out{margin-top:10px;color:var(--g);font-size:16px}
+:root{--bg:#0a0716;--p:#150f2b;--p2:#1d1540;--line:#2f2560;--tx:#f3efff;--mu:#a095cf;--v:#7c5cff;--v2:#b9a3ff;--g:#ffc08f;--ok:#7be0a4;--no:#ff9ab3;--e:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--tx);font:15px/1.6 "Hind Siliguri",system-ui,"Noto Sans Bengali",sans-serif;padding:max(18px,env(safe-area-inset-top)) 16px 40px}
+body:before,body:after{content:"";position:fixed;width:55vmax;height:55vmax;border-radius:50%;filter:blur(90px);opacity:.3;z-index:-1;pointer-events:none}
+body:before{background:#4a2bd6;top:-28vmax;right:-18vmax}body:after{background:#a1337e;bottom:-34vmax;left:-24vmax;opacity:.2}
+button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
+input{font:inherit;color:var(--tx);background:#0f0a24;border:1px solid var(--line);border-radius:12px;padding:11px 13px;outline:none;max-width:100%;transition:border-color .2s,box-shadow .2s}
+input:focus{border-color:var(--v2);box-shadow:0 0 0 3px rgba(124,92,255,.22)}
+:focus-visible{outline:2px solid var(--v2);outline-offset:2px}
+svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.w{max-width:1000px;margin:auto}
+.btn{background:linear-gradient(135deg,#7c5cff,#a24bff);border-radius:12px;padding:11px 18px;font-weight:600;display:inline-flex;gap:7px;align-items:center;justify-content:center;box-shadow:0 8px 22px -8px rgba(124,92,255,.8);transition:transform .15s var(--e),filter .2s}
+.btn:hover{filter:brightness(1.1)}.btn:active{transform:scale(.97)}.btn:disabled{opacity:.5}
+.btn.g{background:linear-gradient(135deg,#ffc08f,#ff9aa8);color:#2b1300;box-shadow:0 8px 22px -8px rgba(255,170,150,.7)}
+.btn.gh{background:var(--p2);border:1px solid var(--line);box-shadow:none}
+.sm{padding:6px 10px;font-size:13px;border-radius:9px}
+.ic{width:32px;height:32px;border-radius:9px;display:inline-grid;place-items:center;color:var(--mu);transition:background .15s,color .15s}
+.ic:hover{background:var(--p2);color:var(--tx)}.ic.d:hover{background:#3a1c35;color:var(--no)}
+/* login */
+#lg{min-height:90vh;display:grid;place-items:center}
+.lc{width:min(400px,100%);padding:34px 28px;background:rgba(21,15,43,.75);backdrop-filter:blur(22px);border:1px solid var(--line);border-radius:28px;text-align:center;box-shadow:0 30px 80px -30px #000;animation:rise .6s var(--e) both}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+.lc img{width:64px;height:64px;border-radius:20px;box-shadow:0 0 0 1px var(--line),0 16px 40px -8px rgba(124,92,255,.9)}
+.lc h1{margin:14px 0 2px;font-size:24px}.lc p{margin:0 0 20px;color:var(--mu);font-size:14px}
+.lc input{width:100%;text-align:center;margin-bottom:12px;padding:13px}
+#le{color:var(--no);min-height:24px;font-size:14px}
+/* top bar */
+.top{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+.top img{width:42px;height:42px;border-radius:13px}
+.top h1{margin:0;font-size:22px;line-height:1.2}.top small{color:var(--mu)}.top .sp{flex:1}
+.crown{font-size:11px;padding:2px 9px;border-radius:99px;background:linear-gradient(135deg,#ffc08f,#ff9aa8);color:#2b1300;font-weight:700;margin-left:6px;vertical-align:2px}
+/* stats */
+.st{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.s{padding:16px 18px;border:1px solid var(--line);border-radius:18px;background:rgba(21,15,43,.75);position:relative;overflow:hidden}
+.s:before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,var(--c,#7c5cff),transparent)}
+.s b{display:block;font-size:30px;line-height:1.2;font-weight:700}.s span{color:var(--mu);font-size:13.5px}
+/* cards */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.card{background:rgba(21,15,43,.78);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:22px;padding:20px;min-width:0}
+.card h2{margin:0 0 4px;font-size:17px;display:flex;gap:8px;align-items:center}.card h2 svg{color:var(--v2)}.card.vip h2 svg{color:var(--g)}
+.hint{color:var(--mu);font-size:13px;margin:0 0 14px}
+.lbl{font-size:13px;color:var(--mu);margin:12px 0 6px;display:block}
+.pre{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.pre button{padding:5px 12px;border-radius:99px;border:1px solid var(--line);font-size:13px;color:var(--mu);transition:.15s}
+.pre button:hover,.pre button.on{background:var(--v);border-color:var(--v);color:#fff}
+.card.vip .pre button:hover,.card.vip .pre button.on{background:var(--g);border-color:var(--g);color:#2b1300}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.res{margin-top:14px;padding:13px 15px;border:1px dashed var(--v2);border-radius:14px;background:rgba(124,92,255,.08);display:none;animation:rise .4s var(--e) both}
+.res.on{display:block}.res div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0}.res span{color:var(--mu);font-size:13px}
+code{background:#0c0820;border:1px solid var(--line);padding:2px 9px;border-radius:8px;font:13.5px ui-monospace,Menlo,Consolas,monospace;user-select:all;cursor:pointer;letter-spacing:.5px}
+/* tables */
+.hd{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.hd h2{flex:1;margin:0;font-size:17px;display:flex;gap:8px;align-items:center}.hd h2 svg{color:var(--v2)}
+.hd input{width:210px;padding:8px 12px;font-size:14px}
+.tbl{overflow-x:auto;margin:0 -6px}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:620px}
+th{text-align:left;color:var(--mu);font-weight:500;font-size:12.5px;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 8px;border-bottom:1px solid rgba(47,37,96,.55);vertical-align:middle}
+tr:hover td{background:rgba(124,92,255,.06)}tr:last-child td{border-bottom:0}
+.bd{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12.5px;white-space:nowrap}
+.bd.ok{background:rgba(123,224,164,.12);color:var(--ok)}.bd.no{background:rgba(255,154,179,.12);color:var(--no)}.bd.mu{background:#241b4d;color:var(--mu)}.bd.g{background:rgba(255,192,143,.14);color:var(--g)}
+.emp{text-align:center;color:var(--mu);padding:26px 0}
+#toast{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#241b4d;border:1px solid var(--v2);padding:9px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.3s var(--e);z-index:50}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.hd input{width:100%}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 </style></head><body><div class="w">
-<h1>MHX AI · অ্যাডমিন</h1><div style="color:var(--mu)">ইউজার আইডি ও VIP কি তৈরি এবং পরিচালনা করুন</div>
-<div class="card" id="lg"><h2>অ্যাডমিন পাসওয়ার্ড</h2><div class="row"><input id="pw" type="password" placeholder="পাসওয়ার্ড"><button onclick="go()">প্রবেশ করুন</button></div><div id="le" class="no"></div></div>
-<div id="app" hidden>
-<div class="card"><h2>নতুন ইউজার আইডি (৬ ডিজিট)</h2><div class="row"><input id="ud" type="number" min="1" value="30" style="width:110px"> দিন <input id="un" placeholder="নোট / নাম (ঐচ্ছিক)"><button onclick="mkU()">আইডি তৈরি করুন</button></div>
-<div style="color:var(--mu);font-size:13px;margin-top:6px">মেয়াদ ইউজারের প্রথম লগইন থেকে শুরু হয়।</div></div>
-<div class="card"><h2>নতুন VIP Key</h2><div class="row"><input id="vd" type="number" min="1" value="30" style="width:110px"> দিন <button class="g" onclick="mkV()">VIP Key তৈরি করুন</button></div><div id="out"></div></div>
-<div class="card"><h2>ইউজার তালিকা</h2><div class="tbl"><table id="ut"></table></div></div>
-<div class="card"><h2>VIP Key তালিকা</h2><div class="tbl"><table id="vt"></table></div></div>
+
+<div id="lg"><div class="lc">
+  <img src="/icon.png" alt="">
+  <h1>MHX AI অ্যাডমিন</h1><p>চালিয়ে যেতে অ্যাডমিন পাসওয়ার্ড দিন</p>
+  <input id="pw" type="password" placeholder="পাসওয়ার্ড" autocomplete="current-password">
+  <div id="le"></div>
+  <button class="btn" id="gob" style="width:100%">প্রবেশ করুন</button>
 </div></div>
+
+<div id="app" hidden>
+  <div class="top"><img src="/icon.png" alt=""><div><h1>MHX AI<span class="crown">ADMIN</span></h1><small>ইউজার আইডি ও VIP Key পরিচালনা</small></div><div class="sp"></div>
+    <button class="btn gh sm" id="rf"></button><button class="btn gh sm" id="lo"></button></div>
+
+  <div class="st" id="st"></div>
+
+  <div class="grid">
+    <div class="card"><h2 id="h1"></h2><p class="hint">মেয়াদ ইউজারের প্রথম লগইন থেকে শুরু হয়।</p>
+      <span class="lbl">মেয়াদ (দিন)</span>
+      <div class="pre" data-t="ud"><button data-d="7">৭</button><button data-d="30" class="on">৩০</button><button data-d="90">৯০</button><button data-d="180">১৮০</button><button data-d="365">৩৬৫</button></div>
+      <input id="ud" type="number" min="1" value="30" style="width:120px">
+      <span class="lbl">নোট / নাম (ঐচ্ছিক)</span>
+      <div class="row"><input id="un" placeholder="যেমন: রহিম ভাই" maxlength="60" style="flex:1;min-width:150px"><button class="btn" id="bu"></button></div>
+      <div class="res" id="ru"></div></div>
+
+    <div class="card vip"><h2 id="h2"></h2><p class="hint">কাস্টম ইনস্ট্রাকশন ও AI মেমরি আনলক করে। একটি Key একবারই ব্যবহার করা যায়।</p>
+      <span class="lbl">VIP মেয়াদ (দিন)</span>
+      <div class="pre" data-t="vd"><button data-d="7">৭</button><button data-d="30" class="on">৩০</button><button data-d="90">৯০</button><button data-d="180">১৮০</button><button data-d="365">৩৬৫</button></div>
+      <input id="vd" type="number" min="1" value="30" style="width:120px">
+      <div style="margin-top:14px"><button class="btn g" id="bv"></button></div>
+      <div class="res" id="rv"></div></div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px"><div class="hd"><h2 id="h3"></h2><input id="q1" placeholder="আইডি বা নোট খুঁজুন…"></div><div class="tbl"><table id="ut"></table></div></div>
+  <div class="card"><div class="hd"><h2 id="h4"></h2><input id="q2" placeholder="Key খুঁজুন…"></div><div class="tbl"><table id="vt"></table></div></div>
+</div>
+<div id="toast"></div>
+</div>
 <script>
-let P=sessionStorage.p||'';const $=s=>document.getElementById(s);
-const f=t=>t?new Date(t*1000).toLocaleDateString('bn-BD'):'—';
-async function api(p,b){const r=await fetch('/api/admin/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Admin':P},body:JSON.stringify(b||{})});const j=await r.json();if(!r.ok)throw j.error;return j}
-async function go(){P=$('pw').value||P;try{await load();sessionStorage.p=P;$('lg').hidden=true;$('app').hidden=false}catch(e){$('le').textContent=e}}
-async function load(){const d=await api('list');
-$('ut').innerHTML='<tr><th>আইডি</th><th>অ্যাক্সেস কি</th><th>দিন</th><th>মেয়াদ শেষ</th><th>VIP</th><th>নোট</th><th></th></tr>'+Object.entries(d.users).map(([i,u])=>`<tr><td><code>${i}</code></td><td><code>${u.key}</code></td><td>${u.days}</td><td>${u.expires?(u.expires*1000<Date.now()?'<span class=no>'+f(u.expires)+'</span>':f(u.expires)):'লগইন হয়নি'}</td><td>${u.vip_until*1000>Date.now()?'<span class=ok>'+f(u.vip_until)+'</span>':'—'}</td><td>${(u.note||'').replace(/</g,'&lt;')}</td><td><button class=d onclick="del('${i}')">মুছুন</button></td></tr>`).join('');
-$('vt').innerHTML='<tr><th>VIP Key</th><th>দিন</th><th>অবস্থা</th><th></th></tr>'+Object.entries(d.vip).map(([k,v])=>`<tr><td><code>${k}</code></td><td>${v.days}</td><td>${v.used_by?'ব্যবহৃত: '+v.used_by:'অব্যবহৃত'}</td><td><button class=d onclick="delV('${k}')">মুছুন</button></td></tr>`).join('')}
-async function mkU(){try{const r=await api('user',{days:$('ud').value,note:$('un').value});$('out').innerHTML=`আইডি: <code>${r.id}</code> · অ্যাক্সেস কি: <code>${r.key}</code>`;load()}catch(e){alert(e)}}
-async function mkV(){try{const r=await api('vip',{days:$('vd').value});$('out').innerHTML=`VIP Key: <code>${r.key}</code>`;load()}catch(e){alert(e)}}
-async function del(i){if(confirm('মুছবেন?')){await api('user',{delete:i});load()}}
-async function delV(k){if(confirm('মুছবেন?')){await api('vip',{delete:k});load()}}
-if(P)go();$('pw').addEventListener('keydown',e=>e.key=='Enter'&&go());
+const $=s=>document.querySelector(s);
+const IC={user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c0-4 4-6 8-6s8 2 8 6',crown:'M3 8l4 4 5-7 5 7 4-4-2 11H5z',list:'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',key:'M15 7a4 4 0 1 1-3.5 6L4 20.5V17H7v-3h3l1.5-1.5',re:'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',out:'M9 4H5v16h4M16 8l4 4-4 4M20 12H9',plus:'M12 5v14M5 12h14',copy:'M9 9h10v11H9zM5 15V4h10',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13'};
+const ic=n=>`<svg viewBox="0 0 24 24"><path d="${IC[n]}"/></svg>`;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let P=sessionStorage.p||'',D={users:{},vip:{}};
+const bn=n=>String(n).replace(/\d/g,d=>'০১২৩৪৫৬৭৮৯'[d]);
+const f=t=>t?new Date(t*1000).toLocaleDateString('bn-BD',{day:'numeric',month:'short',year:'numeric'}):'—';
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2200)}
+async function api(p,b){const r=await fetch('/api/admin/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Admin':P},body:JSON.stringify(b||{})});let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw j.error||'সার্ভার ত্রুটি';return j}
+$('#h1').innerHTML=ic('user')+' নতুন ইউজার আইডি';$('#h2').innerHTML=ic('crown')+' নতুন VIP Key';$('#h3').innerHTML=ic('list')+' ইউজার তালিকা';$('#h4').innerHTML=ic('key')+' VIP Key তালিকা';
+$('#bu').innerHTML=ic('plus')+' আইডি তৈরি';$('#bv').innerHTML=ic('plus')+' VIP Key তৈরি';$('#rf').innerHTML=ic('re')+' রিফ্রেশ';$('#lo').innerHTML=ic('out')+' বের হন';
+async function go(){P=$('#pw').value||P;$('#gob').disabled=true;try{await load();sessionStorage.p=P;$('#lg').hidden=true;$('#app').hidden=false}catch(e){$('#le').textContent=e}$('#gob').disabled=false}
+$('#gob').onclick=go;$('#pw').addEventListener('keydown',e=>e.key=='Enter'&&go());
+$('#lo').onclick=()=>{sessionStorage.removeItem('p');location.reload()};
+$('#rf').onclick=async()=>{try{await load();toast('আপডেট হয়েছে')}catch(e){toast(e)}};
+document.querySelectorAll('.pre').forEach(g=>g.onclick=e=>{const b=e.target.closest('button');if(!b)return;g.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b));$('#'+g.dataset.t).value=b.dataset.d});
+['ud','vd'].forEach(i=>$('#'+i).oninput=e=>document.querySelector(`[data-t=${i}]`).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.d==e.target.value)));
+const cp=(t,m)=>navigator.clipboard.writeText(t).then(()=>toast(m||'কপি হয়েছে'));
+document.addEventListener('click',e=>{const c=e.target.closest('[data-c]');if(c)cp(c.dataset.c)});
+async function load(){D=await api('list');draw()}
+function draw(){const now=Date.now(),U=Object.entries(D.users||{}),V=Object.entries(D.vip||{});
+  const act=U.filter(([,u])=>!u.expires||u.expires*1000>now).length,vip=U.filter(([,u])=>u.vip_until*1000>now).length,free=V.filter(([,v])=>!v.used_by).length;
+  $('#st').innerHTML=[['মোট ইউজার',U.length,'#7c5cff'],['সক্রিয় ইউজার',act,'#7be0a4'],['VIP ইউজার',vip,'#ffc08f'],['অব্যবহৃত Key',free,'#ff9aa8']].map(([l,n,c])=>`<div class="s" style="--c:${c}"><b>${bn(n)}</b><span>${l}</span></div>`).join('');
+  const q1=$('#q1').value.trim().toLowerCase(),q2=$('#q2').value.trim().toLowerCase();
+  const ur=U.filter(([i,u])=>!q1||i.includes(q1)||(u.note||'').toLowerCase().includes(q1)).sort((a,b)=>(b[1].created||0)-(a[1].created||0));
+  $('#ut').innerHTML='<tr><th>আইডি</th><th>অ্যাক্সেস কি</th><th>দিন</th><th>অবস্থা</th><th>মেয়াদ শেষ</th><th>VIP</th><th>নোট</th><th></th></tr>'+(ur.map(([i,u])=>{
+    const st=!u.expires?'<span class="bd mu">লগইন হয়নি</span>':u.expires*1000>now?'<span class="bd ok">সক্রিয়</span>':'<span class="bd no">মেয়াদ শেষ</span>';
+    return `<tr><td><code data-c="${esc(i)}" title="কপি">${esc(i)}</code></td><td><code data-c="${esc(u.key)}" title="কপি">${esc(u.key)}</code></td><td>${bn(u.days)}</td><td>${st}</td><td>${f(u.expires)}</td><td>${u.vip_until*1000>now?`<span class="bd g">${f(u.vip_until)}</span>`:'—'}</td><td>${esc(u.note)}</td>
+    <td style="white-space:nowrap"><button class="ic" data-c="আইডি: ${esc(i)}\nঅ্যাক্সেস কি: ${esc(u.key)}" title="লগইন তথ্য কপি">${ic('copy')}</button><button class="ic d" data-du="${esc(i)}" title="মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="8" class="emp">কোনো ইউজার নেই</td></tr>');
+  const vr=V.filter(([k])=>!q2||k.toLowerCase().includes(q2)).sort((a,b)=>(b[1].created||0)-(a[1].created||0));
+  $('#vt').innerHTML='<tr><th>VIP Key</th><th>মেয়াদ</th><th>অবস্থা</th><th></th></tr>'+(vr.map(([k,v])=>`<tr><td><code data-c="${esc(k)}" title="কপি">${esc(k)}</code></td><td>${bn(v.days)} দিন</td><td>${v.used_by?`<span class="bd mu">ব্যবহৃত · ${esc(v.used_by)}</span>`:'<span class="bd ok">অব্যবহৃত</span>'}</td>
+    <td style="white-space:nowrap"><button class="ic" data-c="${esc(k)}" title="কপি">${ic('copy')}</button><button class="ic d" data-dv="${esc(k)}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="4" class="emp">কোনো VIP Key নেই</td></tr>')}
+$('#q1').oninput=$('#q2').oninput=draw;
+document.addEventListener('click',async e=>{const u=e.target.closest('[data-du]'),v=e.target.closest('[data-dv]');
+  try{if(u&&confirm('ইউজার '+u.dataset.du+' মুছে ফেলবেন?')){await api('user',{delete:u.dataset.du});await load();toast('মুছে ফেলা হয়েছে')}
+    if(v&&confirm('এই VIP Key মুছে ফেলবেন?')){await api('vip',{delete:v.dataset.dv});await load();toast('মুছে ফেলা হয়েছে')}}catch(x){toast(x)}});
+function show(id,rows){const e=$(id);e.innerHTML=rows.map(([l,v])=>`<div><span>${l}</span><code data-c="${esc(v)}">${esc(v)}</code></div>`).join('')+`<div style="padding-top:8px"><button class="btn gh sm" data-c="${esc(rows.map(r=>r[0]+': '+r[1]).join('\n'))}">${ic('copy')} সব কপি করুন</button></div>`;e.classList.add('on')}
+$('#bu').onclick=async()=>{$('#bu').disabled=true;try{const r=await api('user',{days:$('#ud').value,note:$('#un').value});show('#ru',[['আইডি',r.id],['অ্যাক্সেস কি',r.key]]);$('#un').value='';await load();toast('আইডি তৈরি হয়েছে')}catch(e){toast(e)}$('#bu').disabled=false};
+$('#bv').onclick=async()=>{$('#bv').disabled=true;try{const r=await api('vip',{days:$('#vd').value});show('#rv',[['VIP Key',r.key]]);await load();toast('VIP Key তৈরি হয়েছে')}catch(e){toast(e)}$('#bv').disabled=false};
+if(P)go();
 </script></body></html>

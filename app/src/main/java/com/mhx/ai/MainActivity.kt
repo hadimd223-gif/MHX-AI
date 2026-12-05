@@ -2,16 +2,14 @@ package com.mhx.ai
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
-import android.media.projection.MediaProjectionManager
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.*
-import android.widget.EditText
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -19,14 +17,10 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var camUri: Uri? = null
-    private val prefs by lazy { getSharedPreferences("mhx", 0) }
-
-    private fun serverUrl(): String = (prefs.getString("server", null) ?: getString(R.string.server_url)).trim().trimEnd('/')
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         web = WebView(this)
-        web.setBackgroundColor(0xFF0D0A1D.toInt())
         setContentView(web)
         web.settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true
@@ -35,9 +29,6 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "MHXAndroid")
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView?, u: String?) { saveToken() }
-            override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
-                if (r.isForMainFrame) showError(v)
-            }
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(r: PermissionRequest) { runOnUiThread { r.grant(r.resources) } }
@@ -58,52 +49,70 @@ class MainActivity : Activity() {
         val perms = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
         if (Build.VERSION.SDK_INT >= 23) requestPermissions(perms.toTypedArray(), 1)
-        if (serverUrl().contains("YOUR-SERVER")) askServer() else web.loadUrl(serverUrl())
+        web.loadUrl(getString(R.string.server_url))
     }
 
-    private fun askServer() {
-        val et = EditText(this)
-        et.hint = "https://your-server.bot-hosting.net"
-        et.setText(serverUrl().takeIf { !it.contains("YOUR-SERVER") } ?: "https://")
-        AlertDialog.Builder(this).setTitle("সার্ভারের ঠিকানা দিন").setView(et).setCancelable(false)
-            .setPositiveButton("সেভ") { _, _ ->
-                var u = et.text.toString().trim().trimEnd('/')
-                if (!u.startsWith("http")) u = "https://$u"
-                prefs.edit().putString("server", u).apply()
-                web.loadUrl(u)
-            }.show()
-    }
-
-    private fun showError(v: WebView) {
-        val html = "<html><body style='background:#0d0a1d;color:#fff;font-family:sans-serif;text-align:center;padding:40px'>" +
-            "<h2>সার্ভারে সংযোগ হয়নি</h2><p>ইন্টারনেট এবং সার্ভারের ঠিকানা ঠিক আছে কিনা দেখুন।</p>" +
-            "<p style='color:#9d93c9;word-break:break-all'>${serverUrl()}</p>" +
-            "<button style='padding:12px 22px;font-size:16px;margin:6px' onclick='MHXAndroid.reload()'>আবার চেষ্টা</button><br>" +
-            "<button style='padding:12px 22px;font-size:16px;margin:6px' onclick='MHXAndroid.changeServer()'>ঠিকানা বদলান</button></body></html>"
-        v.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
-    }
+    private var pendingSetup = false
 
     inner class Bridge {
-        @JavascriptInterface fun startFloat() { runOnUiThread { beginFloat() } }
-        @JavascriptInterface fun reload() { runOnUiThread { web.loadUrl(serverUrl()) } }
-        @JavascriptInterface fun changeServer() { runOnUiThread { askServer() } }
+        @JavascriptInterface fun startFloat() { runOnUiThread { pendingSetup = true; continueSetup() } }
+        @JavascriptInterface fun isReady(): Boolean = AssistService.instance != null && Settings.canDrawOverlays(this@MainActivity)
     }
 
-    private fun beginFloat() {
+    private fun accessEnabled(): Boolean {
+        if (AssistService.instance != null) return true
+        val v = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        return v.contains(packageName) && v.contains("AssistService")
+    }
+
+    /** Walks through every permission the assistant needs, one at a time, then starts the floating bubble. */
+    private fun continueSetup() {
+        if (!pendingSetup) return
         if (!Settings.canDrawOverlays(this)) {
-            startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), REQ_OVERLAY)
-        } else askCapture()
+            toast("Step 1/3: allow “Display over other apps”")
+            startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), REQ_OVERLAY); return
+        }
+        val need = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (need.isNotEmpty()) { requestPermissions(need.toTypedArray(), REQ_PERM); return }
+        if (!accessEnabled()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Step 3/3: Turn on MHX AI")
+                .setMessage("In the next screen open “MHX AI” (it may be under Installed apps or Downloaded apps) and switch it ON. This lets the assistant open apps, tap buttons and send messages for you.\n\nIf the switch is greyed out: open Settings → Apps → MHX AI → ⋮ menu → “Allow restricted settings”, then try again.")
+                .setPositiveButton("Open settings") { _, _ -> startActivityForResult(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), REQ_ACCESS) }
+                .setNegativeButton("Skip") { _, _ -> pendingSetup = false; startAssistant() }
+                .setOnCancelListener { pendingSetup = false }
+                .show()
+            return
+        }
+        pendingSetup = false; startAssistant()
     }
 
-    private fun askCapture() {
-        val m = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        startActivityForResult(m.createScreenCaptureIntent(), REQ_CAPTURE)
+    private fun startAssistant() {
+        saveToken()
+        val i = Intent(this, FloatService::class.java)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        toast("MHX AI assistant is on — tap the floating ✦ bubble")
+        moveTaskToBack(true)
     }
+
+    private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()
+
+    override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
+        super.onRequestPermissionsResult(c, p, r)
+        if (c == REQ_PERM) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { pendingSetup = false; toast("Microphone permission is needed for voice commands") }
+            else continueSetup()
+        }
+    }
+
+    override fun onResume() { super.onResume(); if (pendingSetup && Settings.canDrawOverlays(this) && accessEnabled()) continueSetup() }
 
     private fun saveToken() {
         web.evaluateJavascript("localStorage.getItem('mhxT')") { v ->
             val t = v?.trim('"')
-            if (!t.isNullOrEmpty() && t != "null") prefs.edit().putString("t", t).apply()
+            if (!t.isNullOrEmpty() && t != "null") getSharedPreferences("mhx", 0).edit().putString("t", t).apply()
         }
     }
 
@@ -119,17 +128,12 @@ class MainActivity : Activity() {
                 } else null
                 fileCb?.onReceiveValue(r); fileCb = null
             }
-            REQ_OVERLAY -> if (Settings.canDrawOverlays(this)) askCapture()
-            REQ_CAPTURE -> if (res == RESULT_OK && data != null) {
-                saveToken()
-                val i = Intent(this, FloatService::class.java).putExtra("code", res).putExtra("data", data)
-                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
-                moveTaskToBack(true)
-            }
+            REQ_OVERLAY -> if (Settings.canDrawOverlays(this)) continueSetup() else { pendingSetup = false; toast("Overlay permission is required for the floating assistant") }
+            REQ_ACCESS -> if (accessEnabled()) continueSetup() else { pendingSetup = false; toast("Accessibility is still off — tap ✦ to try again") }
         }
     }
 
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
 
-    companion object { const val REQ_FILE = 11; const val REQ_OVERLAY = 12; const val REQ_CAPTURE = 13 }
+    companion object { const val REQ_FILE = 11; const val REQ_OVERLAY = 12; const val REQ_ACCESS = 13; const val REQ_PERM = 14 }
 }
