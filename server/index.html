@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MHX AI</title>
+<link rel="icon" href="/icon.png"><meta name="theme-color" content="#0d0a1d">
+<style>
+:root{--bg:#0d0a1d;--p:#17112e;--p2:#211846;--line:#342a63;--tx:#f1edff;--mu:#9d93c9;--v:#7c5cff;--v2:#b49bff;--g:#ffc08f;--r:16px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(800px 500px at 85% -10%,#34207a 0%,transparent 60%),radial-gradient(600px 400px at -10% 110%,#3b1f5c 0%,transparent 60%),var(--bg);color:var(--tx);font:15px/1.6 system-ui,"Noto Sans Bengali",sans-serif;display:flex;flex-direction:column}
+button{font:inherit;cursor:pointer;border:0;color:inherit}
+input,textarea,select{font:inherit;color:var(--tx);background:#120d28;border:1px solid var(--line);border-radius:12px;padding:11px 13px;width:100%;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--v2)}
+.btn{background:linear-gradient(135deg,#7c5cff,#a24bff);border-radius:12px;padding:11px 18px;font-weight:600}
+.btn.gold{background:linear-gradient(135deg,#ffc08f,#ff9aa8);color:#2b1300}
+.btn.ghost{background:#241b4d}
+.logo{font-weight:800;letter-spacing:.5px;font-size:20px}
+.logo b{background:linear-gradient(120deg,#b49bff,#ffc08f);-webkit-background-clip:text;color:transparent}
+/* login */
+#login{margin:auto;width:min(420px,92vw);padding:30px 26px;background:rgba(23,17,46,.8);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:24px;text-align:center}
+#login h1{margin:6px 0 4px;font-size:34px}
+#login p{color:var(--mu);margin:0 0 20px}
+#login input{text-align:center;font-size:20px;letter-spacing:4px;margin-bottom:12px}
+#lerr{color:#ff9ab3;min-height:22px;font-size:14px}
+/* app */
+#app{display:none;flex:1;min-height:0;flex-direction:column;width:min(900px,100%);margin:auto}
+header{display:flex;align-items:center;gap:10px;padding:12px 14px;padding-top:max(12px,env(safe-area-inset-top))}
+header .sp{flex:1}
+.vipb{font-size:12px;padding:3px 10px;border-radius:99px;background:linear-gradient(135deg,#ffc08f,#ff9aa8);color:#2b1300;font-weight:700;display:none}
+.ib{width:42px;height:42px;border-radius:50%;background:#241b4d;border:1px solid var(--line);display:grid;place-items:center;font-size:18px}
+#av{background:linear-gradient(135deg,#7c5cff,#ff9aa8);font-weight:700}
+#msgs{flex:1;overflow-y:auto;padding:8px 14px 16px;display:flex;flex-direction:column;gap:12px}
+.m{max-width:86%;padding:11px 15px;border-radius:18px;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere}
+.m.u{align-self:flex-end;background:linear-gradient(135deg,#6b4cf0,#9a46f0);border-bottom-right-radius:6px}
+.m.a{align-self:flex-start;background:var(--p);border:1px solid var(--line);border-bottom-left-radius:6px}
+.m img{max-width:100%;border-radius:12px;display:block;margin-top:8px}
+.m code{background:#0d0a1d;padding:1px 6px;border-radius:6px}
+.m pre{background:#0d0a1d;padding:10px;border-radius:10px;overflow-x:auto;margin:6px 0}
+.tools{margin-top:6px}.tools button{background:#241b4d;border-radius:8px;padding:3px 10px;font-size:13px;color:var(--mu)}
+.empty{margin:auto;text-align:center;color:var(--mu);padding:20px}.empty h2{color:var(--tx);margin:0 0 6px}
+.dots span{display:inline-block;width:7px;height:7px;margin:0 2px;background:var(--v2);border-radius:50%;animation:b 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes b{50%{transform:translateY(-5px);opacity:.4}}
+/* composer */
+#comp{padding:8px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#prev{display:none;position:relative;width:84px;margin:0 0 8px 6px}
+#prev img{width:84px;height:84px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
+#prev button{position:absolute;top:-8px;right:-8px;width:24px;height:24px;border-radius:50%;background:#ff6f91}
+.bar{display:flex;gap:6px;align-items:flex-end;background:var(--p);border:1px solid var(--line);border-radius:24px;padding:6px}
+.bar textarea{border:0;background:transparent;resize:none;max-height:130px;padding:9px 6px}
+.bar .ib{width:40px;height:40px;flex:none;background:transparent;border:0}
+.bar .ib.on{background:linear-gradient(135deg,#ffc08f,#ff9aa8);color:#2b1300}
+#send{background:linear-gradient(135deg,#7c5cff,#a24bff)}
+/* modal */
+#modal{display:none;position:fixed;inset:0;background:rgba(5,3,15,.7);backdrop-filter:blur(6px);z-index:9;align-items:flex-end;justify-content:center}
+#modal .box{background:var(--p);border:1px solid var(--line);border-radius:24px 24px 0 0;width:min(520px,100%);max-height:90vh;overflow-y:auto;padding:22px}
+#modal label{display:block;color:var(--mu);font-size:13px;margin:14px 0 5px}
+.sec{border-top:1px solid var(--line);margin-top:18px;padding-top:6px}
+.sec h3{margin:12px 0 0;display:flex;align-items:center;gap:8px}
+.row{display:flex;gap:8px}
+.mem{font-size:13px;color:var(--mu);background:#120d28;border-radius:10px;padding:8px 12px;margin-top:8px}
+@media(min-width:700px){#modal{align-items:center}#modal .box{border-radius:24px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+
+<div id="login">
+  <img src="/logo.jpg" alt="MHX AI" style="width:230px;max-width:70%;border-radius:18px;margin-bottom:8px">
+  <p id="lsub">আপনার ৬ ডিজিটের ইউজার আইডি দিন</p>
+  <input id="lid" inputmode="numeric" maxlength="6" placeholder="••••••">
+  <input id="lkey" placeholder="অ্যাক্সেস কি" style="display:none;letter-spacing:2px">
+  <div id="lerr"></div>
+  <button class="btn" id="lbtn" style="width:100%">লগইন</button>
+</div>
+
+<div id="app">
+  <header>
+    <button class="ib" id="newchat" title="নতুন চ্যাট">✚</button>
+    <button class="ib" id="bfloat" title="ফ্লোটিং AI" style="display:none">◉</button>
+    <img src="/icon.png" alt="" style="width:34px;height:34px;border-radius:9px"><div class="logo"><b>MHX AI</b></div><span class="vipb" id="vipb">VIP</span>
+    <div class="sp"></div>
+    <button class="ib" id="av" title="প্রোফাইল">?</button>
+  </header>
+  <div id="msgs"></div>
+  <div id="comp">
+    <div id="prev"><img id="pimg"><button id="prm">✕</button></div>
+    <div class="bar">
+      <button class="ib" id="bimg" title="ছবি">🖼</button>
+      <button class="ib" id="bcam" title="ক্যামেরা">📷</button>
+      <button class="ib" id="bscr" title="স্ক্রিন">🖥</button>
+      <button class="ib" id="bedit" title="ছবি তৈরি/এডিট মোড">🎨</button>
+      <textarea id="inp" rows="1" placeholder="MHX AI কে কিছু জিজ্ঞেস করুন…"></textarea>
+      <button class="ib" id="bmic" title="ভয়েস">🎤</button>
+      <button class="ib" id="send">➤</button>
+    </div>
+  </div>
+  <input type="file" id="fimg" accept="image/*" hidden>
+  <input type="file" id="fcam" accept="image/*" capture="environment" hidden>
+</div>
+
+<div id="modal"><div class="box">
+  <div class="row" style="align-items:center"><h2 style="margin:0;flex:1">প্রোফাইল</h2><button class="ib" onclick="closeM()">✕</button></div>
+  <label>আপনার নাম</label><input id="pname" maxlength="40">
+  <label>AI এর ভয়েস</label>
+  <div class="row"><select id="pvoice"></select><button class="btn ghost" id="vtest">শুনুন</button></div>
+  <button class="btn" style="width:100%;margin-top:16px" id="psave">সেভ করুন</button>
+  <div class="sec">
+    <h3>👑 VIP</h3>
+    <div id="vstat" style="color:var(--mu);font-size:14px;margin:6px 0"></div>
+    <div class="row"><input id="vkey" placeholder="VIP Key দিন"><button class="btn gold" id="vact">Active</button></div>
+    <div id="vbox" style="display:none">
+      <label>কাস্টম ইনস্ট্রাকশন (AI সবসময় মানবে)</label>
+      <textarea id="pins" rows="3" placeholder="যেমন: তুমি আমাকে রিয়া ম্যাম বলে ডাকবে এবং সবসময় সম্মান দেখাবে"></textarea>
+      <div class="mem" id="pmem"></div>
+      <button class="btn ghost" id="mclr" style="margin-top:8px;padding:6px 12px;font-size:13px">মেমরি মুছুন</button>
+    </div>
+  </div>
+  <button class="btn ghost" style="width:100%;margin-top:20px" id="logout">লগআউট</button>
+</div></div>
+
+<script>
+const $=s=>document.querySelector(s);
+let T=localStorage.mhxT||'',U=null,H=[],IMG=null,EDIT=false,busy=false;
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function api(p,b){const r=await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Token':T},body:JSON.stringify(b||{})});let j={};try{j=await r.json()}catch(e){}
+  if(r.status==401&&T){logout(true)}if(!r.ok)throw j.error||'সার্ভার ত্রুটি';return j}
+
+/* ---------- login ---------- */
+let step=1;
+$('#lbtn').onclick=async()=>{$('#lerr').textContent='';
+  try{
+    if(step==1){await api('check',{id:$('#lid').value});step=2;$('#lkey').style.display='block';$('#lid').style.display='none';$('#lsub').textContent='আপনার অ্যাক্সেস কি দিন';$('#lkey').focus()}
+    else{const r=await api('login',{id:$('#lid').value,key:$('#lkey').value});T=r.token;localStorage.mhxT=T;enter(r)}
+  }catch(e){$('#lerr').textContent=e}};
+['#lid','#lkey'].forEach(s=>$(s).addEventListener('keydown',e=>e.key=='Enter'&&$('#lbtn').click()));
+function enter(r){U=r.user;$('#login').style.display='none';$('#app').style.display='flex';
+  $('#pvoice').innerHTML=r.voices.map(v=>`<option>${v}</option>`).join('');refreshU();render()}
+function logout(silent){T='';localStorage.removeItem('mhxT');if(!silent)location.reload();else setTimeout(()=>location.reload(),600)}
+$('#logout').onclick=()=>logout();
+(async()=>{if(T)try{enter(await api('me'))}catch(e){}})();
+
+function refreshU(){const n=U.name||'ইউজার';$('#av').textContent=n[0].toUpperCase();$('#vipb').style.display=U.vip?'inline-block':'none'}
+
+/* ---------- chat ---------- */
+function md(t){return esc(t).replace(/```(\w*)\n?([\s\S]*?)```/g,'<pre>$2</pre>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')}
+function render(){const el=$('#msgs');
+  if(!H.length){el.innerHTML=`<div class="empty"><h2>${U.name?'স্বাগতম, '+esc(U.name):'স্বাগতম'}</h2>প্রশ্ন করুন, ছবি পাঠান, ক্যামেরা বা স্ক্রিন দেখান।<br>🎨 চালু করে ছবি তৈরি বা এডিট করান।</div>`;return}
+  el.innerHTML=H.map((m,i)=>`<div class="m ${m.role=='user'?'u':'a'}">${m.typing?'<span class=dots><span></span><span></span><span></span></span>':md(m.text||'')}${(m.imgs||[]).map(s=>`<img src="${s}">`).join('')}${m.role!='user'&&!m.typing?`<div class="tools"><button onclick="speak(${i})">🔊 শুনুন</button></div>`:''}</div>`).join('');
+  el.scrollTop=el.scrollHeight}
+async function send(){if(busy)return;const t=$('#inp').value.trim();if(!t&&!IMG)return;busy=true;
+  const um={role:'user',text:t,imgs:IMG?[IMG]:[],img:IMG};H.push(um);H.push({role:'model',typing:1});
+  $('#inp').value='';grow();const edit=EDIT;clearImg();render();
+  try{const msgs=H.filter(m=>!m.typing).map(m=>({role:m.role,text:m.text,img:m.img}));
+    const r=await api('chat',{messages:msgs,edit});H.pop();H.push({role:'model',text:r.text,imgs:r.images});
+    if(r.remembered){const me=await api('me');U=me.user}}
+  catch(e){H.pop();H.push({role:'model',text:'⚠ '+e})}
+  H.forEach(m=>{if(m.role=='user')delete m.img});busy=false;render()}
+$('#send').onclick=send;
+$('#inp').addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey&&innerWidth>700){e.preventDefault();send()}});
+const grow=()=>{const t=$('#inp');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,130)+'px'};$('#inp').oninput=grow;
+if(window.MHXAndroid){$('#bfloat').style.display='grid';$('#bfloat').onclick=()=>MHXAndroid.startFloat()}
+$('#newchat').onclick=()=>{H=[];clearImg();render()};
+
+/* ---------- images / camera / screen ---------- */
+function shrink(src){return new Promise(res=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1400/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.85))};i.src=src})}
+function setImg(d){IMG=d;$('#pimg').src=d;$('#prev').style.display='block'}
+function clearImg(){IMG=null;$('#prev').style.display='none';$('#fimg').value='';$('#fcam').value=''}
+$('#prm').onclick=clearImg;
+$('#bimg').onclick=()=>$('#fimg').click();$('#bcam').onclick=()=>$('#fcam').click();
+['#fimg','#fcam'].forEach(s=>$(s).onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async()=>setImg(await shrink(r.result));r.readAsDataURL(f)});
+$('#bscr').onclick=async()=>{try{const st=await navigator.mediaDevices.getDisplayMedia({video:true});const v=document.createElement('video');v.srcObject=st;await v.play();await new Promise(r=>setTimeout(r,400));
+  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);st.getTracks().forEach(t=>t.stop());setImg(await shrink(c.toDataURL('image/png')));
+  if(!$('#inp').value)$('#inp').value='এই স্ক্রিনে কোনো সমস্যা থাকলে সমাধান বলো'}catch(e){alert('এই ব্রাউজারে স্ক্রিন ক্যাপচার সাপোর্ট নেই (অ্যাপে ◉ ফ্লোটিং বাটন ব্যবহার করুন)')}};
+$('#bedit').onclick=()=>{EDIT=!EDIT;$('#bedit').classList.toggle('on',EDIT);$('#inp').placeholder=EDIT?'ছবি তৈরি/এডিটের নির্দেশ লিখুন…':'MHX AI কে কিছু জিজ্ঞেস করুন…'};
+
+/* ---------- voice ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+$('#bmic').onclick=()=>{if(!SR)return alert('এই ব্রাউজারে ভয়েস ইনপুট নেই');if(rec){rec.stop();return}
+  rec=new SR();rec.lang='bn-BD';rec.interimResults=false;$('#bmic').classList.add('on');
+  rec.onresult=e=>{$('#inp').value+=(($('#inp').value?' ':'')+e.results[0][0].transcript);grow()};
+  rec.onend=()=>{rec=null;$('#bmic').classList.remove('on')};rec.start()};
+let au=null;
+async function playTTS(text){if(au)au.pause();const r=await api('tts',{text});au=new Audio('data:audio/wav;base64,'+r.audio);au.play()}
+async function speak(i){try{await playTTS(H[i].text)}catch(e){alert(e)}}
+
+/* ---------- profile ---------- */
+function fillP(){$('#pname').value=U.name||'';$('#pvoice').value=U.voice;
+  $('#vstat').textContent=U.vip?'VIP সক্রিয় · মেয়াদ: '+new Date(U.vip_until*1000).toLocaleDateString('bn-BD'):'VIP সক্রিয় নেই';
+  $('#vbox').style.display=U.vip?'block':'none';$('#pins').value=U.instructions||'';
+  $('#pmem').textContent=(U.memory&&U.memory.length)?'AI মনে রেখেছে: '+U.memory.join(' · '):'AI এখনো কিছু মনে রাখেনি'}
+$('#av').onclick=()=>{fillP();$('#modal').style.display='flex'};
+function closeM(){$('#modal').style.display='none'}
+$('#modal').onclick=e=>{if(e.target.id=='modal')closeM()};
+$('#psave').onclick=async()=>{try{const b={name:$('#pname').value,voice:$('#pvoice').value};if(U.vip)b.instructions=$('#pins').value;U=(await api('profile',b)).user;refreshU();render();closeM()}catch(e){alert(e)}};
+$('#vact').onclick=async()=>{try{U=(await api('vip',{key:$('#vkey').value})).user;$('#vkey').value='';fillP();refreshU()}catch(e){alert(e)}};
+$('#mclr').onclick=async()=>{U=(await api('profile',{clear_memory:1})).user;fillP()};
+$('#vtest').onclick=async()=>{try{await api('profile',{voice:$('#pvoice').value});await playTTS('হ্যালো, আমি MHX AI। আমার এই কণ্ঠ আপনার কেমন লাগছে?')}catch(e){alert(e)}};
+</script></body></html>

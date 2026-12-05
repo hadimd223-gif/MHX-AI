@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MHX AI Admin</title><link rel="icon" href="/icon.png">
+<style>
+:root{--bg:#0f0b1e;--card:#1a1433;--line:#31285a;--tx:#efeaff;--mu:#9a90c4;--v:#7c5cff;--g:#ffbf8c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#2a1c63,transparent),var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Bengali",sans-serif;padding:20px}
+.w{max-width:900px;margin:auto}h1{margin:0 0 4px}h2{margin:0 0 12px;font-size:17px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
+input{background:#120d28;border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:10px 12px;font:inherit;max-width:100%}
+button{background:var(--v);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;cursor:pointer}
+button.g{background:var(--g);color:#2a1500}button.d{background:#3a1c35;color:#ff9ab3;padding:6px 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{color:var(--mu);font-weight:500}
+.tbl{overflow-x:auto}code{background:#120d28;padding:2px 7px;border-radius:6px;user-select:all}.ok{color:#7be0a4}.no{color:#ff9ab3}
+#out{margin-top:10px;color:var(--g);font-size:16px}
+</style></head><body><div class="w">
+<h1>MHX AI · অ্যাডমিন</h1><div style="color:var(--mu)">ইউজার আইডি ও VIP কি তৈরি এবং পরিচালনা করুন</div>
+<div class="card" id="lg"><h2>অ্যাডমিন পাসওয়ার্ড</h2><div class="row"><input id="pw" type="password" placeholder="পাসওয়ার্ড"><button onclick="go()">প্রবেশ করুন</button></div><div id="le" class="no"></div></div>
+<div id="app" hidden>
+<div class="card"><h2>নতুন ইউজার আইডি (৬ ডিজিট)</h2><div class="row"><input id="ud" type="number" min="1" value="30" style="width:110px"> দিন <input id="un" placeholder="নোট / নাম (ঐচ্ছিক)"><button onclick="mkU()">আইডি তৈরি করুন</button></div>
+<div style="color:var(--mu);font-size:13px;margin-top:6px">মেয়াদ ইউজারের প্রথম লগইন থেকে শুরু হয়।</div></div>
+<div class="card"><h2>নতুন VIP Key</h2><div class="row"><input id="vd" type="number" min="1" value="30" style="width:110px"> দিন <button class="g" onclick="mkV()">VIP Key তৈরি করুন</button></div><div id="out"></div></div>
+<div class="card"><h2>ইউজার তালিকা</h2><div class="tbl"><table id="ut"></table></div></div>
+<div class="card"><h2>VIP Key তালিকা</h2><div class="tbl"><table id="vt"></table></div></div>
+</div></div>
+<script>
+let P=sessionStorage.p||'';const $=s=>document.getElementById(s);
+const f=t=>t?new Date(t*1000).toLocaleDateString('bn-BD'):'—';
+async function api(p,b){const r=await fetch('/api/admin/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Admin':P},body:JSON.stringify(b||{})});const j=await r.json();if(!r.ok)throw j.error;return j}
+async function go(){P=$('pw').value||P;try{await load();sessionStorage.p=P;$('lg').hidden=true;$('app').hidden=false}catch(e){$('le').textContent=e}}
+async function load(){const d=await api('list');
+$('ut').innerHTML='<tr><th>আইডি</th><th>অ্যাক্সেস কি</th><th>দিন</th><th>মেয়াদ শেষ</th><th>VIP</th><th>নোট</th><th></th></tr>'+Object.entries(d.users).map(([i,u])=>`<tr><td><code>${i}</code></td><td><code>${u.key}</code></td><td>${u.days}</td><td>${u.expires?(u.expires*1000<Date.now()?'<span class=no>'+f(u.expires)+'</span>':f(u.expires)):'লগইন হয়নি'}</td><td>${u.vip_until*1000>Date.now()?'<span class=ok>'+f(u.vip_until)+'</span>':'—'}</td><td>${(u.note||'').replace(/</g,'&lt;')}</td><td><button class=d onclick="del('${i}')">মুছুন</button></td></tr>`).join('');
+$('vt').innerHTML='<tr><th>VIP Key</th><th>দিন</th><th>অবস্থা</th><th></th></tr>'+Object.entries(d.vip).map(([k,v])=>`<tr><td><code>${k}</code></td><td>${v.days}</td><td>${v.used_by?'ব্যবহৃত: '+v.used_by:'অব্যবহৃত'}</td><td><button class=d onclick="delV('${k}')">মুছুন</button></td></tr>`).join('')}
+async function mkU(){try{const r=await api('user',{days:$('ud').value,note:$('un').value});$('out').innerHTML=`আইডি: <code>${r.id}</code> · অ্যাক্সেস কি: <code>${r.key}</code>`;load()}catch(e){alert(e)}}
+async function mkV(){try{const r=await api('vip',{days:$('vd').value});$('out').innerHTML=`VIP Key: <code>${r.key}</code>`;load()}catch(e){alert(e)}}
+async function del(i){if(confirm('মুছবেন?')){await api('user',{delete:i});load()}}
+async function delV(k){if(confirm('মুছবেন?')){await api('vip',{delete:k});load()}}
+if(P)go();$('pw').addEventListener('keydown',e=>e.key=='Enter'&&go());
+</script></body></html>

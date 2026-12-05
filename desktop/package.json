@@ -1,0 +1,16 @@
+{
+  "name": "mhx-ai",
+  "version": "1.0.0",
+  "description": "MHX AI desktop app",
+  "author": "MHX <mhx@example.com>",
+  "main": "main.js",
+  "devDependencies": { "electron": "^31.0.0", "electron-builder": "^24.13.3" },
+  "build": {
+    "appId": "com.mhx.ai",
+    "productName": "MHX AI",
+    "files": ["main.js", "config.json"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64", "ia32"] }] },
+    "mac": { "target": "dmg", "category": "public.app-category.productivity" },
+    "linux": { "target": "AppImage", "category": "Utility" }
+  }
+}
