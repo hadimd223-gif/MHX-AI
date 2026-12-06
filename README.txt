@@ -37,3 +37,11 @@ FLOATING VOICE ASSISTANT (Android)
 * ✦ = MHX voice assistant (say "MHX open YouTube", "MHX send message to Rahim saying ..."). Free 1 h/day, VIP unlimited.
 * Screen share button: floating round bubble, tap and ask about your screen.
 * Admin panel: grant/revoke VIP per user, see assistant usage, reset it.
+
+--- NEW (v5) ---
+* Female voice now really speaks as female: the voice saved on the account is used by the server (/api/tts) for every reply, also for the MHX assistant. Offline fallback voices are clearly male / female too.
+* MHX wake word is tolerant: "এমএইচএক্স", "এম এইচ এক্স", "emhex", "em aitch ex", "mhs", split / mis-heard spellings all work. The microphone is NOT used during phone / WhatsApp calls.
+* Questions ("MHX বাংলাদেশের জাতীয় মাছের নাম কি") open a floating answer window with a smooth animation; the answer is written softly while the chosen voice reads it.
+* Chat text no longer flickers while it is being written (smooth typing, old messages are never redrawn).
+* New adaptive app icon: the logo fills the whole icon, no white/black borders; round, squircle and square launchers all supported.
+* Deploy: upload server/server.py again (index.html is embedded) and build the new APK.

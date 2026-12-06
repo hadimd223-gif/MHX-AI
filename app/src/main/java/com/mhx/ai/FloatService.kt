@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.os.*
 import android.provider.Settings
 import android.speech.RecognitionListener
@@ -54,6 +55,7 @@ class FloatService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private lateinit var cmds: Commands
     private lateinit var speaker: Speaker
+    private lateinit var card: AnswerCard
     private val h = Handler(Looper.getMainLooper())
     private val prefs get() = getSharedPreferences("mhx", 0)
     private var langBn: Boolean
@@ -68,6 +70,7 @@ class FloatService : Service() {
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         cmds = Commands(this)
         speaker = Speaker(this)
+        card = AnswerCard(this, wm, h)
         if (Build.VERSION.SDK_INT >= 26) { try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).deleteNotificationChannel("mhx") } catch (_: Exception) {} }
     }
 
@@ -170,22 +173,55 @@ class FloatService : Service() {
 
     // ---------- wake word ----------
     private val fillers = setOf("hey", "hi", "ok", "okay", "hello", "হে", "হাই", "ওকে", "হ্যালো", "এই")
-    private val wakeLatin = Regex("^[ea]?m(?:h|ha|hai|aitch|ach)(?:x|ex|eks|ecs|ks|acks|ax)$")
-    private val wakeBangla = Regex("^(?:এম|আম)(?:এইচ|এচ|এইছ|হ)(?:এক্স|একস|এক্‌স|এক্ষ|এক্স্)$")
     private fun normTok(s: String) = s.lowercase().filter { !it.isWhitespace() && it !in ".,!?।;:'\"-_()[]“”‘’…" }
 
-    /** "MHX open YouTube" -> "open YouTube".  "MHX" alone -> "".  No wake word -> null. */
+    /** Sound-skeleton of a word: Bangla/English spellings of "MHX" (emhex, এমএইচএক্স, em aitch ex, amhacks …) all collapse to "mhx". */
+    private fun skeleton(w: String): String {
+        val sb = StringBuilder()
+        for (c in w.lowercase()) sb.append(when (c) {
+            'ম' -> "m"; 'হ', 'চ', 'ছ' -> "h"; 'ক', 'খ' -> "k"; 'স', 'ষ', 'শ' -> "s"; 'ঃ' -> "h"
+            'ে', 'ৈ', 'ো', 'ৌ', 'া', 'ি', 'ী', 'ু', 'ূ', 'ৃ', '্', 'ং', 'ঁ', '\u200c', '\u200d' -> ""
+            'অ', 'আ', 'ই', 'ঈ', 'উ', 'ঊ', 'এ', 'ঐ', 'ও', 'ঔ' -> "a"
+            else -> if (c in 'a'..'z') c.toString() else ""
+        })
+        var t = sb.toString()
+        t = t.replace("tch", "h").replace("ch", "h").replace(Regex("[aeiouyw]"), "")
+        t = t.replace("cks", "x").replace("cs", "x").replace("kx", "x").replace("ks", "x").replace("c", "k")
+        return t.replace(Regex("(.)\\1+"), "$1")
+    }
+    private val strongWake = setOf("mhx", "mhs", "mhks", "mhxs", "mh x")
+    private val looseWake = setOf("max", "mix", "mex", "mecs", "mics", "mexx", "emx", "emex", "mhex", "mekx", "mks", "mxs")
+    private fun isWake(acc: String): Boolean {
+        if (acc.isEmpty() || acc.length > 14) return false
+        val bn = acc.any { it.code in 0x0980..0x09FF }
+        val sk = skeleton(acc)
+        if (sk in strongWake) return true
+        if (bn && (sk == "mx" || sk == "mhx")) return true      // Bangla "এম এক্স" is never an ordinary word
+        return acc in looseWake
+    }
+
+    /** "MHX open YouTube" -> "open YouTube".  "MHX" alone -> "".  No wake word -> null.  Tolerates mis-heard / split spellings. */
     private fun stripWake(raw: String): String? {
         val toks = raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        var i = 0
-        while (i < toks.size && i < 2 && normTok(toks[i]) in fillers) i++
-        var acc = ""; var j = i
-        while (j < toks.size && j < i + 4) {
-            acc += normTok(toks[j]); j++
-            if (wakeLatin.matches(acc) || wakeBangla.matches(acc)) return toks.drop(j).joinToString(" ").trim()
+        for (skip in 0..1) {                                  // the wake word may follow one filler / stray word
+            var i = skip
+            if (skip == 0) while (i < toks.size && i < 2 && normTok(toks[i]) in fillers) i++
+            else if (toks.isEmpty()) break
+            var acc = ""; var j = i
+            while (j < toks.size && j < i + 4) {
+                acc += normTok(toks[j]); j++
+                if (isWake(acc)) return toks.drop(j).joinToString(" ").trim()
+            }
         }
         return null
     }
+
+    /** True while a phone call / WhatsApp call / ringing is going on: the assistant must not touch the microphone then. */
+    private fun inCall(): Boolean = try {
+        val m = (getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode
+        m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION || m == AudioManager.MODE_RINGTONE ||
+            (Build.VERSION.SDK_INT >= 29 && m == AudioManager.MODE_CALL_SCREENING)
+    } catch (_: Exception) { false }
 
     // ---------- recogniser ----------
     private fun later(ms: Long, f: () -> Unit) { val t = tok; h.postDelayed({ if (t == tok) f() }, ms) }
@@ -198,6 +234,7 @@ class FloatService : Service() {
 
     private fun startRec(m: Int) {
         if (busy) return
+        if (m == M_WAKE && inCall()) { mode = M_NONE; later(2500) { startRec(M_WAKE) }; return }   // phone / WhatsApp call: stay silent, check again soon
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { toast("Microphone permission is needed"); endWake(); checkIdle(); return }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { toast("Speech recognition is not available on this phone"); endWake(); checkIdle(); return }
         val my = ++tok
@@ -293,25 +330,37 @@ class FloatService : Service() {
                         if (img == null) dump = AssistService.instance?.dump()
                         h.post { panel?.alpha = 1f; bubble?.alpha = 1f }
                     }
+                    if (!withScreen) h.post { card.show(q) }
                     reply = ask(buildPrompt(q, img != null, dump), img)
                 }
             } catch (e: Exception) { reply = "⚠ " + (e.message ?: "error") }
             val fin = reply; val dev = device
-            h.post { finishCommand(fin, dev) }
+            val useCard = !withScreen
+            h.post { finishCommand(fin, dev, useCard) }
         }.start()
     }
 
-    private fun finishCommand(reply: String, device: Boolean) {
+    private fun finishCommand(reply: String, device: Boolean, useCard: Boolean) {
         busy = false
-        answer?.text = reply
+        if (!useCard) answer?.text = reply
         if (device) { if (looksFailed(reply)) toast(reply); resumeWake(200); return }
-        if (reply.startsWith("⚠")) { toast(reply); resumeWake(300); return }
-        speakIt(reply) { resumeWake(300) }
+        if (reply.startsWith("⚠")) { card.hide(); toast(reply); resumeWake(300); return }
+        if (!useCard || !card.canShow()) { speakIt(reply) { resumeWake(300) }; return }
+        val shown = reply.replace(Regex("[*`#]+"), "").replace(Regex("\\n{3,}"), "\n\n").trim()
+        if (!speaker.voiceOn) {   // silent mode: just write the answer
+            card.reveal(shown, 0) { card.hideAfter(9000); resumeWake(300) }
+            return
+        }
+        // the window shows the thinking dots while the voice is prepared, then text and voice start together (same voice as in the profile)
+        val spoken = minOf(shown.length, 700).coerceAtLeast(1)
+        speaker.speakNatural(shown.take(700),
+            onStart = { dur -> card.reveal(shown, if (dur > 0) dur * shown.length / spoken else 0) },
+            done = { h.post { card.hideAfter(6000); resumeWake(300) } })
     }
 
     private fun speakIt(text: String, done: () -> Unit) {
         if (!speaker.voiceOn) { done(); return }
-        speaker.speakNatural(text.take(700)) { h.post { done() } }
+        speaker.speakNatural(text.take(700), null) { h.post { done() } }
     }
 
     private fun toast(s: String) = h.post { Toast.makeText(this, s, Toast.LENGTH_SHORT).show() }
@@ -447,6 +496,7 @@ class FloatService : Service() {
         h.removeCallbacksAndMessages(null)
         tok++
         try { recognizer?.destroy() } catch (_: Exception) {}
+        if (::card.isInitialized) card.remove()
         if (::speaker.isInitialized) speaker.shutdown()
         hideBubble()
         super.onDestroy()

@@ -216,8 +216,19 @@ function refreshU(){const n=U.name||'User';$('#av').textContent=n[0].toUpperCase
 function md(t){return esc(t).replace(/```(\w*)\n?([\s\S]*?)```/g,'<pre>$2</pre>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')}
 function render(){const el=$('#msgs');
   if(!H.length){el.innerHTML=`<div class="empty"><img src="/icon.png" alt=""><h2>${U.name?'Hello, '+esc(U.name):'How can I help?'}</h2><p>Ask anything, send a photo, or open the camera.</p><div class="chips"><button onclick="chip('Explain quantum computing in simple words')">Explain something</button><button onclick="chip('Help me write a professional email')">Write an email</button><button onclick="chip('Give me 5 startup ideas')">Brainstorm ideas</button><button onclick="chip('Teach me a new skill in 10 minutes')">Learn quickly</button></div></div>`;return}
-  el.innerHTML=H.map((m,i)=>`<div class="m ${m.role=='user'?'u':'a'}">${m.typing?'<span class=dots><span></span><span></span><span></span></span>':'<span class="txt">'+md(m.text||'')+'</span>'}${(m.imgs||[]).map(s=>`<img src="${s}">`).join('')}${m.photo&&!(m.imgs||[]).length?'<div class="ph">📷 Photo</div>':''}</div>`).join('');
-  el.scrollTop=el.scrollHeight}
+  if(el.querySelector('.empty'))el.innerHTML='';
+  const near=el.scrollHeight-el.scrollTop-el.clientHeight<140||H.length<=2;
+  while(el.children.length>H.length)el.lastChild.remove();
+  H.forEach((m,i)=>{let d=el.children[i];
+    if(!d){d=document.createElement('div');d.className='m '+(m.role=='user'?'u':'a');el.appendChild(d)}
+    const t=m.vis!==undefined?m.vis:(m.text||'');
+    const h=(m.typing?'<span class=dots><span></span><span></span><span></span></span>':'<span class="txt">'+md(t)+'</span>')+(m.imgs||[]).map(x=>`<img src="${x}">`).join('')+(m.photo&&!(m.imgs||[]).length?'<div class="ph">📷 Photo</div>':'');
+    if(d._h!==h){d.innerHTML=h;d._h=h}});
+  if(near)el.scrollTop=el.scrollHeight}
+/* smooth, even typing: text is revealed a few characters per frame (no re-render of old messages, no flicker) */
+function drain(m){if(m._p)return m._p;m._p=new Promise(res=>{const step=()=>{const tgt=m.text||'',v=(m.vis||'').length;
+  if(v<tgt.length){let n=Math.max(1,Math.ceil((tgt.length-v)/18));const c=tgt.charCodeAt(v+n-1);if(c>=0xD800&&c<=0xDBFF)n++;m.vis=tgt.slice(0,v+n);render();requestAnimationFrame(step)}
+  else if(m.fin){m.vis=undefined;m._p=null;render();res()}else requestAnimationFrame(step)};requestAnimationFrame(step)});return m._p}
 function chip(t){$('#inp').value=t;send()}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3200)}
 async function send(){if(busy)return;const t=$('#inp').value.trim();if(!t&&!IMG)return;busy=true;stopSay();
@@ -227,12 +238,12 @@ async function send(){if(busy)return;const t=$('#inp').value.trim();if(!t&&!IMG)
     const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Token':T},body:JSON.stringify({messages:msgs,stream:true})});
     if(r.status==401)logout(true);
     if(!(r.headers.get('content-type')||'').includes('event-stream')){const j=await r.json();if(!r.ok)throw j.error||'Server error';H.pop();H.push({role:'model',text:j.text});if(j.remembered){U=(await api('me')).user}}
-    else{const m=H[H.length-1],rd=r.body.getReader(),dec=new TextDecoder();let buf='',txt='',rem=false,raf=0;m.text='';
+    else{const m=H[H.length-1],rd=r.body.getReader(),dec=new TextDecoder();let buf='',txt='',rem=false;m.text='';m.vis='';m.fin=false;
       while(true){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
         while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(ev.slice(0,6)!='data: ')continue;const j=JSON.parse(ev.slice(6));
-          if(j.error)throw j.error;if(j.t){txt+=j.t;m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim();if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})}if(j.remembered)rem=true}}
-      m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim()||'…';if(rem){U=(await api('me')).user}}}
-  catch(e){H.pop();H.push({role:'model',text:'⚠ '+e})}
+          if(j.error)throw j.error;if(j.t){txt+=j.t;m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim();drain(m)}if(j.remembered)rem=true}}
+      m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim()||'…';m.fin=true;await drain(m);if(rem){U=(await api('me')).user}}}
+  catch(e){const lm=H[H.length-1];if(lm)lm.fin=true;H.pop();H.push({role:'model',text:'⚠ '+e})}
   H.forEach(m=>{if(m.role=='user')delete m.img});busy=false;render();
   {const l=H[H.length-1];if(l&&l.role!='user'&&l.text&&!l.text.startsWith('⚠'))autoSpeak(l.text)}
   saveChat()}

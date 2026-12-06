@@ -77,25 +77,30 @@ class Speaker(private val ctx: Context) {
         val want = gender
         fun nm(v: Voice) = v.name.lowercase()
         val tagged = cand.filter { nm(it).contains("female") == (want == "f") && (nm(it).contains("female") || nm(it).contains("male")) }
-        val pool = if (tagged.isNotEmpty()) tagged else cand
-        return pool.sortedWith(compareBy({ it.isNetworkConnectionRequired }, { -it.quality })).first()
+        if (tagged.isNotEmpty()) return tagged.sortedWith(compareBy({ it.isNetworkConnectionRequired }, { -it.quality })).first()
+        // voices carry no gender tag (typical for Bangla): use different voice variants for the two genders when the phone has several
+        val sorted = cand.sortedWith(compareBy({ it.isNetworkConnectionRequired }, { -it.quality }, { it.name }))
+        return if (want == "f") sorted.first() else sorted.last()
     }
 
     /** Natural human-like voice from the server (male/female as chosen in the profile); falls back to the built-in voice. */
-    fun speakNatural(text: String, done: (() -> Unit)? = null) {
+    fun speakNatural(text: String, onStart: ((Long) -> Unit)? = null, done: (() -> Unit)? = null) {
         val t = clean(text).take(700)
-        if (t.isEmpty()) { done?.invoke(); return }
+        if (t.isEmpty()) { onStart?.invoke(0); done?.invoke(); return }
         Thread {
             var f: java.io.File? = null
             try {
                 val tok = prefs.getString("t", "") ?: ""
-                val body = JSONObject().put("text", t).put("voice", if (gender == "m") "male" else "female")
+                val body = JSONObject().put("text", t)
                 val c = URL(ctx.getString(R.string.server_url).trimEnd('/') + "/api/tts").openConnection() as HttpURLConnection
                 c.requestMethod = "POST"; c.connectTimeout = 15000; c.readTimeout = 60000; c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("X-Token", tok)
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
                 if (c.responseCode == 200) {
                     val j = JSONObject(c.inputStream.bufferedReader().readText())
+                    val acc = j.optString("voice")
+                    if (acc == "male" && gender != "m") gender = "m"
+                    if (acc == "female" && gender != "f") gender = "f"   // keep the offline fallback in sync with the account
                     val bytes = Base64.decode(j.getString("audio"), Base64.DEFAULT)
                     val file = java.io.File(ctx.cacheDir, "tts_" + System.nanoTime() + ".wav")
                     file.writeBytes(bytes)
@@ -104,15 +109,15 @@ class Speaker(private val ctx: Context) {
             } catch (_: Exception) {}
             val file = f
             Handler(Looper.getMainLooper()).post {
-                if (file == null) { speak(text, done); return@post }
+                if (file == null) { onStart?.invoke(0); speak(text, done); return@post }
                 try {
                     val mp = MediaPlayer()
                     player = mp
                     mp.setDataSource(file.absolutePath)
                     mp.setOnCompletionListener { m -> try { m.release() } catch (_: Exception) {}; file.delete(); if (player === m) player = null; done?.invoke() }
                     mp.setOnErrorListener { m, _, _ -> try { m.release() } catch (_: Exception) {}; file.delete(); if (player === m) player = null; done?.invoke(); true }
-                    mp.prepare(); mp.start()
-                } catch (_: Exception) { file.delete(); speak(text, done) }
+                    mp.prepare(); onStart?.invoke(mp.duration.toLong()); mp.start()
+                } catch (_: Exception) { file.delete(); onStart?.invoke(0); speak(text, done) }
             }
         }.start()
     }
@@ -130,7 +135,7 @@ class Speaker(private val ctx: Context) {
         e.setLanguage(loc)
         pickVoice(code)?.let { try { e.setVoice(it) } catch (_: Exception) {} }
         // same voice engine, different pitch -> clearly male vs female even when the phone has only one voice
-        e.setPitch(if (gender == "m") 0.82f else 1.08f)
+        e.setPitch(if (gender == "m") 0.78f else 1.28f)
         e.setSpeechRate(0.96f)
         e.stop()
         val parts = t.split(Regex("(?<=[.!?।؟？。])\\s+")).filter { it.isNotBlank() }.flatMap { if (it.length > 300) it.chunked(280) else listOf(it) }
