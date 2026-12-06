@@ -259,22 +259,29 @@ function drain(m){if(m._p)return m._p;m._p=new Promise(res=>{const step=()=>{con
   else if(m.fin){m.vis=undefined;m._p=null;render();res()}else requestAnimationFrame(step)};requestAnimationFrame(step)});return m._p}
 function chip(t){$('#inp').value=t;send()}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3200)}
-async function send(){if(busy)return;const t=$('#inp').value.trim();if(!t&&!IMG)return;busy=true;stopSay();
+let spokeNative=false;
+async function send(){if(busy)return;const t=$('#inp').value.trim();if(!t&&!IMG)return;busy=true;stopSay();spokeNative=false;
   const um={role:'user',text:t,imgs:IMG?[IMG]:[],img:IMG,photo:!!IMG};H.push(um);H.push({role:'model',typing:1});
   $('#inp').value='';grow();clearImg();render();
   try{const msgs=H.filter(m=>!m.typing).map(m=>({role:m.role,text:m.text,img:m.img}));
     const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Token':T},body:JSON.stringify({messages:msgs,stream:true})});
     if(r.status==401)logout(true);
     if(!(r.headers.get('content-type')||'').includes('event-stream')){const j=await r.json();if(!r.ok)throw j.error||'Server error';H.pop();H.push({role:'model',text:j.text});if(j.remembered){U=(await api('me')).user}}
-    else{const m=H[H.length-1],rd=r.body.getReader(),dec=new TextDecoder();let buf='',txt='',rem=false;m.text='';m.vis='';m.fin=false;
+    else{const m=H[H.length-1],rd=r.body.getReader(),dec=new TextDecoder();let buf='',txt='',rem=false,spoken=0,speaking=false;m.text='';m.vis='';m.fin=false;
+      const canStream=VOICE_ON&&NATIVE_STREAM;
+      const feedNew=()=>{if(!canStream)return;const fresh=m.text.slice(spoken),parts=splitSentences(fresh);
+        if(!parts.length)return;let used=0;for(const s of parts){const c=s.trim();if(c){MHXAndroid.speakStreamFeed(c);used+=s.length}}
+        if(used){spoken+=used;if(!speaking){speaking=true;streamSpeaking=true;SPK=H.length-1;render();MHXAndroid.speakStreamStart()}}};
       while(true){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
         while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(ev.slice(0,6)!='data: ')continue;const j=JSON.parse(ev.slice(6));
-          if(j.error)throw j.error;if(j.t){txt+=j.t;m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim();drain(m)}if(j.remembered)rem=true}}
-      m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim()||'…';m.fin=true;await drain(m);if(rem){U=(await api('me')).user}}}
+          if(j.error)throw j.error;if(j.t){txt+=j.t;m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim();drain(m);feedNew()}if(j.remembered)rem=true}}
+      m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim()||'…';m.fin=true;await drain(m);
+      if(canStream){const tail=m.text.slice(spoken).trim();if(tail)MHXAndroid.speakStreamFeed(tail);if(speaking)MHXAndroid.speakStreamEnd();else if(tail){MHXAndroid.speakStreamStart();MHXAndroid.speakStreamFeed(tail);MHXAndroid.speakStreamEnd();SPK=H.length-1;render()}spokeNative=true}
+      if(rem){U=(await api('me')).user}}}
   catch(e){const lm=H[H.length-1];if(lm)lm.fin=true;H.pop();H.push({role:'model',text:'⚠ '+e})}
   H.forEach(m=>{if(m.role=='user')delete m.img});busy=false;render();
-  {const l=H[H.length-1];if(l&&l.role!='user'&&l.text&&!l.text.startsWith('⚠'))autoSpeak(l.text)}
-  saveChat()}
+  {const l=H[H.length-1];if(l&&l.role!='user'&&l.text&&!l.text.startsWith('⚠')&&!spokeNative)autoSpeak(l.text)}
+  spokeNative=false;saveChat()}
 $('#send').onclick=send;
 $('#inp').addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey&&innerWidth>700){e.preventDefault();send()}});
 const grow=()=>{const t=$('#inp');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,130)+'px'};$('#inp').oninput=grow;
@@ -325,6 +332,10 @@ $('#bshare').onclick=async()=>{if(!appOnly())return;
 /* ---------- voice: two voices only (male / female) + thickness ---------- */
 const AND=!!window.MHXAndroid&&typeof MHXAndroid.speak=='function';
 const NATIVE_FULL=AND&&typeof MHXAndroid.speakFull=='function';
+const NATIVE_STREAM=AND&&typeof MHXAndroid.speakStreamStart=='function'&&typeof MHXAndroid.speakStreamFeed=='function'&&typeof MHXAndroid.speakStreamEnd=='function';
+let streamSpeaking=false,streamDoneCb=null;
+window.onStreamSpeechDone=function(){streamSpeaking=false;const d=streamDoneCb;streamDoneCb=null;if(SPK>=0){SPK=-1;render()}d&&d()};
+function splitSentences(t){const m=t.match(/[\s\S]*?[.!?।؟？。](?:\s+|$)/g);return m||[]}
 let VOICE_ON=AND?MHXAndroid.getVoiceOn():localStorage.mhxV!='0',GENDER=localStorage.mhxG||'female',AUDIO=null,VQ=0;const TC={};
 let PM=100,PF=100,DG='female',DPM=100,DPF=100;   /* saved (PM/PF) and not-yet-saved (DG/DPM/DPF) voice: thickness in %, 70 = deep & thick … 140 = thin & sharp */
 function guessLang(t){return /[\u0980-\u09FF]/.test(t)?'bn-BD':/[\u0900-\u097F]/.test(t)?'hi-IN':/[\u0600-\u06FF]/.test(t)?'ar':/[\u3040-\u30FF]/.test(t)?'ja-JP':/[\uAC00-\uD7AF]/.test(t)?'ko-KR':/[\u4E00-\u9FFF]/.test(t)?'zh-CN':/[\u0400-\u04FF]/.test(t)?'ru-RU':'en-US'}

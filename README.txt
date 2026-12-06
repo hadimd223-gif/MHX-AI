@@ -73,3 +73,11 @@ FLOATING VOICE ASSISTANT (Android)
 * Builds are now signed with ONE fixed key (app/mhx.keystore). Everyone must uninstall the old app ONCE and install this build;
   from then on every update installs over the old app and keeps the data.
 * Deploy: upload server/server.py again (admin.html + index.html are embedded). Needs a GitHub token with "repo" + "workflow" scope.
+
+--- NEW (v8) ---
+* Voice reply latency fixed: the AI now starts speaking each finished sentence the moment it is ready while still
+  streaming the answer, instead of waiting for the whole reply to finish. Replies should start being spoken almost
+  immediately after they start appearing, not minutes later.
+* The Accessibility permission screen now shows a real, detailed description of what the voice assistant does
+  (open apps, tap/scroll/type, send WhatsApp/SMS, call, lock/unlock, multi-step actions) instead of placeholder text.
+* Deploy: upload server/server.py again (admin.html + index.html are embedded) and rebuild the APK.

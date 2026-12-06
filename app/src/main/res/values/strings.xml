@@ -2,5 +2,12 @@
     <string name="app_name">MHX AI</string>
     <!-- CHANGE THIS to your hosted server address, e.g. https://ai.yoursite.com -->
     <string name="server_url">https://zkeftuyj7t.apps.bot-hosting.cloud</string>
-    <string name="access_desc">Lets MHX AI open apps, tap buttons and type for you when you give a voice command.</string>
+    <string name="access_desc">MHX AI ভয়েস অ্যাসিস্ট্যান্ট এই অনুমতি ব্যবহার করে আপনার কণ্ঠস্বরের নির্দেশ অনুযায়ী ফোনটি পরিচালনা করতে। এটি যা করতে পারে:\n
+• যেকোনো অ্যাপ খোলা ও বন্ধ করা (যেমন YouTube, WhatsApp, Instagram)\n
+• স্ক্রিনে বাটন চাপা, স্ক্রল করা, টেক্সট টাইপ করা\n
+• YouTube/Instagram-এ সার্চ করা ও ভিডিও চালানো, ভলিউম কমানো-বাড়ানো, পরের ভিডিওতে যাওয়া\n
+• হোয়াটসঅ্যাপ বা এসএমএসে বলা কথা অনুযায়ী মেসেজ লিখে পাঠানো\n
+• ফোন কল করা, নোটিফিকেশন প্যানেল খোলা, ফোন লক/আনলক করা\n
+• আপনার নির্দেশ অনুযায়ী একাধিক ধাপে কাজ সম্পন্ন করা (যেমন: একটি অ্যাপে গিয়ে কিছু সার্চ করে নির্দিষ্ট বাটনে চাপা)\n
+শুধুমাত্র আপনি ভয়েস কমান্ড দিলে (ফ্লোটিং বাবল চালু করে) তখনই এটি কাজ করে — আড়ালে বা নিজে থেকে কিছু করে না।</string>
 </resources>

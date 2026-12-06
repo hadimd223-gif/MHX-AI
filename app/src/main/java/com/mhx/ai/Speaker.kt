@@ -198,6 +198,46 @@ class Speaker(private val ctx: Context) {
     /** Natural human-like voice from the server (male/female as saved); falls back to the built-in voice. */
     fun speakNatural(text: String, onStart: ((Long) -> Unit)? = null, done: (() -> Unit)? = null) = speakAll(text, null, null, onStart, done)
 
+    // ---------- streaming speech: speaks each sentence AS IT ARRIVES from the AI, instead of waiting for the whole reply ----------
+    private var streamQ: java.util.concurrent.LinkedBlockingQueue<String>? = null
+    private val STREAM_END = "\u0000END\u0000"
+
+    /** Call once when a new reply starts arriving. Then call streamFeed() for each finished sentence, and streamEnd() when the reply is complete. */
+    fun streamStart(done: (() -> Unit)? = null) {
+        stop()
+        val my = gen
+        speaking = true
+        val q = java.util.concurrent.LinkedBlockingQueue<String>()
+        streamQ = q
+        Thread {
+            try {
+                while (my == gen) {
+                    val item = q.take()
+                    if (item == STREAM_END || my != gen) break
+                    val f = fetchAudio(item, null)
+                    if (my != gen) { f?.delete(); break }
+                    if (f != null) playBlocking(f, pitchFor(gender), my, null) else speakDeviceSync(item, my)
+                }
+            } catch (_: Exception) {}
+            if (my == gen) { speaking = false; Handler(Looper.getMainLooper()).post { done?.invoke() } }
+        }.start()
+    }
+
+    /** Feed the next finished sentence/chunk of the reply as soon as it is known. Safe to call several times. */
+    fun streamFeed(text: String) {
+        val t = clean(text)
+        if (t.isNotEmpty()) streamQ?.offer(t)
+    }
+
+    /** Marks the reply as complete; the queue finishes speaking what is left, then [streamStart]'s done callback fires. */
+    fun streamEnd() { streamQ?.offer(STREAM_END) }
+
+    private fun speakDeviceSync(text: String, my: Int) {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post { if (my != gen || !speakDevice(text, null, null) { latch.countDown() }) latch.countDown() }
+        while (!latch.await(200, java.util.concurrent.TimeUnit.MILLISECONDS)) { if (my != gen) break }
+    }
+
     /** Returns false when the phone has no voice for this language (the caller can tell the user). */
     fun speak(text: String, done: (() -> Unit)? = null): Boolean = speakDevice(text, null, null, done)
 

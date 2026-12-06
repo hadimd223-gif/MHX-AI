@@ -84,6 +84,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun setGender(g: String) { runOnUiThread { speaker.gender = if (g == "m") "m" else "f" } }
         // --- natural voice for the WHOLE answer (🔊 button under every AI reply, automatic replies) with the saved thickness ---
         @JavascriptInterface fun speakFull(text: String) { runOnUiThread { speaker.speakAll(text) } }
+        // --- streaming speech: speaks each sentence the instant it is finished, instead of waiting for the whole reply ---
+        @JavascriptInterface fun speakStreamStart() { runOnUiThread { speaker.streamStart { jsCall("window.onStreamSpeechDone&&onStreamSpeechDone()") } } }
+        @JavascriptInterface fun speakStreamFeed(text: String) { runOnUiThread { speaker.streamFeed(text) } }
+        @JavascriptInterface fun speakStreamEnd() { runOnUiThread { speaker.streamEnd() } }
         @JavascriptInterface fun previewVoice(text: String, g: String, pitch: Double) { runOnUiThread { speaker.speakAll(text, if (g == "m") "m" else "f", pitch.toFloat()) } }
         @JavascriptInterface fun isSpeaking(): Boolean = speaker.speaking
         @JavascriptInterface fun getPitchM(): Double = speaker.pitchM.toDouble()
