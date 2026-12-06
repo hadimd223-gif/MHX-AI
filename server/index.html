@@ -8,6 +8,14 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
 body{background:radial-gradient(900px 520px at 50% -18%,rgba(60,120,220,.20) 0%,transparent 62%),var(--bg);color:var(--tx);font:15px/1.65 Inter,"SF Pro Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+img,svg,button{-webkit-user-drag:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+.m.a .txt{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.seg{display:flex;gap:6px;margin-top:2px}.seg button{flex:1;padding:10px;border-radius:14px;background:var(--p2);border:1px solid var(--line);font-weight:600}.seg button.on{background:#fff;color:#000}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:14.5px}
+.tg{width:48px;height:28px;border-radius:99px;background:var(--p3);border:1px solid var(--line2);position:relative;flex:none}.tg:after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#8b909a;transition:.2s}.tg.on{background:var(--ac)}.tg.on:after{left:23px;background:#fff}
+#bmic.rec{background:#ff4d6d;color:#fff;animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.6}}
 button{font:inherit;cursor:pointer;border:0;color:inherit;transition:background .15s,transform .1s,opacity .15s}
 button:active{transform:scale(.96)}
 input,textarea,select{font:inherit;color:var(--tx);background:var(--p2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;width:100%;outline:none;transition:border-color .15s}
@@ -95,6 +103,7 @@ header .sp{flex:1}
     <button class="ib" id="newchat" title="New chat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <img src="/icon.png" alt="" style="width:30px;height:30px;border-radius:9px"><div class="logo"><b>MHX AI</b></div><span class="vipb" id="vipb">VIP</span>
     <div class="sp"></div>
+    <button class="ib" id="vtog" title="Voice replies"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path id="vwave" d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg></button>
     <button class="ib" id="av" title="Profile">?</button>
   </header>
   <div id="msgs"></div>
@@ -120,8 +129,11 @@ header .sp{flex:1}
 <div id="modal"><div class="box">
   <div class="row" style="align-items:center"><h2 style="margin:0;flex:1;font-size:20px">Profile</h2><button class="ib" onclick="closeM()"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <label>Your name</label><input id="pname" maxlength="40">
-  <label>AI voice</label>
-  <div class="row"><select id="pvoice"></select><button class="btn ghost" id="vtest">Preview</button></div>
+  <label>Voice</label>
+  <div class="seg"><button id="gm">Male</button><button id="gf">Female</button></div>
+  <button class="btn ghost" id="vtest" style="width:100%;margin-top:8px">Preview voice</button>
+  <div class="sw"><span>Speak replies aloud</span><div class="tg" id="tvoice"></div></div>
+  <div class="sw" id="rowfloat"><span>Floating window</span><div class="tg" id="tfloat"></div></div>
   <button class="btn" style="width:100%;margin-top:16px" id="psave">Save</button>
   <div class="sec">
     <h3>VIP</h3>
@@ -153,7 +165,7 @@ $('#lbtn').onclick=async()=>{$('#lerr').textContent='';
   }catch(e){$('#lerr').textContent=e}};
 ['#lid','#lkey'].forEach(s=>$(s).addEventListener('keydown',e=>e.key=='Enter'&&$('#lbtn').click()));
 function enter(r){U=r.user;$('#login').style.display='none';$('#app').style.display='flex';
-  $('#pvoice').innerHTML=r.voices.map(v=>`<option>${v}</option>`).join('');refreshU();render()}
+  refreshU();syncVoiceUI();render()}
 function logout(silent){T='';localStorage.removeItem('mhxT');if(!silent)location.reload();else setTimeout(()=>location.reload(),600)}
 $('#logout').onclick=()=>logout();
 (async()=>{if(T)try{enter(await api('me'))}catch(e){}})();
@@ -164,7 +176,7 @@ function refreshU(){const n=U.name||'User';$('#av').textContent=n[0].toUpperCase
 function md(t){return esc(t).replace(/```(\w*)\n?([\s\S]*?)```/g,'<pre>$2</pre>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')}
 function render(){const el=$('#msgs');
   if(!H.length){el.innerHTML=`<div class="empty"><img src="/icon.png" alt=""><h2>${U.name?'Hello, '+esc(U.name):'How can I help?'}</h2><p>Ask anything, send a photo, or open the camera.</p><div class="chips"><button onclick="chip('Explain quantum computing in simple words')">Explain something</button><button onclick="chip('Help me write a professional email')">Write an email</button><button onclick="chip('Give me 5 startup ideas')">Brainstorm ideas</button><button onclick="chip('Teach me a new skill in 10 minutes')">Learn quickly</button></div></div>`;return}
-  el.innerHTML=H.map((m,i)=>`<div class="m ${m.role=='user'?'u':'a'}">${m.typing?'<span class=dots><span></span><span></span><span></span></span>':md(m.text||'')}${(m.imgs||[]).map(s=>`<img src="${s}">`).join('')}${m.role!='user'&&!m.typing?`<div class="tools"><button onclick="speak(${i})"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>Listen</button></div>`:''}</div>`).join('');
+  el.innerHTML=H.map((m,i)=>`<div class="m ${m.role=='user'?'u':'a'}">${m.typing?'<span class=dots><span></span><span></span><span></span></span>':'<span class="txt">'+md(m.text||'')+'</span>'}${(m.imgs||[]).map(s=>`<img src="${s}">`).join('')}</div>`).join('');
   el.scrollTop=el.scrollHeight}
 function chip(t){$('#inp').value=t;send()}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),3200)}
@@ -181,7 +193,7 @@ async function send(){if(busy)return;const t=$('#inp').value.trim();if(!t&&!IMG)
           if(j.error)throw j.error;if(j.t){txt+=j.t;m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim();if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})}if(j.remembered)rem=true}}
       m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim()||'…';if(rem){U=(await api('me')).user}}}
   catch(e){H.pop();H.push({role:'model',text:'⚠ '+e})}
-  H.forEach(m=>{if(m.role=='user')delete m.img});busy=false;render()}
+  H.forEach(m=>{if(m.role=='user')delete m.img});busy=false;render();{const l=H[H.length-1];if(l&&l.role!='user'&&l.text&&!l.text.startsWith('⚠'))autoSpeak(l.text)}}
 $('#send').onclick=send;
 $('#inp').addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey&&innerWidth>700){e.preventDefault();send()}});
 const grow=()=>{const t=$('#inp');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,130)+'px'};$('#inp').oninput=grow;
@@ -198,29 +210,60 @@ $('#bimg').onclick=()=>$('#fimg').click();$('#bcam').onclick=()=>$('#fcam').clic
 $('#bscr').onclick=()=>{if(window.MHXAndroid)MHXAndroid.startFloat();else toast('The floating assistant is available in the MHX AI Android app')};
 $('#bedit').onclick=()=>{EDIT=!EDIT;$('#bedit').classList.toggle('on',EDIT);$('#inp').placeholder=EDIT?'Describe the image to create or edit…':'Ask MHX AI anything…'};
 
-/* ---------- voice ---------- */
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
-$('#bmic').onclick=()=>{if(!SR)return alert('Voice input is not supported in this browser');if(rec){rec.stop();return}
-  rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=false;$('#bmic').classList.add('on');
-  rec.onresult=e=>{$('#inp').value+=(($('#inp').value?' ':'')+e.results[0][0].transcript);grow()};
-  rec.onend=()=>{rec=null;$('#bmic').classList.remove('on')};rec.start()};
-let au=null;const tc={};
-function fbSpeak(t){if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.replace(/[*`#]/g,''));u.lang='en-US';speechSynthesis.speak(u)}
-async function playTTS(text){if(au)au.pause();if(window.speechSynthesis)speechSynthesis.cancel();
-  try{const k=(U.voice||'')+'|'+text;if(!tc[k])tc[k]=(await api('tts',{text})).audio;au=new Audio('data:audio/wav;base64,'+tc[k]);await au.play()}
-  catch(e){fbSpeak(text)}}
-async function speak(i){await playTTS(H[i].text)}
+/* ---------- voice: speech -> text (any language) ---------- */
+let rec=null,chunks=[],mstream=null,actx=null;
+function micStop(){if(rec&&rec.state!='inactive')rec.stop()}
+$('#bmic').onclick=async()=>{
+  if(rec){micStop();return}
+  if(!navigator.mediaDevices||!window.MediaRecorder)return toast('Voice input is not supported here');
+  try{mstream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){return toast('Microphone permission is needed')}
+  chunks=[];const mt=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  rec=new MediaRecorder(mstream,mt?{mimeType:mt}:{});$('#bmic').classList.add('rec');
+  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  rec.onstop=async()=>{const r=rec;rec=null;$('#bmic').classList.remove('rec');mstream.getTracks().forEach(t=>t.stop());try{actx&&actx.close()}catch(e){};actx=null;
+    const blob=new Blob(chunks,{type:r.mimeType||'audio/webm'});if(blob.size<1500)return;
+    const old=$('#inp').placeholder;$('#inp').placeholder='Typing your voice…';
+    try{const d=await new Promise(res=>{const f=new FileReader();f.onload=()=>res(f.result);f.readAsDataURL(blob)});
+      const j=await api('stt',{audio:d});if(j.text){$('#inp').value+=($('#inp').value?' ':'')+j.text;grow();$('#inp').focus()}else toast('Could not hear anything')}
+    catch(e){toast(e)}$('#inp').placeholder=old};
+  rec.start();
+  // stop automatically after ~1.6s of silence once the person has spoken (max 40s)
+  try{actx=new (window.AudioContext||window.webkitAudioContext)();const an=actx.createAnalyser();an.fftSize=512;actx.createMediaStreamSource(mstream).connect(an);
+    const buf=new Uint8Array(an.fftSize);let spoke=false,quiet=Date.now();const t0=Date.now();
+    (function tick(){if(!rec)return;an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));
+      if(m>14){spoke=true;quiet=Date.now()}if((spoke&&Date.now()-quiet>1600)||Date.now()-t0>40000){micStop();return}setTimeout(tick,100)})()}catch(e){}};
+
+/* ---------- voice: built-in app voice (offline), male / female ---------- */
+const AND=!!window.MHXAndroid&&typeof MHXAndroid.speak=='function';
+let VOICE_ON=AND?MHXAndroid.getVoiceOn():localStorage.mhxV!='0',GENDER=AND?MHXAndroid.getGender():(localStorage.mhxG||'f');
+function guessLang(t){return /[\u0980-\u09FF]/.test(t)?'bn-BD':/[\u0900-\u097F]/.test(t)?'hi-IN':/[\u0600-\u06FF]/.test(t)?'ar':/[\u3040-\u30FF]/.test(t)?'ja-JP':/[\uAC00-\uD7AF]/.test(t)?'ko-KR':/[\u4E00-\u9FFF]/.test(t)?'zh-CN':/[\u0400-\u04FF]/.test(t)?'ru-RU':'en-US'}
+function say(t){t=(t||'').replace(/```[\s\S]*?```/g,' ').replace(/https?:\/\/\S+/g,' ').replace(/[*_`#>~|]+/g,' ').trim();if(!t)return;
+  if(AND){MHXAndroid.preview(t.slice(0,900));return}
+  if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.slice(0,900));u.lang=guessLang(t);u.rate=.96;u.pitch=GENDER=='m'?.8:1.08;
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith(u.lang.slice(0,2)));const pick=vs.find(v=>/female/i.test(v.name)==(GENDER=='f')&&/(fe)?male/i.test(v.name))||vs[0];if(pick)u.voice=pick;speechSynthesis.speak(u)}
+function autoSpeak(t){if(VOICE_ON&&t)say(t)}
+function setVoiceOn(v){VOICE_ON=v;localStorage.mhxV=v?'1':'0';if(AND)MHXAndroid.setVoiceOn(v);else if(!v&&window.speechSynthesis)speechSynthesis.cancel();syncVoiceUI()}
+function setGender(g){GENDER=g;localStorage.mhxG=g;if(AND)MHXAndroid.setGender(g);syncVoiceUI()}
+function syncVoiceUI(){$('#gm').classList.toggle('on',GENDER=='m');$('#gf').classList.toggle('on',GENDER=='f');$('#tvoice').classList.toggle('on',VOICE_ON);
+  $('#vwave').style.display=VOICE_ON?'':'none';$('#vtog').style.opacity=VOICE_ON?1:.55;
+  $('#rowfloat').style.display=AND?'flex':'none';if(AND)$('#tfloat').classList.toggle('on',MHXAndroid.getBubble())}
+$('#vtog').onclick=()=>{setVoiceOn(!VOICE_ON);toast(VOICE_ON?'Voice replies on':'Voice replies off')};
+$('#tvoice').onclick=()=>setVoiceOn(!VOICE_ON);
+$('#tfloat').onclick=()=>{const on=!MHXAndroid.getBubble();MHXAndroid.setBubble(on);$('#tfloat').classList.toggle('on',on)};
+$('#gm').onclick=()=>{setGender('m');say('Hello, I am MHX AI.')};$('#gf').onclick=()=>{setGender('f');say('Hello, I am MHX AI.')};
+$('#vtest').onclick=()=>say('Hello, I am MHX AI. How do you like my voice?');
+document.addEventListener('contextmenu',e=>{if(!e.target.closest('.m.a .txt,input,textarea'))e.preventDefault()});
 
 /* ---------- profile ---------- */
-function fillP(){$('#pname').value=U.name||'';$('#pvoice').value=U.voice;
+function fillP(){$('#pname').value=U.name||'';syncVoiceUI();
   $('#vstat').textContent=U.vip?'VIP active · expires '+new Date(U.vip_until*1000).toLocaleDateString('en-US'):'VIP not active';
   $('#vbox').style.display=U.vip?'block':'none';$('#pins').value=U.instructions||'';
   $('#pmem').textContent=(U.memory&&U.memory.length)?'AI remembers: '+U.memory.join(' · '):'AI has not remembered anything yet'}
 $('#av').onclick=()=>{fillP();$('#modal').style.display='flex'};
 function closeM(){$('#modal').style.display='none'}
 $('#modal').onclick=e=>{if(e.target.id=='modal')closeM()};
-$('#psave').onclick=async()=>{try{const b={name:$('#pname').value,voice:$('#pvoice').value};if(U.vip)b.instructions=$('#pins').value;U=(await api('profile',b)).user;refreshU();render();closeM()}catch(e){toast(e)}};
+$('#psave').onclick=async()=>{try{const b={name:$('#pname').value};if(U.vip)b.instructions=$('#pins').value;U=(await api('profile',b)).user;refreshU();render();closeM()}catch(e){toast(e)}};
 $('#vact').onclick=async()=>{try{U=(await api('vip',{key:$('#vkey').value})).user;$('#vkey').value='';fillP();refreshU()}catch(e){toast(e)}};
 $('#mclr').onclick=async()=>{U=(await api('profile',{clear_memory:1})).user;fillP()};
-$('#vtest').onclick=async()=>{try{await api('profile',{voice:$('#pvoice').value});await playTTS('Hello, I am MHX AI. How do you like my voice?')}catch(e){toast(e)}};
+
 </script></body></html>

@@ -17,3 +17,13 @@ FLOATING VOICE ASSISTANT (Android)
   Bangla works too (switch EN/বাং in the panel): "ইউটিউব", "হোয়াটসঅ্যাপে ঢোকো", "বের হও"
 - Anything that is not a phone command is answered by the AI. "Screen: on" lets it see your screen (Android 11+).
 - Long-press the bubble or tap ✕ to stop.
+
+--- NEW (v2) ---
+* ✦ button: asks permissions once, then the assistant runs in the BACKGROUND (notification: 🎤 Speak / বাং-EN / Stop) and the app closes to home.
+  Works even after you swipe the app away. Floating window is OFF by default: Profile > "Floating window".
+* Mis-heard app names are matched by sound (e.g. "ইউটুব", "youtub" -> YouTube). Anything else ("YouTube-এ গিয়ে সার্চ বাটনে মোটু পাতলু সার্চ করো")
+  is planned by the AI (server /api/agent) and executed step by step through the accessibility service.
+* Mic in the chat: records, server /api/stt writes it in the spoken language (Bangla -> Bangla, English -> English, ...).
+* Voice: built-in phone voice (no Gemini TTS), Male/Female in Profile, "Speak replies aloud" on/off. Listen buttons removed.
+* Long-press copy works only on AI replies.
+* Re-deploy server/ (server.py + index.html) as well as the APK.

@@ -68,6 +68,51 @@ class AssistService : AccessibilityService() {
         return n.performAction(if (down) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
     }
 
+
+    /** Text dump of what is on screen so the AI planner can "see" the current app. */
+    fun dump(): String {
+        val root = rootInActiveWindow ?: return "(no screen access)"
+        val sb = StringBuilder(root.packageName?.toString() ?: "?").append('\n')
+        var n = 0
+        fun rec(x: AccessibilityNodeInfo?) {
+            if (x == null || n > 140) return
+            val t = x.text?.toString()?.trim().orEmpty(); val d = x.contentDescription?.toString()?.trim().orEmpty()
+            if ((t.isNotEmpty() || d.isNotEmpty()) || x.isEditable) {
+                n++; val kind = if (x.isEditable) "input" else if (x.isClickable) "button" else "text"
+                sb.append("[").append(n).append("] ").append(kind).append(' ').append(t.take(60)).append(if (d.isNotEmpty() && d != t) " / " + d.take(60) else "").append('\n')
+            }
+            for (i in 0 until x.childCount) rec(x.getChild(i))
+        }
+        rec(root); return sb.toString()
+    }
+
+    fun currentPackage(): String = rootInActiveWindow?.packageName?.toString() ?: ""
+
+    /** Tap the search icon / search box of whatever app is open. */
+    fun clickSearch(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val key = listOf("search", "সার্চ", "খুঁজুন", "খোঁজ")
+        val n = walk(root) { x ->
+            val id = (x.viewIdResourceName ?: "").lowercase(); val d = (x.contentDescription?.toString() ?: "").lowercase(); val t = (x.text?.toString() ?: "").lowercase()
+            (x.isClickable || x.isEditable) && (key.any { d.contains(it) || t.contains(it) } || id.contains("search"))
+        } ?: walk(root) { x -> val d = (x.contentDescription?.toString() ?: "").lowercase(); key.any { d.contains(it) } }
+        return clickNode(n)
+    }
+
+    /** Press the keyboard's Enter/Search key on the focused field (Android 11+), else tap a search-like button. */
+    fun submit(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (f != null && Build.VERSION.SDK_INT >= 30 && f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) return true
+        return clickText("search", "go", "সার্চ", "খুঁজুন")
+    }
+
+    /** Wait until the screen has an editable field, then type. */
+    fun typeWhenReady(s: String, tries: Int = 10): Boolean {
+        repeat(tries) { if (typeText(s)) return true; Thread.sleep(300) }
+        return false
+    }
+
     /** Screenshot (Android 11+). Call from a background thread. */
     fun screenshot(): Bitmap? {
         if (Build.VERSION.SDK_INT < 30) return null

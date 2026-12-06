@@ -17,15 +17,19 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var camUri: Uri? = null
+    private lateinit var speaker: Speaker
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        speaker = Speaker(this)
         web = WebView(this)
         setContentView(web)
         web.settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false; allowFileAccess = false
         }
+        web.isHapticFeedbackEnabled = false
+        web.overScrollMode = android.view.View.OVER_SCROLL_NEVER
         web.addJavascriptInterface(Bridge(), "MHXAndroid")
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView?, u: String?) { saveToken() }
@@ -57,6 +61,23 @@ class MainActivity : Activity() {
     inner class Bridge {
         @JavascriptInterface fun startFloat() { runOnUiThread { pendingSetup = true; continueSetup() } }
         @JavascriptInterface fun isReady(): Boolean = AssistService.instance != null && Settings.canDrawOverlays(this@MainActivity)
+        // --- floating window (optional, off by default) ---
+        @JavascriptInterface fun getBubble(): Boolean = getSharedPreferences("mhx", 0).getBoolean("bubble", false)
+        @JavascriptInterface fun setBubble(on: Boolean) { runOnUiThread {
+            getSharedPreferences("mhx", 0).edit().putBoolean("bubble", on).apply()
+            if (on && !Settings.canDrawOverlays(this@MainActivity)) {
+                toast("Allow “Display over other apps” to use the floating window")
+                startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), REQ_BUBBLE)
+            } else if (FloatService.running) sendSvc(if (on) FloatService.ACT_BUBBLE_ON else FloatService.ACT_BUBBLE_OFF)
+        } }
+        // --- built-in voice (offline TTS), male / female ---
+        @JavascriptInterface fun speak(text: String) { runOnUiThread { if (speaker.voiceOn && !speaker.speak(text)) toast("No voice installed for this language (Settings → Text-to-speech)") } }
+        @JavascriptInterface fun preview(text: String) { runOnUiThread { speaker.speak(text) } }
+        @JavascriptInterface fun stopSpeak() { runOnUiThread { speaker.stop() } }
+        @JavascriptInterface fun getVoiceOn(): Boolean = speaker.voiceOn
+        @JavascriptInterface fun setVoiceOn(v: Boolean) { runOnUiThread { speaker.voiceOn = v } }
+        @JavascriptInterface fun getGender(): String = speaker.gender
+        @JavascriptInterface fun setGender(g: String) { runOnUiThread { speaker.gender = if (g == "m") "m" else "f" } }
     }
 
     private fun accessEnabled(): Boolean {
@@ -89,11 +110,16 @@ class MainActivity : Activity() {
         pendingSetup = false; startAssistant()
     }
 
+    private fun sendSvc(action: String) {
+        val i = Intent(this, FloatService::class.java).setAction(action)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+    }
+
+    /** Starts the background assistant (it keeps running without the app) and leaves the app. */
     private fun startAssistant() {
         saveToken()
-        val i = Intent(this, FloatService::class.java)
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
-        toast("MHX AI assistant is on — tap the floating ✦ bubble")
+        sendSvc(FloatService.ACT_START)
+        toast("MHX AI assistant is on — just speak. Use the notification to talk again.")
         moveTaskToBack(true)
     }
 
@@ -116,6 +142,8 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onDestroy() { speaker.shutdown(); super.onDestroy() }
+
     override fun onPause() { saveToken(); super.onPause() }
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -129,11 +157,12 @@ class MainActivity : Activity() {
                 fileCb?.onReceiveValue(r); fileCb = null
             }
             REQ_OVERLAY -> if (Settings.canDrawOverlays(this)) continueSetup() else { pendingSetup = false; toast("Overlay permission is required for the floating assistant") }
+            REQ_BUBBLE -> if (Settings.canDrawOverlays(this) && FloatService.running) sendSvc(FloatService.ACT_BUBBLE_ON)
             REQ_ACCESS -> if (accessEnabled()) continueSetup() else { pendingSetup = false; toast("Accessibility is still off — tap ✦ to try again") }
         }
     }
 
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
 
-    companion object { const val REQ_FILE = 11; const val REQ_OVERLAY = 12; const val REQ_ACCESS = 13; const val REQ_PERM = 14 }
+    companion object { const val REQ_FILE = 11; const val REQ_OVERLAY = 12; const val REQ_ACCESS = 13; const val REQ_PERM = 14; const val REQ_BUBBLE = 15 }
 }

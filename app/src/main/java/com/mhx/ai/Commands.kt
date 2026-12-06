@@ -2,47 +2,117 @@ package com.mhx.ai
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
-/** Turns a spoken/typed command into a phone action. Returns null when it is not a device command (then it goes to the AI). */
+/**
+ * Turns a spoken/typed command into a phone action. Returns null when it is not a device command (then it goes to the AI chat).
+ * Understands mis-heard names (fuzzy + phonetic matching, Bangla or English) and can drive ANY app step by step through the
+ * AI planner (/api/agent) + the accessibility service.
+ */
 class Commands(private val ctx: Context) {
     private data class App(val label: String, val pkg: String)
 
     private val alias = mapOf(
-        "ইউটিউব" to "youtube", "হোয়াটসঅ্যাপ" to "whatsapp", "হোয়াটসএপ" to "whatsapp", "ফেসবুক" to "facebook",
-        "মেসেঞ্জার" to "messenger", "ইনস্টাগ্রাম" to "instagram", "ইন্সটাগ্রাম" to "instagram", "টিকটক" to "tiktok",
-        "ক্রোম" to "chrome", "গুগল" to "google", "জিমেইল" to "gmail", "ক্যামেরা" to "camera", "গ্যালারি" to "gallery",
-        "সেটিংস" to "settings", "ম্যাপস" to "maps", "টেলিগ্রাম" to "telegram", "বিকাশ" to "bkash", "নগদ" to "nagad",
-        "স্পটিফাই" to "spotify", "নেটফ্লিক্স" to "netflix", "ক্যালকুলেটর" to "calculator", "ফোন" to "phone"
+        "ইউটিউব" to "youtube", "ইউটুব" to "youtube", "ইউটিউভ" to "youtube", "ইউ টিউব" to "youtube", "youtub" to "youtube", "utube" to "youtube", "you tube" to "youtube",
+        "হোয়াটসঅ্যাপ" to "whatsapp", "হোয়াটসএপ" to "whatsapp", "হোয়াটস অ্যাপ" to "whatsapp", "হোয়াটসঅ্যাপে" to "whatsapp", "whats app" to "whatsapp", "watsapp" to "whatsapp", "whatsap" to "whatsapp",
+        "ফেসবুক" to "facebook", "ফেইসবুক" to "facebook", "face book" to "facebook",
+        "মেসেঞ্জার" to "messenger", "ইনস্টাগ্রাম" to "instagram", "ইন্সটাগ্রাম" to "instagram", "ইনস্টা" to "instagram",
+        "টিকটক" to "tiktok", "ক্রোম" to "chrome", "গুগল" to "google", "জিমেইল" to "gmail", "ক্যামেরা" to "camera",
+        "গ্যালারি" to "gallery", "ছবি" to "photos", "সেটিংস" to "settings", "সেটিং" to "settings", "ম্যাপস" to "maps", "ম্যাপ" to "maps",
+        "টেলিগ্রাম" to "telegram", "বিকাশ" to "bkash", "নগদ" to "nagad", "স্পটিফাই" to "spotify", "নেটফ্লিক্স" to "netflix",
+        "ক্যালকুলেটর" to "calculator", "ফোন" to "phone", "মেসেজ" to "messages", "ঘড়ি" to "clock", "প্লে স্টোর" to "play store"
     )
-    private val openWords = listOf("please", "open", "launch", "start", "go to", "go into", "enter", "run", "the", "app", "application",
-        "ঢোকো", "ঢুকো", "খোলো", "চালু করো", "চালু কর", "যাও", "ওপেন করো", "ওপেন", "অ্যাপ", "এ", "তে", "টা")
-    private val exitWords = listOf("exit", "close", "leave", "quit", "go home", "home screen", "stop app", "বের হও", "বের হয়ে যাও", "বন্ধ করো", "বন্ধ কর", "হোমে যাও")
-    private val backWords = listOf("go back", "back", "ফিরে যাও", "পিছনে যাও")
+    private val openWords = listOf("please", "open", "launch", "start", "go to", "go into", "enter", "run", "the", "app", "application", "now",
+        "ঢোকো", "ঢুকো", "ঢুকে", "খোলো", "খুলে", "খুলো", "চালু করো", "চালু কর", "যাও", "ওপেন করো", "ওপেন কর", "ওপেন", "অ্যাপ", "অ্যাপটা", "অ্যাপে", "এ", "তে", "টা", "টি", "একটু", "দাও", "করে", "দাও না")
+    private val exitWords = listOf("exit", "close", "leave", "quit", "go home", "home screen", "stop app", "বের হও", "বের হয়ে যাও", "বন্ধ করো", "বন্ধ কর", "হোমে যাও", "হোম")
+    private val backWords = listOf("go back", "back", "ফিরে যাও", "পিছনে যাও", "ব্যাক")
+
+    /** Words that signal "do something on the phone" (so normal questions still go to the chat AI). */
+    private val controlHint = Regex("(open|search|click|tap|press|scroll|type|play|send|call|go to|select|swipe|download|install|subscribe|like|follow|" +
+        "খোলো|ওপেন|সার্চ|খুঁজ|ক্লিক|চাপ|ট্যাপ|স্ক্রল|লেখো|লিখ|প্লে|চালাও|সেন্ড|পাঠাও|কল|ঢোকো|যাও|সিলেক্ট|ডাউনলোড|সাবস্ক্রাইব|লাইক|ফলো)", RegexOption.IGNORE_CASE)
 
     private fun digits(s: String): String {
         val bn = "০১২৩৪৫৬৭৮৯"
         return s.map { c -> if (c in bn) ('0' + bn.indexOf(c)) else c }.filter { it.isDigit() || it == '+' }.joinToString("")
     }
-
     private fun normPhone(raw: String): String {
         var d = digits(raw).removePrefix("+")
-        if (d.length == 11 && d.startsWith("01")) d = "880" + d.substring(1)   // Bangladesh local format
+        if (d.length == 11 && d.startsWith("01")) d = "880" + d.substring(1)
         return d
     }
 
+    private var appCache: List<App>? = null; private var appCacheT = 0L
     private fun apps(): List<App> {
+        if (appCache != null && System.currentTimeMillis() - appCacheT < 60000) return appCache!!
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return ctx.packageManager.queryIntentActivities(i, 0).map { App(it.loadLabel(ctx.packageManager).toString(), it.activityInfo.packageName) }
+        appCache = ctx.packageManager.queryIntentActivities(i, 0).map { App(it.loadLabel(ctx.packageManager).toString(), it.activityInfo.packageName) }
+            .filter { it.pkg != ctx.packageName }.distinctBy { it.pkg }
+        appCacheT = System.currentTimeMillis(); return appCache!!
     }
 
-    private fun findApp(name: String): App? {
-        val q = name.trim().lowercase().let { alias[it] ?: it }
-        if (q.isEmpty()) return null
-        val all = apps()
-        return all.firstOrNull { it.label.lowercase() == q } ?: all.firstOrNull { it.label.lowercase().startsWith(q) }
-            ?: all.firstOrNull { it.label.lowercase().contains(q) }
+    // ---------- fuzzy / phonetic matching ----------
+    private val bnMap = mapOf('ক' to "k", 'খ' to "k", 'গ' to "g", 'ঘ' to "g", 'ঙ' to "n", 'চ' to "C", 'ছ' to "C", 'জ' to "j", 'ঝ' to "j", 'ঞ' to "n",
+        'ট' to "t", 'ঠ' to "t", 'ড' to "d", 'ঢ' to "d", 'ণ' to "n", 'ত' to "t", 'থ' to "t", 'দ' to "d", 'ধ' to "d", 'ন' to "n", 'প' to "p", 'ফ' to "f",
+        'ব' to "b", 'ভ' to "b", 'ম' to "m", 'র' to "r", 'ড়' to "r", 'ঢ়' to "r", 'ল' to "l", 'শ' to "s", 'ষ' to "s", 'স' to "s", 'ৎ' to "t", 'ং' to "n")
+
+    /** Sound-alike key: Bangla and English spellings of the same word end up (almost) identical. */
+    private fun key(raw: String): String {
+        var s = raw.lowercase()
+        s = s.replace("ch", "C").replace("sh", "s").replace("ph", "f").replace("th", "t").replace("kh", "k").replace("gh", "g")
+            .replace("bh", "b").replace("dh", "d").replace("ck", "k").replace("x", "ks")
+        val sb = StringBuilder()
+        for (c in s) {
+            val m = bnMap[c]
+            when {
+                m != null -> sb.append(m)
+                c == 'c' || c == 'q' -> sb.append('k')
+                c == 'z' -> sb.append('j')
+                c == 'v' -> sb.append('b')
+                c == 'C' || c in "bdfgjklmnprst" -> sb.append(c)
+            }
+        }
+        val o = StringBuilder(); for (c in sb) if (o.isEmpty() || o.last() != c) o.append(c)
+        return o.toString()
+    }
+
+    private fun lev(a: String, b: String): Int {
+        if (a == b) return 0
+        var p = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val c = IntArray(b.length + 1); c[0] = i
+            for (j in 1..b.length) c[j] = minOf(c[j - 1] + 1, p[j] + 1, p[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            p = c
+        }
+        return p[b.length]
+    }
+    private fun sim(a: String, b: String): Double { val m = maxOf(a.length, b.length); return if (m == 0) 0.0 else 1.0 - lev(a, b).toDouble() / m }
+
+    private fun score(q: String, label: String): Double {
+        val l = label.lowercase(); val ql = q.lowercase()
+        if (l == ql) return 1.0
+        if (l.startsWith(ql) && ql.length >= 3) return 0.95
+        var best = sim(ql, l)
+        val kq = key(ql); val kl = key(l)
+        if (kq.length >= 2 && kl.length >= 2) best = maxOf(best, sim(kq, kl) * 0.97)
+        for (w in l.split(" ", "-", "_")) if (w.length >= 3) { best = maxOf(best, sim(ql, w) * 0.95); val kw = key(w); if (kq.length >= 2 && kw.length >= 2) best = maxOf(best, sim(kq, kw) * 0.93) }
+        return best
+    }
+
+    /** Best matching installed app for any of the recogniser's guesses. */
+    private fun findApp(names: List<String>): App? {
+        val all = apps(); var best: App? = null; var bs = 0.0; var second = 0.0
+        for (n in names) {
+            val q = n.trim().lowercase().let { alias[it] ?: it }
+            if (q.length < 2) continue
+            for (a in all) {
+                val s = score(q, a.label)
+                if (s > bs) { second = bs; bs = s; best = a } else if (s > second && a.pkg != best?.pkg) second = s
+            }
+        }
+        return if (best != null && bs >= 0.72 && (bs - second >= 0.04 || bs >= 0.9)) best else null
     }
 
     private fun launch(a: App): Boolean {
@@ -50,19 +120,27 @@ class Commands(private val ctx: Context) {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         start(i); return true
     }
-
     private fun start(i: Intent) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); (AssistService.instance ?: ctx).startActivity(i) }
-
     private fun installed(pkg: String) = try { ctx.packageManager.getPackageInfo(pkg, 0); true } catch (_: Exception) { false }
 
-    /** Execute; returns the reply to show, or null if not a device command. Runs on a background thread. */
-    fun run(raw: String): String? {
+    private fun stripOpen(t: String): String {
+        var name = t
+        for (w in openWords.sortedByDescending { it.length }) name = name.replace(Regex("(^|\\s)" + Regex.escape(w) + "(?=\\s|$)"), " ")
+        // Bangla suffixes glued to the name: ইউটিউবে, হোয়াটসঅ্যাপে
+        for ((bn, en) in alias) if (name.contains(bn)) return en
+        return name.replace(Regex("(ে|তে|কে|টা|টি)$"), "").replace(Regex("\\s+"), " ").trim()
+    }
+
+    // ---------- main entry ----------
+    /** [raw] = best transcript, [alts] = other guesses from the recogniser. Runs on a background thread. */
+    fun run(raw: String, alts: List<String> = emptyList()): String? {
         val text = raw.trim()
         val t = text.lowercase().trim { it in ".,!?। " }
         if (t.isEmpty()) return null
         val svc = AssistService.instance
+        val noSvc = "Please enable the MHX AI accessibility service first."
 
-        // ---- send a message: "send message to 01712345678 saying hello" / "whatsapp 0171... hi" ----
+        // send message
         val msg = Regex("""(?:send|write|text|message|whatsapp|sms)\s*(?:a\s+)?(?:whatsapp\s+|sms\s+)?(?:message|msg|text)?\s*(?:to|on)?\s*(\+?[\d০-৯][\d০-৯\s\-]{7,18})\s*(?:saying|that says|that|with|:|-|,)?\s*(.*)""", RegexOption.IGNORE_CASE).find(text)
             ?: Regex("""(\+?[\d০-৯][\d০-৯\s\-]{7,18})\s*(?:নাম্বারে|নম্বরে|এ|তে)\s*(.+?)\s*(?:লিখে|লিখো)?\s*(?:সেন্ড|পাঠাও|পাঠান)""").find(text)
         if (msg != null) {
@@ -71,50 +149,87 @@ class Commands(private val ctx: Context) {
             if (body.isEmpty()) return "What should the message say?"
             return if (t.contains("sms") && !t.contains("whatsapp")) sendSms(num, body, svc) else sendWhatsApp(num, body, svc)
         }
-
-        // ---- call ----
         Regex("""^(?:call|dial|ring)\s+(\+?[\d০-৯][\d০-৯\s\-]{5,18})""", RegexOption.IGNORE_CASE).find(text)?.let {
             start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + digits(it.groupValues[1])))); return "Opening dialer…"
         }
-
-        // ---- YouTube search / play ----
         Regex("""^(?:search|play|find)\s+(.+?)\s+(?:on|in)\s+youtube$""", RegexOption.IGNORE_CASE).find(t)?.let {
             start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(it.groupValues[1])))); return "Searching YouTube for “${it.groupValues[1]}”"
         }
 
-        // ---- navigation ----
+        // navigation
         if (exitWords.any { t == it } || Regex("^(?:exit|close|leave|quit|get out of|come out of)\\b.*").matches(t) || exitWords.any { t.endsWith(it) && it.length > 3 }) {
-            return if (svc != null) { svc.home(); "Done — back on the home screen." } else "Please enable the MHX AI accessibility service first."
+            return if (svc != null) { svc.home(); "Done — back on the home screen." } else noSvc
         }
-        if (backWords.any { t == it }) return if (svc != null) { svc.back(); "Went back." } else "Please enable the MHX AI accessibility service first."
+        if (backWords.any { t == it }) return if (svc != null) { svc.back(); "Went back." } else noSvc
         if (t == "recent apps" || t == "recents") { svc?.recents(); return "Showing recent apps." }
-        if (t.startsWith("scroll down") || t == "scroll") { svc?.scroll(true); return "Scrolled down." }
-        if (t.startsWith("scroll up")) { svc?.scroll(false); return "Scrolled up." }
+        if (t.startsWith("scroll down") || t == "scroll" || t == "নিচে স্ক্রল করো") { svc?.scroll(true); return "Scrolled down." }
+        if (t.startsWith("scroll up") || t == "উপরে স্ক্রল করো") { svc?.scroll(false); return "Scrolled up." }
         Regex("""^(?:tap|click|press)\s+(?:on\s+)?(.+)$""", RegexOption.IGNORE_CASE).find(t)?.let {
             return if (svc?.clickText(it.groupValues[1]) == true) "Tapped “${it.groupValues[1]}”." else "I couldn't find “${it.groupValues[1]}” on the screen."
         }
         Regex("""^type\s+(.+)$""", RegexOption.IGNORE_CASE).find(text)?.let {
             return if (svc?.typeText(it.groupValues[1]) == true) "Typed." else "No text field is focused."
         }
-
-        // ---- open an app ("YouTube", "open WhatsApp", "ইউটিউবে ঢোকো") ----
-        var name = t
-        for (w in openWords.sortedByDescending { it.length }) name = name.replace(Regex("(^|\\s)" + Regex.escape(w) + "(?=\\s|$)"), " ")
-        for ((bn, en) in alias) if (name.contains(bn)) { name = en; break }
-        name = name.trim()
-        if (name.isNotEmpty() && name.split(" ").size <= 3) {
-            val app = findApp(name)
-            if (app != null) return if (launch(app)) "Opening ${app.label}…" else "I couldn't open ${app.label}."
+        // search inside whatever app is open (English; Bangla goes through the planner below)
+        Regex("""^(?:search|find)\s+(?:for\s+)?(.+?)(?:\s+(?:on|in)\s+(?:this app|here|search))?$""", RegexOption.IGNORE_CASE).find(t)?.let {
+            if (svc != null && svc.currentPackage() != ctx.packageName) return searchHere(svc, it.groupValues[1])
         }
-        return null   // not a device command -> ask the AI
+
+        // open an app — tolerant of mis-heard names
+        val guesses = (listOf(text) + alts).map { stripOpen(it.lowercase().trim { c -> c in ".,!?। " }) }.filter { it.isNotEmpty() && it.split(" ").size <= 3 }
+        if (guesses.isNotEmpty()) findApp(guesses)?.let { return if (launch(it)) "Opening ${it.label}…" else "I couldn't open ${it.label}." }
+
+        // anything else that sounds like phone control -> AI planner drives the phone step by step
+        if (svc != null && controlHint.containsMatchIn(t)) return agent(text, svc)
+        return null
     }
 
+    private fun searchHere(svc: AssistService, q: String): String {
+        if (!svc.clickSearch()) { /* some apps already have a focused search field */ }
+        Thread.sleep(700)
+        if (!svc.typeWhenReady(q)) return "I couldn't find a search box here."
+        Thread.sleep(250); svc.submit()
+        return "Searching “$q”."
+    }
+
+    // ---------- AI planner loop ----------
+    private fun post(path: String, body: JSONObject): JSONObject? = try {
+        val tok = ctx.getSharedPreferences("mhx", 0).getString("t", "")
+        val c = URL(ctx.getString(R.string.server_url).trimEnd('/') + path).openConnection() as HttpURLConnection
+        c.requestMethod = "POST"; c.connectTimeout = 15000; c.readTimeout = 40000; c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("X-Token", tok)
+        c.outputStream.use { it.write(body.toString().toByteArray()) }
+        if (c.responseCode == 200) JSONObject(c.inputStream.bufferedReader().readText()) else null
+    } catch (_: Exception) { null }
+
+    private fun agent(cmd: String, svc: AssistService): String {
+        val appList = apps().joinToString(";") { it.label + "|" + it.pkg }
+        val done = StringBuilder(); var say = ""
+        for (step in 1..7) {
+            val b = JSONObject().put("cmd", cmd).put("apps", appList).put("screen", svc.dump()).put("history", done.toString())
+            val r = post("/api/agent", b) ?: return if (say.isNotEmpty()) say else "I couldn't reach the AI to do that."
+            val a = r.optString("action"); if (r.optString("say").isNotEmpty()) say = r.optString("say")
+            when (a) {
+                "open_app" -> { val p = r.optString("package"); val app = apps().firstOrNull { it.pkg == p } ?: return "I couldn't find that app."; launch(app); Thread.sleep(1600) }
+                "click" -> { if (!svc.clickText(r.optString("text"))) done.append("(click '${r.optString("text")}' FAILED) "); Thread.sleep(900) }
+                "click_search" -> { if (!svc.clickSearch()) done.append("(click_search FAILED) "); Thread.sleep(900) }
+                "type" -> { if (!svc.typeWhenReady(r.optString("text"), 6)) done.append("(type FAILED) "); if (r.optBoolean("submit")) { Thread.sleep(300); svc.submit() }; Thread.sleep(900) }
+                "scroll" -> { svc.scroll(r.optString("dir") != "up"); Thread.sleep(600) }
+                "back" -> { svc.back(); Thread.sleep(600) }
+                "home" -> { svc.home(); Thread.sleep(600) }
+                else -> return r.optString("say").ifEmpty { say.ifEmpty { "Done." } }
+            }
+            done.append(a).append(' ')
+            if (a == "type" && r.optBoolean("submit")) return say.ifEmpty { "Done." }
+        }
+        return say.ifEmpty { "Done." }
+    }
+
+    // ---------- messaging ----------
     private fun sendWhatsApp(num: String, body: String, svc: AssistService?): String {
         val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { installed(it) } ?: return sendSms(num, body, svc)
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$num&text=" + Uri.encode(body))).setPackage(pkg)
-        start(i)
+        start(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$num&text=" + Uri.encode(body))).setPackage(pkg))
         if (svc == null) return "WhatsApp is open — tap Send (enable the accessibility service to do this automatically)."
-        // wait for the chat to load, then press the green Send button
         repeat(24) {
             Thread.sleep(500)
             if (svc.clickId("$pkg:id/send") || svc.clickText("send", "পাঠান", "পাঠাও")) return "Message sent on WhatsApp to +$num ✓"
@@ -123,8 +238,7 @@ class Commands(private val ctx: Context) {
     }
 
     private fun sendSms(num: String, body: String, svc: AssistService?): String {
-        val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$num")).putExtra("sms_body", body)
-        start(i)
+        start(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$num")).putExtra("sms_body", body))
         if (svc == null) return "Messages app is open — tap Send."
         repeat(16) {
             Thread.sleep(500)
