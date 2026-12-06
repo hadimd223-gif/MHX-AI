@@ -70,6 +70,20 @@ tr:hover td{background:rgba(124,92,255,.06)}tr:last-child td{border-bottom:0}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.hd input{width:100%}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+.file{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.file input[type=file]{display:none}
+.fn{color:var(--mu);font-size:13px;word-break:break-all;flex:1;min-width:120px}
+textarea{font:inherit;color:var(--tx);background:#0f0a24;border:1px solid var(--line);border-radius:12px;padding:11px 13px;outline:none;width:100%;resize:vertical;min-height:62px}
+textarea:focus{border-color:var(--v2);box-shadow:0 0 0 3px rgba(124,92,255,.22)}
+.pb{height:8px;border-radius:9px;background:#0f0a24;border:1px solid var(--line);overflow:hidden;margin-top:12px;display:none}
+.pb i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7c5cff,#ffc08f);transition:width .25s}
+.lg{margin-top:10px;font-size:13px;color:var(--mu);white-space:pre-line;min-height:18px}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px;color:var(--mu)}.chk input{width:auto}
+.full{grid-column:1/-1}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:760px){.f2{grid-template-columns:1fr}}
+.warn{font-size:12.5px;color:var(--g);margin:8px 0 0}
 </style></head><body><div class="w">
 
 <div id="lg"><div class="lc">
@@ -103,6 +117,43 @@ tr:hover td{background:rgba(124,92,255,.06)}tr:last-child td{border-bottom:0}
       <div class="res" id="rv"></div></div>
   </div>
 
+
+  <div class="grid">
+    <div class="card full"><h2 id="h5"></h2><p class="hint">মোবাইল/ফোল্ডার থেকে যেকোনো APK আপলোড করুন। পুরাতন ভার্সনের ইউজাররা অ্যাপে ঢুকলেই "আপডেট অ্যাভেলেবেল" ও "আপডেট নাও" বাটন দেখবে।</p>
+      <div class="f2">
+        <div><span class="lbl">ভার্সন (যেমন 1, 2, 4, 4.1)</span><input id="av" placeholder="4.1" maxlength="12" style="width:100%"></div>
+        <div><span class="lbl">APK ফাইল</span><div class="file"><label class="btn gh sm" for="af" id="afb"></label><input id="af" type="file" accept=".apk,application/vnd.android.package-archive"><span class="fn" id="afn">কোনো ফাইল বাছা হয়নি</span></div></div>
+      </div>
+      <span class="lbl">কী নতুন (ঐচ্ছিক — ইউজার দেখবে)</span><textarea id="an" maxlength="400" placeholder="যেমন: নতুন ভয়েস, বাগ ফিক্স"></textarea>
+      <label class="chk"><input type="checkbox" id="af2"> বাধ্যতামূলক আপডেট (ইউজার "পরে" চাপতে পারবে না)</label>
+      <div style="margin-top:14px"><button class="btn" id="aup"></button></div>
+      <div class="pb" id="apb"><i></i></div><div class="lg" id="alg"></div>
+      <div class="tbl" style="margin-top:14px"><table id="at" style="min-width:520px"></table></div></div>
+
+    <div class="card full vip"><h2 id="h6"></h2><p class="hint">একবার সেভ করলে শুধু জিপ দিলেই হবে — ফাইলগুলো GitHub-এ চলে যাবে এবং APK বিল্ড শুরু হবে। যেকোনো সময় নিচের তথ্য বদলাতে পারবেন।</p>
+      <div class="f2">
+        <div><span class="lbl">GitHub ইউজারনেম</span><input id="gu" placeholder="username" style="width:100%" autocomplete="off"></div>
+        <div><span class="lbl">রিপোজিটরি নাম</span><input id="gr" placeholder="MHX-AI" style="width:100%" autocomplete="off"></div>
+        <div><span class="lbl">ব্রাঞ্চ</span><input id="gb" placeholder="main" value="main" style="width:100%" autocomplete="off"></div>
+        <div><span class="lbl">অ্যাক্সেস টোকেন <small id="gtm" style="color:var(--ok)"></small></span><input id="gt" type="password" placeholder="নতুন টোকেন দিলে বদলাবে, খালি রাখলে আগেরটাই থাকবে" style="width:100%" autocomplete="new-password"></div>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="btn g" id="gs"></button><button class="btn gh" id="gtest"></button><span id="gst" class="fn"></span></div>
+      <p class="warn">টোকেন শুধু আপনার সার্ভারে থাকে, অ্যাডমিন পাতায় আর পুরো দেখানো হয় না।</p>
+
+      <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+      <span class="lbl" style="margin-top:0">প্রজেক্ট জিপ আপলোড (যেমন mhx-app-v7.zip)</span>
+      <div class="f2">
+        <div><div class="file"><label class="btn gh sm" for="zf" id="zfb"></label><input id="zf" type="file" accept=".zip,application/zip"><span class="fn" id="zfn">কোনো জিপ বাছা হয়নি</span></div></div>
+        <div><input id="zv" placeholder="অ্যাপ ভার্সন (যেমন 7) — অ্যাপে বসে যাবে" maxlength="12" style="width:100%"></div>
+      </div>
+      <div style="margin-top:14px" class="row"><button class="btn" id="gd"></button></div>
+      <div class="pb" id="gpb"><i></i></div><div class="lg" id="glg"></div>
+
+      <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+      <div class="row"><button class="btn gh" id="gbs"></button><span class="fn" id="gbst">বিল্ডের অবস্থা দেখতে বাটন চাপুন</span></div>
+      <div class="row" style="margin-top:12px"><button class="btn g" id="gpub"></button><span class="fn">বিল্ড সফল হলে চাপুন — APK নিজে থেকে এখানে আপডেট হিসেবে প্রকাশ হবে (ভার্সন: উপরের ঘরের ভার্সন)</span></div>
+    </div>
+  </div>
   <div class="card" style="margin-bottom:16px"><div class="hd"><h2 id="h3"></h2><input id="q1" placeholder="আইডি বা নোট খুঁজুন…"></div><div class="tbl"><table id="ut"></table></div></div>
   <div class="card"><div class="hd"><h2 id="h4"></h2><input id="q2" placeholder="Key খুঁজুন…"></div><div class="tbl"><table id="vt"></table></div></div>
 </div>
@@ -128,7 +179,7 @@ document.querySelectorAll('.pre').forEach(g=>g.onclick=e=>{const b=e.target.clos
 ['ud','vd'].forEach(i=>$('#'+i).oninput=e=>document.querySelector(`[data-t=${i}]`).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.d==e.target.value)));
 const cp=(t,m)=>navigator.clipboard.writeText(t).then(()=>toast(m||'কপি হয়েছে'));
 document.addEventListener('click',e=>{const c=e.target.closest('[data-c]');if(c)cp(c.dataset.c)});
-async function load(){D=await api('list');draw()}
+async function load(){D=await api('list');draw();try{await loadApk();await loadGh()}catch(e){}}
 function draw(){const now=Date.now(),U=Object.entries(D.users||{}),V=Object.entries(D.vip||{});
   const act=U.filter(([,u])=>!u.expires||u.expires*1000>now).length,vip=U.filter(([,u])=>u.vip_until*1000>now).length,free=V.filter(([,v])=>!v.used_by).length;
   $('#st').innerHTML=[['মোট ইউজার',U.length,'#7c5cff'],['সক্রিয় ইউজার',act,'#7be0a4'],['VIP ইউজার',vip,'#ffc08f'],['অব্যবহৃত Key',free,'#ff9aa8']].map(([l,n,c])=>`<div class="s" style="--c:${c}"><b>${bn(n)}</b><span>${l}</span></div>`).join('');
@@ -152,5 +203,48 @@ document.addEventListener('click',async e=>{const u=e.target.closest('[data-du]'
 function show(id,rows){const e=$(id);e.innerHTML=rows.map(([l,v])=>`<div><span>${l}</span><code data-c="${esc(v)}">${esc(v)}</code></div>`).join('')+`<div style="padding-top:8px"><button class="btn gh sm" data-c="${esc(rows.map(r=>r[0]+': '+r[1]).join('\n'))}">${ic('copy')} সব কপি করুন</button></div>`;e.classList.add('on')}
 $('#bu').onclick=async()=>{$('#bu').disabled=true;try{const r=await api('user',{days:$('#ud').value,note:$('#un').value});show('#ru',[['আইডি',r.id],['অ্যাক্সেস কি',r.key]]);$('#un').value='';await load();toast('আইডি তৈরি হয়েছে')}catch(e){toast(e)}$('#bu').disabled=false};
 $('#bv').onclick=async()=>{$('#bv').disabled=true;try{const r=await api('vip',{days:$('#vd').value});show('#rv',[['VIP Key',r.key]]);await load();toast('VIP Key তৈরি হয়েছে')}catch(e){toast(e)}$('#bv').disabled=false};
+
+/* ===== APK update + GitHub ===== */
+Object.assign(IC,{up:'M12 16V4M7 9l5-5 5 5M4 20h16',gh:'M9 19c-4 1.5-4-2-6-2m12 4v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21',file:'M14 3H6v18h12V7zM14 3v4h4',ok:'M5 12l5 5 9-10'});
+$('#h5').innerHTML=ic('up')+' APK আপডেট';$('#h6').innerHTML=ic('gh')+' GitHub থেকে অটো APK বিল্ড';
+$('#afb').innerHTML=ic('file')+' APK বাছুন';$('#zfb').innerHTML=ic('file')+' জিপ বাছুন';
+$('#aup').innerHTML=ic('up')+' আপলোড ও প্রকাশ করুন';$('#gs').innerHTML=ic('ok')+' সেভ করুন';$('#gtest').innerHTML=ic('re')+' সংযোগ টেস্ট';
+$('#gd').innerHTML=ic('gh')+' GitHub-এ আপলোড ও বিল্ড';$('#gbs').innerHTML=ic('re')+' বিল্ডের অবস্থা';$('#gpub').innerHTML=ic('up')+' বিল্ড করা APK প্রকাশ করুন';
+const mb=n=>(n/1048576).toFixed(1)+' MB';
+function bar(id,p){const b=$(id);b.style.display='block';b.firstElementChild.style.width=p+'%'}
+function sendRaw(path,file,hdr,onp){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST','/api/admin/'+path);x.setRequestHeader('X-Admin',P);for(const k in hdr)x.setRequestHeader(k,hdr[k]);
+  x.upload.onprogress=e=>e.lengthComputable&&onp&&onp(Math.round(e.loaded*100/e.total));
+  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}x.status<300?res(j):rej(j.error||'সার্ভার ত্রুটি ('+x.status+')')};x.onerror=()=>rej('নেটওয়ার্ক ত্রুটি');x.send(file)})}
+$('#af').onchange=e=>{const f=e.target.files[0];$('#afn').textContent=f?f.name+' · '+mb(f.size):'কোনো ফাইল বাছা হয়নি'};
+$('#zf').onchange=e=>{const f=e.target.files[0];$('#zfn').textContent=f?f.name+' · '+mb(f.size):'কোনো জিপ বাছা হয়নি'};
+async function loadApk(){const j=await api('apk/list');const V=Object.entries(j.versions||{}).sort((a,b)=>b[0].localeCompare(a[0],undefined,{numeric:true}));
+  $('#at').innerHTML='<tr><th>ভার্সন</th><th>সাইজ</th><th>তারিখ</th><th>অবস্থা</th><th></th></tr>'+(V.map(([v,i])=>`<tr><td><b>${esc(v)}</b></td><td>${mb(i.size)}</td><td>${f(i.created)}</td><td>${j.latest==v?'<span class="bd ok">সর্বশেষ (ইউজাররা এটি পাবে)</span>':'<span class="bd mu">পুরাতন</span>'}${i.force?' <span class="bd no">বাধ্যতামূলক</span>':''}</td>
+  <td style="white-space:nowrap">${j.latest==v?'':`<button class="ic" data-al="${esc(v)}" title="সর্বশেষ করুন">${ic('crown')}</button>`}<button class="ic" data-c="${location.origin}/apk/${esc(v)}.apk" title="লিংক কপি">${ic('copy')}</button><button class="ic d" data-ad="${esc(v)}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো APK আপলোড হয়নি</td></tr>')}
+document.addEventListener('click',async e=>{const l=e.target.closest('[data-al]'),d=e.target.closest('[data-ad]');
+  try{if(l){await api('apk/set',{version:l.dataset.al,make_latest:1});await loadApk();toast('এখন এটিই সর্বশেষ ভার্সন')}
+  if(d&&confirm('ভার্সন '+d.dataset.ad+' মুছে ফেলবেন?')){await api('apk/set',{version:d.dataset.ad,delete:1});await loadApk();toast('মুছে ফেলা হয়েছে')}}catch(x){toast(x)}});
+$('#aup').onclick=async()=>{const v=$('#av').value.trim(),f=$('#af').files[0];
+  if(!/^\d+(\.\d+){0,3}$/.test(v))return toast('ভার্সন শুধু সংখ্যা ও ডট দিন, যেমন 4.1');if(!f)return toast('আগে APK ফাইল বাছুন');
+  $('#aup').disabled=true;$('#alg').textContent='আপলোড হচ্ছে…';bar('#apb',1);
+  try{await sendRaw('apk/upload',f,{'X-Version':v,'X-Notes':encodeURIComponent($('#an').value),'X-Force':$('#af2').checked?'1':'0','Content-Type':'application/octet-stream'},p=>{bar('#apb',p);$('#alg').textContent='আপলোড হচ্ছে… '+p+'%'});
+    $('#alg').textContent='✓ ভার্সন '+v+' প্রকাশ হয়েছে। এখন থেকে পুরাতন ভার্সনের ইউজাররা আপডেট দেখবে।';$('#av').value='';$('#an').value='';$('#af').value='';$('#afn').textContent='কোনো ফাইল বাছা হয়নি';await loadApk()}
+  catch(e){$('#alg').textContent='✗ '+e}$('#aup').disabled=false};
+async function loadGh(){const j=await api('gh/get');$('#gu').value=j.user;$('#gr').value=j.repo;$('#gb').value=j.branch||'main';$('#gt').value='';
+  $('#gtm').textContent=j.token_set?'· সেভ করা আছে ('+j.token_mask+')':'';if(j.last_version&&!$('#zv').value)$('#zv').value=j.last_version}
+$('#gs').onclick=async()=>{try{await api('gh/save',{user:$('#gu').value,repo:$('#gr').value,branch:$('#gb').value,token:$('#gt').value});await loadGh();$('#gst').textContent='✓ সেভ হয়েছে';toast('GitHub তথ্য সেভ হয়েছে')}catch(e){toast(e)}};
+$('#gtest').onclick=async()=>{$('#gst').textContent='পরীক্ষা হচ্ছে…';try{await api('gh/save',{user:$('#gu').value,repo:$('#gr').value,branch:$('#gb').value,token:$('#gt').value});await loadGh();
+  const j=await api('gh/test');$('#gst').textContent=(j.push?'✓ ':'⚠ ')+j.full+(j.private?' (প্রাইভেট)':' (পাবলিক)')+(j.push?' — আপলোডের অনুমতি আছে':' — আপলোডের অনুমতি নেই!')}catch(e){$('#gst').textContent='✗ '+e}};
+async function poll(job,pbar,lg,onDone){for(;;){await new Promise(r=>setTimeout(r,1200));let j;try{j=await api('gh/job',{job})}catch(e){$(lg).textContent='✗ '+e;return}
+  bar(pbar,j.pct);$(lg).textContent=j.log.join('\n');if(j.state=='error'){$(lg).textContent='✗ '+j.error;return}if(j.state=='done'){onDone(j.result);return}}}
+$('#gd').onclick=async()=>{const f=$('#zf').files[0],v=$('#zv').value.trim();if(!f)return toast('আগে জিপ ফাইল বাছুন');if(v&&!/^\d+(\.\d+){0,3}$/.test(v))return toast('ভার্সন শুধু সংখ্যা ও ডট');
+  $('#gd').disabled=true;$('#glg').textContent='জিপ সার্ভারে পাঠানো হচ্ছে…';bar('#gpb',1);
+  try{const r=await sendRaw('gh/deploy',f,{'X-Version':v,'Content-Type':'application/zip'},p=>{bar('#gpb',Math.round(p/10));$('#glg').textContent='জিপ পাঠানো হচ্ছে… '+p+'%'});
+    await poll(r.job,'#gpb','#glg',res=>{$('#glg').innerHTML=res.nochange?'কোনো পরিবর্তন নেই — আগের জিপের মতোই।':`✓ ${res.files} টি ফাইল GitHub-এ গেছে (commit ${esc(res.sha)}). APK বিল্ড চলছে — <a href="${esc(res.actions)}" target="_blank" style="color:var(--v2)">Actions দেখুন</a>। শেষ হলে নিচের "বিল্ড করা APK প্রকাশ করুন" চাপুন।`})}
+  catch(e){$('#glg').textContent='✗ '+e}$('#gd').disabled=false};
+$('#gbs').onclick=async()=>{$('#gbst').textContent='দেখা হচ্ছে…';try{const j=await api('gh/run');if(j.none)return $('#gbst').textContent='এখনো কোনো বিল্ড নেই';
+  const s=j.status!='completed'?'⏳ বিল্ড চলছে… (১-৩ মিনিট)':j.conclusion=='success'?'✓ বিল্ড সফল — এখন প্রকাশ করুন':'✗ বিল্ড ব্যর্থ ('+j.conclusion+')';$('#gbst').innerHTML=s+` · commit ${esc(j.sha)} · <a href="${esc(j.url)}" target="_blank" style="color:var(--v2)">বিস্তারিত</a>`}catch(e){$('#gbst').textContent='✗ '+e}};
+$('#gpub').onclick=async()=>{const v=$('#zv').value.trim()||$('#av').value.trim();if(!/^\d+(\.\d+){0,3}$/.test(v))return toast('উপরে জিপের পাশের ঘরে ভার্সন দিন (যেমন 7)');
+  if(!confirm('গিটহাবের সর্বশেষ সফল বিল্ডের APK ভার্সন '+v+' হিসেবে প্রকাশ করবেন?'))return;$('#gpub').disabled=true;
+  try{const j=await api('gh/publish',{version:v,notes:$('#an').value,force:$('#af2').checked});toast('ভার্সন '+v+' প্রকাশ হয়েছে ('+mb(j.size)+')');await loadApk()}catch(e){toast(e)}$('#gpub').disabled=false};
 if(P)go();
 </script></body></html>

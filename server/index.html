@@ -15,7 +15,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .seg{display:flex;gap:6px;margin-top:2px}.seg button{flex:1;padding:10px;border-radius:14px;background:var(--p2);border:1px solid var(--line);font-weight:600}.seg button.on{background:#fff;color:#000}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;font-size:14.5px}
 .tg{width:48px;height:28px;border-radius:99px;background:var(--p3);border:1px solid var(--line2);position:relative;flex:none}.tg:after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#8b909a;transition:.2s}.tg.on{background:var(--ac)}.tg.on:after{left:23px;background:#fff}
-#bmic.rec{background:#ff4d6d;color:#fff;animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.6}}
+@keyframes pulse{50%{opacity:.6}}
 button{font:inherit;cursor:pointer;border:0;color:inherit;transition:background .15s,transform .1s,opacity .15s}
 button:active{transform:scale(.96)}
 input,textarea,select{font:inherit;color:var(--tx);background:var(--p2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;width:100%;outline:none;transition:border-color .15s}
@@ -122,6 +122,21 @@ header .sp{flex:1}
 #toast.show{opacity:1;transform:translateX(-50%)}
 @media(min-width:700px){#modal{align-items:center}#modal .box{border-radius:26px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---- app update screen ---- */
+#upd{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(6,4,16,.82);backdrop-filter:blur(14px)}
+#upd.on{display:flex;animation:updIn .35s cubic-bezier(.2,.8,.2,1) both}
+@keyframes updIn{from{opacity:0}}
+#upd .uc{width:min(380px,100%);text-align:center;padding:30px 24px 24px;border-radius:26px;background:linear-gradient(160deg,#1d1540,#150f2b);border:1px solid #2f2560;box-shadow:0 30px 80px -20px #000}
+#upd img{width:64px;height:64px;border-radius:19px;box-shadow:0 14px 36px -8px rgba(124,92,255,.9)}
+#upd h2{margin:16px 0 4px;font-size:22px;color:#f3efff}
+#upd .uv{color:#b9a3ff;font-size:14px;margin-bottom:10px}
+#upd .un{color:#a095cf;font-size:14px;line-height:1.55;margin:0 0 18px;white-space:pre-line;max-height:120px;overflow:auto}
+#upd button{width:100%;border:0;border-radius:14px;padding:14px;font:inherit;font-weight:700;font-size:16px;color:#fff;background:linear-gradient(135deg,#7c5cff,#a24bff);box-shadow:0 10px 26px -8px rgba(124,92,255,.85);cursor:pointer}
+#upd button:disabled{opacity:.7}
+#upd #updLater{margin-top:10px;background:none;box-shadow:none;color:#a095cf;font-weight:500;font-size:14px;padding:8px}
+#upd .ub{height:7px;border-radius:9px;background:#0f0a24;margin:0 0 14px;overflow:hidden;display:none}
+#upd .ub i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7c5cff,#ffc08f);transition:width .3s}
 </style></head><body>
 
 <div id="login">
@@ -149,7 +164,6 @@ header .sp{flex:1}
       <button class="ib" id="bcam" title="Camera"><svg viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 016.5 6h1.2l1-1.5h6.6l1 1.5h1.2A2.5 2.5 0 0120 8.5v8A2.5 2.5 0 0117.5 19h-11A2.5 2.5 0 014 16.5z"/><circle cx="12" cy="12.5" r="3.3"/></svg></button>
       <button class="ib assist" id="bshare" title="Floating assistant — a bubble over every app"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></button>
       <textarea id="inp" rows="1" placeholder="Ask MHX AI anything…"></textarea>
-      <button class="ib" id="bmic" title="Voice input"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg></button>
       <button class="ib" id="send" title="Send"><svg viewBox="0 0 24 24" style="stroke-width:2.2"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
     </div>
     <div class="hint">MHX AI can make mistakes. Check important info.</div>
@@ -307,28 +321,6 @@ $('#bshare').onclick=async()=>{if(!appOnly())return;
   if(st&&!st.allowed)return sheet({title:'Free time is over for today',body:'Free users can use the floating assistant <b>1 hour per day</b>. It will be available again tomorrow.<br><br>✨ <b>VIP users</b> can use it without any limit — activate a VIP key in your profile.',buttons:[['OK']]});
   sheet({title:'✦ Floating assistant',body:'A small round bubble will float over every app. Tap it, then speak or type, for example:<ul><li><code>ইউটিউবে গিয়ে মোটু পাতলু সার্চ করো</code></li><li><code>২ নম্বর ভিডিও চালু করো</code></li><li><code>ইনস্টাগ্রামে রিলস দেখো</code> / <code>স্ক্রল করো</code></li><li><code>হোয়াটসঅ্যাপে রাহিমকে লিখো আমি আসছি</code></li><li><code>ফোনের সাউন্ড বাড়াও</code></li><li><code>ফোন আনলক ১০২০</code> (PIN)</li></ul>'+(st&&!st.vip?'Free plan: 1 hour per day. VIP: unlimited.':'✨ VIP: unlimited use.'),buttons:[['Show bubble',()=>{MHXAndroid.startScreen();setTimeout(syncAssist,600)},'gold'],['Cancel']]})};
 
-/* ---------- voice: speech -> text (any language) ---------- */
-let rec=null,chunks=[],mstream=null,actx=null;
-function micStop(){if(rec&&rec.state!='inactive')rec.stop()}
-$('#bmic').onclick=async()=>{
-  if(rec){micStop();return}
-  if(!navigator.mediaDevices||!window.MediaRecorder)return toast('Voice input is not supported here');
-  try{mstream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){return toast('Microphone permission is needed')}
-  chunks=[];const mt=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(t=>MediaRecorder.isTypeSupported(t))||'';
-  rec=new MediaRecorder(mstream,mt?{mimeType:mt}:{});$('#bmic').classList.add('rec');
-  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-  rec.onstop=async()=>{const r=rec;rec=null;$('#bmic').classList.remove('rec');mstream.getTracks().forEach(t=>t.stop());try{actx&&actx.close()}catch(e){};actx=null;
-    const blob=new Blob(chunks,{type:r.mimeType||'audio/webm'});if(blob.size<1500)return;
-    const old=$('#inp').placeholder;$('#inp').placeholder='Typing your voice…';
-    try{const d=await new Promise(res=>{const f=new FileReader();f.onload=()=>res(f.result);f.readAsDataURL(blob)});
-      const j=await api('stt',{audio:d});if(j.text){$('#inp').value+=($('#inp').value?' ':'')+j.text;grow();$('#inp').focus()}else toast('Could not hear anything')}
-    catch(e){toast(e)}$('#inp').placeholder=old};
-  rec.start();
-  // stop automatically after ~1.6s of silence once the person has spoken (max 40s)
-  try{actx=new (window.AudioContext||window.webkitAudioContext)();const an=actx.createAnalyser();an.fftSize=512;actx.createMediaStreamSource(mstream).connect(an);
-    const buf=new Uint8Array(an.fftSize);let spoke=false,quiet=Date.now();const t0=Date.now();
-    (function tick(){if(!rec)return;an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));
-      if(m>14){spoke=true;quiet=Date.now()}if((spoke&&Date.now()-quiet>1600)||Date.now()-t0>40000){micStop();return}setTimeout(tick,100)})()}catch(e){}};
 
 /* ---------- voice: two voices only (male / female) + thickness ---------- */
 const AND=!!window.MHXAndroid&&typeof MHXAndroid.speak=='function';
@@ -391,4 +383,37 @@ $('#psave').onclick=async()=>{try{const b={name:$('#pname').value,voice:DG,pitch
 $('#vact').onclick=async()=>{try{U=(await api('vip',{key:$('#vkey').value})).user;$('#vkey').value='';fillP();refreshU()}catch(e){toast(e)}};
 $('#mclr').onclick=async()=>{U=(await api('profile',{clear_memory:1})).user;fillP()};
 
-</script></body></html>
+
+/* ---------- app update check (Android app only) ---------- */
+(function(){
+  if(!window.MHXAndroid||typeof MHXAndroid.getAppVersion!='function')return;
+  const E=document.getElementById('upd');let info=null,busy=false;
+  const num=v=>String(v).split('.').map(x=>parseInt(x,10)||0);
+  const newer=(a,b)=>{const x=num(a),y=num(b);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
+  async function check(){
+    if(busy)return;
+    try{const cur=MHXAndroid.getAppVersion();
+      const r=await fetch('/api/app/latest?v='+encodeURIComponent(cur),{cache:'no-store'});if(!r.ok)return;
+      const j=await r.json();if(!j.version||!j.url||!newer(j.version,cur))return;
+      info=j;document.getElementById('updV').textContent='বর্তমান '+cur+'  →  নতুন '+j.version;
+      if(j.notes)document.getElementById('updN').textContent=j.notes;
+      document.getElementById('updLater').style.display=j.force?'none':'';
+      E.classList.add('on');
+    }catch(e){}
+  }
+  window.onApkProgress=function(p){const b=document.getElementById('updB');b.style.display='block';b.firstElementChild.style.width=Math.max(3,p)+'%';
+    const g=document.getElementById('updGo');if(p>=100){g.textContent='ইনস্টল হচ্ছে…'}else g.textContent='ডাউনলোড হচ্ছে… '+p+'%'};
+  window.onApkDone=function(ok,msg){busy=false;const g=document.getElementById('updGo');g.disabled=false;
+    if(ok){g.textContent='আবার ইনস্টল করুন'}else{g.textContent='আপডেট নাও';document.getElementById('updB').style.display='none';if(msg)alert(msg)}};
+  document.getElementById('updGo').onclick=function(){if(!info||busy)return;busy=true;this.disabled=true;this.textContent='শুরু হচ্ছে…';
+    try{MHXAndroid.installApk(location.origin+info.url)}catch(e){window.onApkDone(false,'এই অ্যাপ ভার্সনে অটো-আপডেট নেই — অনুগ্রহ করে নতুন APK হাতে ইনস্টল করুন।')}};
+  document.getElementById('updLater').onclick=()=>E.classList.remove('on');
+  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!E.classList.contains('on'))check()});
+})();
+</script>
+<div id="upd"><div class="uc"><img src="/icon.png" alt="">
+  <h2>আপডেট অ্যাভেলেবেল</h2><div class="uv" id="updV"></div>
+  <p class="un" id="updN">নতুন ভার্সন এসেছে। অনুগ্রহ করে এখনই আপডেট নিন।</p>
+  <div class="ub" id="updB"><i></i></div>
+  <button id="updGo">আপডেট নাও</button><button id="updLater">পরে</button></div></div>
+</body></html>

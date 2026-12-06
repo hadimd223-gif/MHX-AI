@@ -2,6 +2,7 @@ package com.mhx.ai
 
 import android.Manifest
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -87,6 +88,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun isSpeaking(): Boolean = speaker.speaking
         @JavascriptInterface fun getPitchM(): Double = speaker.pitchM.toDouble()
         @JavascriptInterface fun getPitchF(): Double = speaker.pitchF.toDouble()
+        // --- in-app update: version + download + install the APK uploaded from the admin panel ---
+        @JavascriptInterface fun getAppVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "0" } catch (_: Exception) { "0" }
+        @JavascriptInterface fun installApk(url: String) { runOnUiThread { pendingApkUrl = url; startApkUpdate() } }
         @JavascriptInterface fun setPitches(m: Double, f: Double) { speaker.pitchM = m.toFloat(); speaker.pitchF = f.toFloat() }
     }
 
@@ -141,6 +145,61 @@ class MainActivity : Activity() {
         moveTaskToBack(true)
     }
 
+
+    // ---------- app update (download APK -> system installer) ----------
+    private var pendingApkUrl: String? = null
+    private var updating = false
+
+    private fun jsCall(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
+
+    private fun startApkUpdate() {
+        val url = pendingApkUrl ?: return
+        if (updating) return
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            toast("“এই উৎস থেকে অ্যাপ ইনস্টল” অনুমতি দিন, তারপর ফিরে এসে আবার ‘আপডেট নাও’ চাপুন")
+            jsCall("window.onApkDone&&onApkDone(false,'')")
+            try { startActivityForResult(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), REQ_INSTALL) } catch (_: Exception) {}
+            return
+        }
+        updating = true
+        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val dir = getExternalFilesDir(null) ?: filesDir
+        val f = File(dir, "update.apk"); if (f.exists()) f.delete()
+        val id = try {
+            dm.enqueue(DownloadManager.Request(Uri.parse(url)).setTitle("MHX AI আপডেট")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                .setDestinationUri(Uri.fromFile(f)))
+        } catch (e: Exception) { updating = false; jsCall("onApkDone(false,'ডাউনলোড শুরু করা যায়নি')"); return }
+        Thread {
+            var last = -1
+            while (true) {
+                val c = dm.query(DownloadManager.Query().setFilterById(id))
+                if (c == null || !c.moveToFirst()) { c?.close(); updating = false; jsCall("onApkDone(false,'ডাউনলোড বাতিল হয়েছে')"); return@Thread }
+                val st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                val got = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                val tot = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                c.close()
+                if (st == DownloadManager.STATUS_SUCCESSFUL) {
+                    updating = false; jsCall("onApkProgress(100)")
+                    runOnUiThread { installFile(f) }; return@Thread
+                }
+                if (st == DownloadManager.STATUS_FAILED) { updating = false; jsCall("onApkDone(false,'ডাউনলোড ব্যর্থ — ইন্টারনেট দেখে আবার চেষ্টা করুন')"); return@Thread }
+                val p = if (tot > 0) (got * 100 / tot).toInt() else 0
+                if (p != last) { last = p; jsCall("onApkProgress($p)") }
+                try { Thread.sleep(400) } catch (_: Exception) {}
+            }
+        }.start()
+    }
+
+    private fun installFile(f: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fp", f)
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+            jsCall("onApkDone(true,'')")
+        } catch (e: Exception) { jsCall("onApkDone(false,'ইনস্টলার খোলা যায়নি')") }
+    }
+
     private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()
 
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
@@ -176,11 +235,12 @@ class MainActivity : Activity() {
             }
             REQ_OVERLAY -> if (Settings.canDrawOverlays(this)) continueSetup() else { pendingMode = 0; toast("Overlay permission is required") }
             REQ_BATT -> continueSetup()
+            REQ_INSTALL -> if (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()) startApkUpdate()
             REQ_ACCESS -> if (accessEnabled()) continueSetup() else { pendingMode = 0; toast("Accessibility is still off — tap the button again to retry") }
         }
     }
 
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
 
-    companion object { const val REQ_FILE = 11; const val REQ_OVERLAY = 12; const val REQ_ACCESS = 13; const val REQ_PERM = 14; const val REQ_BATT = 16 }
+    companion object { const val REQ_FILE = 11; const val REQ_OVERLAY = 12; const val REQ_ACCESS = 13; const val REQ_PERM = 14; const val REQ_BATT = 16; const val REQ_INSTALL = 17 }
 }

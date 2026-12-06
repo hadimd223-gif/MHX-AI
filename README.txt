@@ -60,3 +60,16 @@ FLOATING VOICE ASSISTANT (Android)
 * Deploy: upload server/server.py again (index.html is embedded) and build the new APK.
 * Needs: Accessibility ON, "Display over other apps", Microphone. Unlock works only for a PIN (not pattern / fingerprint) and only while the
   assistant can hear you (bubble or the notification "🎤 Speak" button).
+
+--- NEW (v7) ---
+* Mic button next to Send removed (chat voice-typing is gone; the floating assistant is unchanged).
+* APK UPDATE: Admin panel (/admin) > "APK আপডেট": pick any .apk from your phone, give a version (1, 2, 4, 4.1 ...), upload.
+  Users on an older version see "আপডেট অ্যাভেলেবেল" + "আপডেট নাও" when they open the app; the button downloads and opens the installer.
+  Several versions can be kept; any one can be made "latest" or deleted. Optional: forced update.
+* GITHUB AUTO BUILD: Admin panel > "GitHub থেকে অটো APK বিল্ড": save username / repository / branch / access token (changeable any time),
+  then just pick the project ZIP -> files go to GitHub (only changed files) -> Actions builds the APK ->
+  press "বিল্ড করা APK প্রকাশ করুন" and the built APK becomes the update for all users.
+  Put the version (e.g. 7) next to the ZIP: it is written into app/build.gradle so the app knows its own version.
+* Builds are now signed with ONE fixed key (app/mhx.keystore). Everyone must uninstall the old app ONCE and install this build;
+  from then on every update installs over the old app and keeps the data.
+* Deploy: upload server/server.py again (admin.html + index.html are embedded). Needs a GitHub token with "repo" + "workflow" scope.
