@@ -74,6 +74,12 @@ header .sp{flex:1}
 .bar .ib.on{background:#fff;color:#000}
 .bar .ib.assist{color:var(--ac2)}
 #send{background:#fff;color:#000}#send:hover{background:#e4e6ea}
+.act{display:flex;gap:6px;margin-top:6px;white-space:normal}
+.spk{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#9aa0aa;background:transparent;border:1px solid transparent}
+.spk:hover{background:var(--p2);color:#fff}.spk.on{background:#fff;color:#000}
+.spk svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pr{display:flex;align-items:center;gap:8px}.pr small{color:var(--mu);font-size:12px;white-space:nowrap}.pr input[type=range]{flex:1;padding:0;height:28px;accent-color:#fff;background:transparent;border:0}
+.pv{color:#fff;font-weight:600;margin-left:6px}
 .hint{text-align:center;color:#555a64;font-size:11.5px;margin-top:8px}
 
 /* history drawer */
@@ -141,8 +147,7 @@ header .sp{flex:1}
     <div class="bar">
       <button class="ib" id="bimg" title="Add image"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5L20 16"/></svg></button>
       <button class="ib" id="bcam" title="Camera"><svg viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 016.5 6h1.2l1-1.5h6.6l1 1.5h1.2A2.5 2.5 0 0120 8.5v8A2.5 2.5 0 0117.5 19h-11A2.5 2.5 0 014 16.5z"/><circle cx="12" cy="12.5" r="3.3"/></svg></button>
-      <button class="ib assist" id="bscr" title="MHX voice assistant — say “MHX …”"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></button>
-      <button class="ib assist" id="bshare" title="Screen share — floating AI bubble"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M8 20h8M12 16.5V20"/><circle cx="12" cy="10.5" r="2.2"/></svg></button>
+      <button class="ib assist" id="bshare" title="Floating assistant — a bubble over every app"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg></button>
       <textarea id="inp" rows="1" placeholder="Ask MHX AI anything…"></textarea>
       <button class="ib" id="bmic" title="Voice input"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg></button>
       <button class="ib" id="send" title="Send"><svg viewBox="0 0 24 24" style="stroke-width:2.2"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
@@ -168,9 +173,16 @@ header .sp{flex:1}
 <div id="modal"><div class="box">
   <div class="row" style="align-items:center"><h2 style="margin:0;flex:1;font-size:20px">Profile</h2><button class="ib" onclick="closeM()"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <label>Your name</label><input id="pname" maxlength="40">
-  <label>Voice</label>
+  <label>Voice / ভয়েস</label>
   <div class="seg"><button id="gm">👨 Male</button><button id="gf">👩 Female</button></div>
-  <button class="btn ghost" id="vtest" style="width:100%;margin-top:8px">▶ Preview voice</button>
+  <div id="rowpitch" style="display:none">
+    <label>👨 ছেলের কণ্ঠ <span class="pv" id="pvm"></span></label>
+    <div class="pr"><small>মোটা</small><input type="range" id="pm" min="70" max="140" step="1"><small>চিকন</small></div>
+    <label>👩 মেয়ের কণ্ঠ <span class="pv" id="pvf"></span></label>
+    <div class="pr"><small>মোটা</small><input type="range" id="pf" min="70" max="140" step="1"><small>চিকন</small></div>
+  </div>
+  <button class="btn ghost" id="vtest" style="width:100%;margin-top:8px">▶ Preview voice / শুনে দেখুন</button>
+  <div style="color:var(--mu);font-size:12px;margin-top:6px">Save চাপার পর থেকে সব উত্তর এই ভয়েসে শোনাবে।</div>
   <div class="sw"><span>Speak replies aloud</span><div class="tg" id="tvoice"></div></div>
   <div id="rowlang" style="display:none"><label>Assistant language</label><div class="seg"><button id="lbn">বাংলা</button><button id="len">English</button></div></div>
   <div class="mem astat" id="astat" style="margin-top:14px"></div>
@@ -191,7 +203,7 @@ header .sp{flex:1}
 
 <script>
 const $=s=>document.querySelector(s);
-let T=localStorage.mhxT||'',U=null,H=[],IMG=null,CID=null,busy=false;
+let T=localStorage.mhxT||'',U=null,H=[],IMG=null,CID=null,busy=false,SPK=-1;
 const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 async function api(p,b){const r=await fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Token':T},body:JSON.stringify(b||{})});let j={};try{j=await r.json()}catch(e){}
   if(r.status==401&&T){logout(true)}if(!r.ok)throw j.error||'Server error';return j}
@@ -205,7 +217,9 @@ $('#lbtn').onclick=async()=>{$('#lerr').textContent='';
   }catch(e){$('#lerr').textContent=e}};
 ['#lid','#lkey'].forEach(s=>$(s).addEventListener('keydown',e=>e.key=='Enter'&&$('#lbtn').click()));
 function enter(r){U=r.user;$('#login').style.display='none';$('#app').style.display='flex';
-  GENDER=U.voice=='male'?'male':'female';if(AND)MHXAndroid.setGender(GENDER=='male'?'m':'f');refreshU();syncVoiceUI();syncAssist();render()}
+  GENDER=U.voice=='male'?'male':'female';DG=GENDER;
+  PM=U.pitch_m||(NATIVE_FULL?Math.round(MHXAndroid.getPitchM()*100):100);PF=U.pitch_f||(NATIVE_FULL?Math.round(MHXAndroid.getPitchF()*100):100);DPM=PM;DPF=PF;
+  if(AND){MHXAndroid.setGender(GENDER=='male'?'m':'f');if(NATIVE_FULL)MHXAndroid.setPitches(PM/100,PF/100)}refreshU();syncVoiceUI();syncAssist();render()}
 function logout(silent){T='';localStorage.removeItem('mhxT');if(!silent)location.reload();else setTimeout(()=>location.reload(),600)}
 $('#logout').onclick=()=>logout();
 (async()=>{if(T)try{enter(await api('me'))}catch(e){}})();
@@ -222,7 +236,7 @@ function render(){const el=$('#msgs');
   H.forEach((m,i)=>{let d=el.children[i];
     if(!d){d=document.createElement('div');d.className='m '+(m.role=='user'?'u':'a');el.appendChild(d)}
     const t=m.vis!==undefined?m.vis:(m.text||'');
-    const h=(m.typing?'<span class=dots><span></span><span></span><span></span></span>':'<span class="txt">'+md(t)+'</span>')+(m.imgs||[]).map(x=>`<img src="${x}">`).join('')+(m.photo&&!(m.imgs||[]).length?'<div class="ph">📷 Photo</div>':'');
+    const h=(m.typing?'<span class=dots><span></span><span></span><span></span></span>':'<span class="txt">'+md(t)+'</span>')+(m.imgs||[]).map(x=>`<img src="${x}">`).join('')+(m.photo&&!(m.imgs||[]).length?'<div class="ph">📷 Photo</div>':'')+((m.role!='user'&&!m.typing&&m.vis===undefined&&m.text&&!/^⚠/.test(m.text))?spkBtn(i):'');
     if(d._h!==h){d.innerHTML=h;d._h=h}});
   if(near)el.scrollTop=el.scrollHeight}
 /* smooth, even typing: text is revealed a few characters per frame (no re-render of old messages, no flicker) */
@@ -283,21 +297,15 @@ function sheet(o){const s=$('#sheet');$('#sh_t').textContent=o.title;$('#sh_b').
   (o.buttons||[['OK']]).forEach(([l,fn,cls])=>{const b=document.createElement('button');b.className='btn '+(cls||'ghost');b.textContent=l;b.onclick=()=>{s.style.display='none';fn&&fn()};bx.appendChild(b)});s.style.display='flex'}
 $('#sheet').onclick=e=>{if(e.target.id=='sheet')e.target.style.display='none'};
 const NEWAPP=()=>!!window.MHXAndroid&&typeof MHXAndroid.startAssist=='function';
-function syncAssist(){if(!NEWAPP())return;try{$('#bscr').classList.toggle('live',MHXAndroid.isAssistOn());$('#bshare').classList.toggle('live',MHXAndroid.isScreenOn())}catch(e){}}
+function syncAssist(){if(!NEWAPP())return;try{$('#bshare').classList.toggle('live',MHXAndroid.isScreenOn())}catch(e){}}
 setInterval(syncAssist,2500);document.addEventListener('visibilitychange',syncAssist);
 function appOnly(){if(!window.MHXAndroid){toast('This feature works in the MHX AI Android app');return false}
   if(!NEWAPP()){toast('Please install the latest MHX AI app');return false}return true}
-$('#bscr').onclick=async()=>{if(!appOnly())return;
-  if(MHXAndroid.isAssistOn())return sheet({title:'✦ MHX assistant is ON',body:'It keeps listening quietly in the background — even if you close the app. Just say <code>MHX</code> and your command.',buttons:[['Turn off',()=>{MHXAndroid.stopAssist();setTimeout(syncAssist,300)},'danger'],['Keep on']]});
+$('#bshare').onclick=async()=>{if(!appOnly())return;
+  if(MHXAndroid.isScreenOn())return sheet({title:'✦ Floating assistant is ON',body:'The bubble floats over every app. Tap it and speak or type. Turn it off here or with ✕ in its panel.',buttons:[['Turn off',()=>{MHXAndroid.stopScreen();setTimeout(syncAssist,300)},'danger'],['Keep on']]});
   let st=null;try{st=await api('assist/status')}catch(e){}
-  if(st&&!st.allowed)return sheet({title:'Free time is over for today',body:'Free users can use the voice assistant <b>1 hour per day</b>. It will be available again tomorrow.<br><br>✨ <b>VIP users</b> can use it without any limit — activate a VIP key in your profile.',buttons:[['OK']]});
-  const go=()=>{MHXAndroid.startAssist();setTimeout(syncAssist,600)};
-  if(localStorage.mhxTip)return go();
-  sheet({title:'✦ MHX voice assistant',body:'Once it is on, it listens in the background. Say <code>MHX</code> and then what you want:<ul><li><code>MHX open YouTube</code></li><li><code>MHX open WhatsApp</code></li><li><code>MHX send message to Rahim saying I will be late</code></li><li><code>MHX এমএইচএক্স ইউটিউব ওপেন করো</code></li></ul>'+(st&&!st.vip?'<br>Free plan: 1 hour per day. VIP: unlimited.':'<br>✨ VIP: unlimited use.'),buttons:[['Turn on',()=>{localStorage.mhxTip='1';go()},'gold'],['Cancel']]})};
-$('#bshare').onclick=()=>{if(!appOnly())return;
-  if(MHXAndroid.isScreenOn())return sheet({title:'🖥 Screen share is ON',body:'The floating bubble is on your screen. Tap it, ask about what you see, and the AI looks at your screen and answers.',buttons:[['Turn off',()=>{MHXAndroid.stopScreen();setTimeout(syncAssist,300)},'danger'],['Keep on']]});
-  sheet({title:'🖥 Screen share',body:'A small round bubble will float over every app. Tap it and ask, for example <code>what is on my screen now?</code> — the AI looks at your screen carefully and tells you everything on it.',buttons:[['Show bubble',()=>{MHXAndroid.startScreen();setTimeout(syncAssist,600)},'gold'],['Cancel']]})};
-
+  if(st&&!st.allowed)return sheet({title:'Free time is over for today',body:'Free users can use the floating assistant <b>1 hour per day</b>. It will be available again tomorrow.<br><br>✨ <b>VIP users</b> can use it without any limit — activate a VIP key in your profile.',buttons:[['OK']]});
+  sheet({title:'✦ Floating assistant',body:'A small round bubble will float over every app. Tap it, then speak or type, for example:<ul><li><code>ইউটিউবে গিয়ে মোটু পাতলু সার্চ করো</code></li><li><code>২ নম্বর ভিডিও চালু করো</code></li><li><code>ইনস্টাগ্রামে রিলস দেখো</code> / <code>স্ক্রল করো</code></li><li><code>হোয়াটসঅ্যাপে রাহিমকে লিখো আমি আসছি</code></li><li><code>ফোনের সাউন্ড বাড়াও</code></li><li><code>ফোন আনলক ১০২০</code> (PIN)</li></ul>'+(st&&!st.vip?'Free plan: 1 hour per day. VIP: unlimited.':'✨ VIP: unlimited use.'),buttons:[['Show bubble',()=>{MHXAndroid.startScreen();setTimeout(syncAssist,600)},'gold'],['Cancel']]})};
 
 /* ---------- voice: speech -> text (any language) ---------- */
 let rec=null,chunks=[],mstream=null,actx=null;
@@ -322,45 +330,64 @@ $('#bmic').onclick=async()=>{
     (function tick(){if(!rec)return;an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));
       if(m>14){spoke=true;quiet=Date.now()}if((spoke&&Date.now()-quiet>1600)||Date.now()-t0>40000){micStop();return}setTimeout(tick,100)})()}catch(e){}};
 
-/* ---------- voice: two voices only (male / female) ---------- */
+/* ---------- voice: two voices only (male / female) + thickness ---------- */
 const AND=!!window.MHXAndroid&&typeof MHXAndroid.speak=='function';
+const NATIVE_FULL=AND&&typeof MHXAndroid.speakFull=='function';
 let VOICE_ON=AND?MHXAndroid.getVoiceOn():localStorage.mhxV!='0',GENDER=localStorage.mhxG||'female',AUDIO=null,VQ=0;const TC={};
+let PM=100,PF=100,DG='female',DPM=100,DPF=100;   /* saved (PM/PF) and not-yet-saved (DG/DPM/DPF) voice: thickness in %, 70 = deep & thick … 140 = thin & sharp */
 function guessLang(t){return /[\u0980-\u09FF]/.test(t)?'bn-BD':/[\u0900-\u097F]/.test(t)?'hi-IN':/[\u0600-\u06FF]/.test(t)?'ar':/[\u3040-\u30FF]/.test(t)?'ja-JP':/[\uAC00-\uD7AF]/.test(t)?'ko-KR':/[\u4E00-\u9FFF]/.test(t)?'zh-CN':/[\u0400-\u04FF]/.test(t)?'ru-RU':'en-US'}
-const cleanSay=t=>(t||'').replace(/```[\s\S]*?```/g,' ').replace(/https?:\/\/\S+/g,' ').replace(/[*_`#>~|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,900);
-function stopSay(){VQ++;if(AUDIO){try{AUDIO.pause()}catch(e){}AUDIO=null}try{if(AND)MHXAndroid.stopSpeak()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel()}
-function chunkText(t){const ss=t.split(/(?<=[.!?।؟？。])\s+/),out=[];let cur='';for(const s of ss){if((cur+' '+s).length>300&&cur){out.push(cur);cur=s}else cur=cur?cur+' '+s:s}if(cur)out.push(cur);return out.slice(0,4)}
-async function fetchTTS(t){const k=GENDER+'|'+t;if(TC[k])return TC[k];const j=await api('tts',{text:t,voice:GENDER});TC[k]='data:'+(j.mime||'audio/wav')+';base64,'+j.audio;return TC[k]}
+const cleanSay=t=>(t||'').replace(/```[\s\S]*?```/g,' ').replace(/https?:\/\/\S+/g,' ').replace(/[*_`#>~|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,6000);
+function stopSay(){VQ++;if(AUDIO){try{AUDIO.pause()}catch(e){}AUDIO=null}try{if(AND)MHXAndroid.stopSpeak()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel();if(SPK!==-1&&U){SPK=-1;try{render()}catch(e){}}}
+function chunkText(t){const ss=t.split(/(?<=[.!?।؟？。])\s+/),out=[];let cur='';for(const s of ss){if((cur+' '+s).length>300&&cur){out.push(cur);cur=s}else cur=cur?cur+' '+s:s}if(cur)out.push(cur);return out.slice(0,16)}
+async function fetchTTS(t,g){g=g||GENDER;const k=g+'|'+t;if(TC[k])return TC[k];const j=await api('tts',{text:t,voice:g});TC[k]='data:'+(j.mime||'audio/wav')+';base64,'+j.audio;return TC[k]}
 function playB64(b,my){return new Promise(res=>{if(my!=VQ)return res();const a=new Audio(b);AUDIO=a;a.onended=a.onerror=()=>res();a.play().catch(()=>res())})}
 function deviceSay(t){if(AND){MHXAndroid.preview(t.slice(0,900));return}
   if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.slice(0,900));u.lang=guessLang(t);u.rate=.96;u.pitch=GENDER=='male'?.8:1.08;
   const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith(u.lang.slice(0,2)));const pick=vs.find(v=>/female/i.test(v.name)==(GENDER=='female')&&/(fe)?male/i.test(v.name))||vs[0];if(pick)u.voice=pick;speechSynthesis.speak(u)}
-async function say(t){t=cleanSay(t);if(!t)return;stopSay();const my=VQ,parts=chunkText(t);let next=fetchTTS(parts[0]).catch(e=>{if(!say.w){say.w=1;toast('Voice server: '+e+' — using phone voice')}return null});
-  for(let i=0;i<parts.length;i++){const a=await next;if(my!=VQ)return;if(i+1<parts.length)next=fetchTTS(parts[i+1]).catch(()=>null);
-    if(!a){if(i==0)deviceSay(t);return}await playB64(a,my)}}
-function autoSpeak(t){if(VOICE_ON&&t)say(t)}
+/* reads the WHOLE text; resolves when the voice has finished (or was stopped). o.g / o.p = preview with another voice / thickness */
+function say(t,o){o=o||{};t=cleanSay(t);if(!t)return Promise.resolve();stopSay();const my=VQ;
+  if(NATIVE_FULL){if(o.g)MHXAndroid.previewVoice(t,o.g=='male'?'m':'f',(o.p||100)/100);else MHXAndroid.speakFull(t);
+    return new Promise(res=>{setTimeout(function w(){let on=false;try{on=MHXAndroid.isSpeaking()}catch(e){}if(my!=VQ||!on)return res();setTimeout(w,350)},900)})}
+  return(async()=>{const parts=chunkText(t);let next=fetchTTS(parts[0],o.g).catch(e=>{if(!say.w){say.w=1;toast('Voice server: '+e+' — using phone voice')}return null});
+    for(let i=0;i<parts.length;i++){const a=await next;if(my!=VQ)return;if(i+1<parts.length)next=fetchTTS(parts[i+1],o.g).catch(()=>null);
+      if(!a){if(i==0)deviceSay(t);return}await playB64(a,my)}})()}
+function autoSpeak(t){if(!(VOICE_ON&&t))return;const i=H.length-1,pr=say(t);SPK=i;render();pr.then(()=>{if(SPK===i){SPK=-1;render()}})}
+/* 🔊 button under every AI reply: reads the whole reply, tap again to stop */
+const SPK_ON='<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',SPK_OFF='<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>';
+function spkBtn(i){return '<div class="act"><button class="spk'+(SPK===i?' on':'')+'" data-spk="'+i+'" title="'+(SPK===i?'Stop':'Listen')+'">'+(SPK===i?SPK_ON:SPK_OFF)+'</button></div>'}
+$('#msgs').addEventListener('click',e=>{const b=e.target.closest('[data-spk]');if(!b)return;const i=+b.dataset.spk;
+  if(SPK===i){stopSay();return}
+  const m=H[i];if(!m||!m.text)return;const pr=say(m.text);SPK=i;render();pr.then(()=>{if(SPK===i){SPK=-1;render()}})});
 function setVoiceOn(v){VOICE_ON=v;localStorage.mhxV=v?'1':'0';if(AND)MHXAndroid.setVoiceOn(v);if(!v)stopSay();syncVoiceUI()}
-async function setGender(g){GENDER=g;localStorage.mhxG=g;if(AND)MHXAndroid.setGender(g=='male'?'m':'f');syncVoiceUI();
-  try{U=(await api('profile',{voice:g})).user}catch(e){toast(e)}say('Hello, I am MHX AI. হ্যালো, আমি এমএইচএক্স এআই। How do you like my voice?')}
-function syncVoiceUI(){$('#gm').classList.toggle('on',GENDER=='male');$('#gf').classList.toggle('on',GENDER=='female');$('#tvoice').classList.toggle('on',VOICE_ON);
+const pvTxt=v=>v<94?'মোটা':v>106?'চিকন':'স্বাভাবিক';
+function syncVoiceUI(){$('#gm').classList.toggle('on',DG=='male');$('#gf').classList.toggle('on',DG=='female');$('#tvoice').classList.toggle('on',VOICE_ON);
+  $('#pm').value=DPM;$('#pf').value=DPF;$('#pvm').textContent=pvTxt(DPM);$('#pvf').textContent=pvTxt(DPF);
   $('#vwave').style.display=VOICE_ON?'':'none';$('#vtog').style.opacity=VOICE_ON?1:.55}
+const SAMPLE='Hello, I am MHX AI. হ্যালো, আমি এমএইচএক্স এআই। How do you like my voice?';
+function previewDraft(){say(SAMPLE,{g:DG,p:DG=='male'?DPM:DPF})}
 $('#vtog').onclick=()=>{setVoiceOn(!VOICE_ON);toast(VOICE_ON?'Voice replies on':'Voice replies off')};
 $('#tvoice').onclick=()=>setVoiceOn(!VOICE_ON);
-$('#gm').onclick=()=>setGender('male');$('#gf').onclick=()=>setGender('female');
+/* gender / thickness are only a draft until Save is pressed */
+$('#gm').onclick=()=>{DG='male';syncVoiceUI();previewDraft()};$('#gf').onclick=()=>{DG='female';syncVoiceUI();previewDraft()};
+$('#pm').oninput=e=>{DPM=+e.target.value;$('#pvm').textContent=pvTxt(DPM)};$('#pf').oninput=e=>{DPF=+e.target.value;$('#pvf').textContent=pvTxt(DPF)};
+$('#pm').onchange=()=>{DG='male';syncVoiceUI();previewDraft()};$('#pf').onchange=()=>{DG='female';syncVoiceUI();previewDraft()};
 function syncLang(){const ok=NEWAPP();$('#rowlang').style.display=ok?'block':'none';if(ok){const l=MHXAndroid.getLang();$('#lbn').classList.toggle('on',l=='bn');$('#len').classList.toggle('on',l=='en')}}
 $('#lbn').onclick=()=>{MHXAndroid.setLang('bn');syncLang()};$('#len').onclick=()=>{MHXAndroid.setLang('en');syncLang()};
-$('#vtest').onclick=()=>say('Hello, I am MHX AI. হ্যালো, আমি এমএইচএক্স এআই। How do you like my voice?');
+$('#vtest').onclick=previewDraft;
 document.addEventListener('contextmenu',e=>{if(!e.target.closest('.m.a .txt,input,textarea'))e.preventDefault()});
 
 /* ---------- profile ---------- */
-function fillP(){syncLang();$('#pname').value=U.name||'';syncVoiceUI();
+function fillP(){syncLang();$('#pname').value=U.name||'';DG=GENDER;DPM=PM;DPF=PF;$('#rowpitch').style.display=NATIVE_FULL?'block':'none';syncVoiceUI();
   $('#vstat').textContent=U.vip?'VIP active · expires '+new Date(U.vip_until*1000).toLocaleDateString('en-US'):'VIP not active';
   $('#vbox').style.display=U.vip?'block':'none';$('#pins').value=U.instructions||'';
   $('#pmem').textContent=(U.memory&&U.memory.length)?'AI remembers: '+U.memory.join(' · '):'AI has not remembered anything yet';
-  $('#astat').textContent='✦ Voice assistant…';api('assist/status').then(a=>{$('#astat').textContent=a.vip?'✦ Voice assistant: unlimited (VIP)':'✦ Voice assistant: '+Math.floor(a.left/60)+' min left today (free: '+Math.round(a.limit/60)+' min/day)'}).catch(()=>{$('#astat').textContent=''})}
+  $('#astat').textContent='✦ Floating assistant…';api('assist/status').then(a=>{$('#astat').textContent=a.vip?'✦ Floating assistant: unlimited (VIP)':'✦ Floating assistant: '+Math.floor(a.left/60)+' min left today (free: '+Math.round(a.limit/60)+' min/day)'}).catch(()=>{$('#astat').textContent=''})}
 $('#av').onclick=()=>{fillP();$('#modal').style.display='flex'};
 function closeM(){$('#modal').style.display='none'}
 $('#modal').onclick=e=>{if(e.target.id=='modal')closeM()};
-$('#psave').onclick=async()=>{try{const b={name:$('#pname').value};if(U.vip)b.instructions=$('#pins').value;U=(await api('profile',b)).user;refreshU();render();closeM()}catch(e){toast(e)}};
+$('#psave').onclick=async()=>{try{const b={name:$('#pname').value,voice:DG,pitch_m:DPM,pitch_f:DPF};if(U.vip)b.instructions=$('#pins').value;U=(await api('profile',b)).user;
+  GENDER=DG;PM=DPM;PF=DPF;localStorage.mhxG=GENDER;if(AND){MHXAndroid.setGender(GENDER=='male'?'m':'f');if(NATIVE_FULL)MHXAndroid.setPitches(PM/100,PF/100)}
+  stopSay();refreshU();render();closeM();toast('Voice saved ✓ — ভয়েস সেভ হয়েছে')}catch(e){toast(e)}};
 $('#vact').onclick=async()=>{try{U=(await api('vip',{key:$('#vkey').value})).user;$('#vkey').value='';fillP();refreshU()}catch(e){toast(e)}};
 $('#mclr').onclick=async()=>{U=(await api('profile',{clear_memory:1})).user;fillP()};
 

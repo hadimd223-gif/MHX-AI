@@ -30,6 +30,18 @@ class Speaker(private val ctx: Context) {
         get() = prefs.getString("gender", "f") ?: "f"
         set(v) { prefs.edit().putString("gender", v).apply() }
 
+    /** Saved voice "thickness" per gender: 1.0 = natural, lower = deeper / thicker, higher = thinner / sharper. */
+    var pitchM: Float
+        get() = prefs.getFloat("pitch_m", 1f)
+        set(v) { prefs.edit().putFloat("pitch_m", v.coerceIn(0.6f, 1.6f)).apply() }
+    var pitchF: Float
+        get() = prefs.getFloat("pitch_f", 1f)
+        set(v) { prefs.edit().putFloat("pitch_f", v.coerceIn(0.6f, 1.6f)).apply() }
+    fun pitchFor(g: String) = if (g == "m") pitchM else pitchF
+
+    @Volatile private var gen = 0                 // bumps on stop() -> running speech queues stop themselves
+    @Volatile var speaking = false
+
     init {
         tts = TextToSpeech(ctx.applicationContext) { st ->
             ready = st == TextToSpeech.SUCCESS
@@ -45,6 +57,7 @@ class Speaker(private val ctx: Context) {
     private fun fin() { val d = onDone; onDone = null; d?.invoke() }
 
     fun stop() {
+        gen++; speaking = false
         try { tts?.stop() } catch (_: Exception) {}
         try { player?.stop(); player?.release() } catch (_: Exception) {}
         player = null; onDone = null
@@ -91,47 +104,104 @@ class Speaker(private val ctx: Context) {
         return if (want == "f") sorted.first() else sorted.last().takeIf { other.isEmpty() } ?: sorted.first()
     }
 
-    /** Natural human-like voice from the server (male/female as chosen in the profile); falls back to the built-in voice. */
-    fun speakNatural(text: String, onStart: ((Long) -> Unit)? = null, done: (() -> Unit)? = null) {
-        val t = clean(text).take(700)
-        if (t.isEmpty()) { onStart?.invoke(0); done?.invoke(); return }
-        Thread {
-            var f: java.io.File? = null
+    /** Downloads one chunk of natural speech from the server (male / female = [g] or the saved account voice). */
+    private fun fetchAudio(t: String, g: String?): java.io.File? {
+        return try {
+            val tok = prefs.getString("t", "") ?: ""
+            val body = JSONObject().put("text", t)
+            if (g != null) body.put("voice", if (g == "m") "male" else "female")
+            val c = URL(ctx.getString(R.string.server_url).trimEnd('/') + "/api/tts").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"; c.connectTimeout = 15000; c.readTimeout = 60000; c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("X-Token", tok)
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            if (c.responseCode != 200) return null
+            val j = JSONObject(c.inputStream.bufferedReader().readText())
+            if (g == null) {   // keep the offline fallback in sync with the account voice
+                val acc = j.optString("voice")
+                if (acc == "male" && gender != "m") gender = "m"
+                if (acc == "female" && gender != "f") gender = "f"
+            }
+            val bytes = Base64.decode(j.getString("audio"), Base64.DEFAULT)
+            val file = java.io.File(ctx.cacheDir, "tts_" + System.nanoTime() + (if (j.optString("mime").contains("mpeg")) ".mp3" else ".wav"))
+            file.writeBytes(bytes); file
+        } catch (_: Exception) { null }
+    }
+
+    /** Plays one audio file with the chosen pitch and waits until it is finished (or the queue was stopped). */
+    private fun playBlocking(file: java.io.File, pitch: Float, my: Int, onStart: ((Long) -> Unit)?) {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
             try {
-                val tok = prefs.getString("t", "") ?: ""
-                val body = JSONObject().put("text", t)
-                val c = URL(ctx.getString(R.string.server_url).trimEnd('/') + "/api/tts").openConnection() as HttpURLConnection
-                c.requestMethod = "POST"; c.connectTimeout = 15000; c.readTimeout = 60000; c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("X-Token", tok)
-                c.outputStream.use { it.write(body.toString().toByteArray()) }
-                if (c.responseCode == 200) {
-                    val j = JSONObject(c.inputStream.bufferedReader().readText())
-                    val acc = j.optString("voice")
-                    if (acc == "male" && gender != "m") gender = "m"
-                    if (acc == "female" && gender != "f") gender = "f"   // keep the offline fallback in sync with the account
-                    val bytes = Base64.decode(j.getString("audio"), Base64.DEFAULT)
-                    val file = java.io.File(ctx.cacheDir, "tts_" + System.nanoTime() + (if (j.optString("mime").contains("mpeg")) ".mp3" else ".wav"))
-                    file.writeBytes(bytes)
-                    f = file
+                if (my != gen) { file.delete(); latch.countDown(); return@post }
+                val mp = MediaPlayer()
+                player = mp
+                mp.setDataSource(file.absolutePath)
+                mp.setOnCompletionListener { m -> try { m.release() } catch (_: Exception) {}; file.delete(); if (player === m) player = null; latch.countDown() }
+                mp.setOnErrorListener { m, _, _ -> try { m.release() } catch (_: Exception) {}; file.delete(); if (player === m) player = null; latch.countDown(); true }
+                mp.prepare(); onStart?.invoke(mp.duration.toLong()); mp.start()
+                if (android.os.Build.VERSION.SDK_INT >= 23 && kotlin.math.abs(pitch - 1f) > 0.01f) {
+                    try { mp.playbackParams = android.media.PlaybackParams().setPitch(pitch).setSpeed(1f) } catch (_: Exception) {}
+                }
+            } catch (_: Exception) { file.delete(); latch.countDown() }
+        }
+        while (!latch.await(200, java.util.concurrent.TimeUnit.MILLISECONDS)) { if (my != gen) break }
+    }
+
+    private fun chunks(t: String): List<String> {
+        val out = ArrayList<String>(); var cur = ""
+        for (s in t.split(Regex("(?<=[.!?।؟？。])\\s+")).filter { it.isNotBlank() }.flatMap { if (it.length > 260) it.chunked(240) else listOf(it) }) {
+            if (cur.isNotEmpty() && cur.length + s.length + 1 > 260) { out.add(cur); cur = s } else cur = if (cur.isEmpty()) s else "$cur $s"
+        }
+        if (cur.isNotEmpty()) out.add(cur)
+        return out
+    }
+
+    /**
+     * Reads the WHOLE text aloud (no length limit). Uses the natural server voice (male / female = the saved one, or [g] for a preview)
+     * with the saved thickness ([p] overrides it for a preview); the next sentence group is downloaded while the current one plays.
+     * Falls back to the built-in phone voice when the server is not reachable. [onStart] gets the estimated total duration in ms.
+     */
+    fun speakAll(text: String, g: String? = null, p: Float? = null, onStart: ((Long) -> Unit)? = null, done: (() -> Unit)? = null) {
+        val t = clean(text)
+        if (t.isEmpty()) { onStart?.invoke(0); done?.invoke(); return }
+        stop()
+        val my = gen
+        speaking = true
+        val parts = chunks(t)
+        Thread {
+            val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+            try {
+                var next: java.util.concurrent.Future<java.io.File?> = pool.submit<java.io.File?> { fetchAudio(parts[0], g) }
+                for (i in parts.indices) {
+                    if (my != gen) break
+                    val f = try { next.get() } catch (_: Exception) { null }
+                    if (i + 1 < parts.size) { val q = parts[i + 1]; next = pool.submit<java.io.File?> { fetchAudio(q, g) } }
+                    if (my != gen) { f?.delete(); break }
+                    val who = g ?: gender
+                    val pitch = p ?: pitchFor(who)
+                    val first = i == 0
+                    val cb: ((Long) -> Unit)? = if (first) ({ d: Long -> onStart?.invoke(if (d > 0) d * t.length / maxOf(1, parts[0].length) else 0L) }) else null
+                    if (f != null) playBlocking(f, pitch, my, cb)
+                    else {
+                        if (first) onStart?.invoke(0)
+                        val latch = java.util.concurrent.CountDownLatch(1)
+                        Handler(Looper.getMainLooper()).post { if (my != gen || !speakDevice(parts[i], g, p) { latch.countDown() }) latch.countDown() }
+                        while (!latch.await(200, java.util.concurrent.TimeUnit.MILLISECONDS)) { if (my != gen) break }
+                    }
                 }
             } catch (_: Exception) {}
-            val file = f
-            Handler(Looper.getMainLooper()).post {
-                if (file == null) { onStart?.invoke(0); speak(text, done); return@post }
-                try {
-                    val mp = MediaPlayer()
-                    player = mp
-                    mp.setDataSource(file.absolutePath)
-                    mp.setOnCompletionListener { m -> try { m.release() } catch (_: Exception) {}; file.delete(); if (player === m) player = null; done?.invoke() }
-                    mp.setOnErrorListener { m, _, _ -> try { m.release() } catch (_: Exception) {}; file.delete(); if (player === m) player = null; done?.invoke(); true }
-                    mp.prepare(); onStart?.invoke(mp.duration.toLong()); mp.start()
-                } catch (_: Exception) { file.delete(); onStart?.invoke(0); speak(text, done) }
-            }
+            pool.shutdownNow()
+            if (my == gen) { speaking = false; Handler(Looper.getMainLooper()).post { done?.invoke() } }
         }.start()
     }
 
+    /** Natural human-like voice from the server (male/female as saved); falls back to the built-in voice. */
+    fun speakNatural(text: String, onStart: ((Long) -> Unit)? = null, done: (() -> Unit)? = null) = speakAll(text, null, null, onStart, done)
+
     /** Returns false when the phone has no voice for this language (the caller can tell the user). */
-    fun speak(text: String, done: (() -> Unit)? = null): Boolean {
+    fun speak(text: String, done: (() -> Unit)? = null): Boolean = speakDevice(text, null, null, done)
+
+    private fun speakDevice(text: String, g: String?, p: Float?, done: (() -> Unit)?): Boolean {
         val t = clean(text)
         if (t.isEmpty()) { done?.invoke(); return true }
         if (!ready) { pending.add(t to done); return true }
@@ -141,16 +211,20 @@ class Speaker(private val ctx: Context) {
         val av = e.isLanguageAvailable(loc)
         if (av < TextToSpeech.LANG_AVAILABLE) { done?.invoke(); return false }
         e.setLanguage(loc)
+        val who = g ?: gender
+        val keep = gender; if (g != null) gender = g
         pickVoice(code)?.let { try { e.setVoice(it) } catch (_: Exception) {} }
-        // same voice engine, different pitch -> clearly male vs female even when the phone has only one voice
-        e.setPitch(if (gender == "m") 0.74f else 1.45f)   // strong, clearly different male / female colour even with a single phone voice
+        if (g != null) gender = keep
+        // same voice engine, different pitch -> clearly male vs female even when the phone has only one voice; the saved thickness scales it
+        val base = if (who == "m") 0.74f else 1.45f
+        e.setPitch((base * (p ?: pitchFor(who))).coerceIn(0.4f, 2.0f))
         e.setSpeechRate(0.96f)
         e.stop()
         val parts = t.split(Regex("(?<=[.!?।؟？。])\\s+")).filter { it.isNotBlank() }.flatMap { if (it.length > 300) it.chunked(280) else listOf(it) }
         onDone = done
-        parts.forEachIndexed { i, p ->
+        parts.forEachIndexed { i, p2 ->
             val last = i == parts.lastIndex
-            e.speak(p, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, Bundle(), if (last) "last" else "p$i")
+            e.speak(p2, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, Bundle(), if (last) "last" else "p$i")
         }
         return true
     }

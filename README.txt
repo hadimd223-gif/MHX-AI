@@ -45,3 +45,18 @@ FLOATING VOICE ASSISTANT (Android)
 * Chat text no longer flickers while it is being written (smooth typing, old messages are never redrawn).
 * New adaptive app icon: the logo fills the whole icon, no white/black borders; round, squircle and square launchers all supported.
 * Deploy: upload server/server.py again (index.html is embedded) and build the new APK.
+
+--- NEW (v6) ---
+* 🔊 button under every AI reply: tap it and the WHOLE reply is read aloud (tap again to stop). Automatic replies read the whole answer too.
+* Profile > Voice: Male / Female + two sliders "ছেলের কণ্ঠ" / "মেয়ের কণ্ঠ" (মোটা <-> চিকন). Drag, tap ▶ to preview, then press Save:
+  from then on EVERY reply (chat, 🔊 button, floating assistant) uses that voice and thickness. The setting is stored on the account.
+* The always-listening "MHX ..." wake-word assistant is REMOVED. Only the floating bubble is left (✦ button in the message bar).
+  Tap the bubble -> panel opens and the mic starts. Panel: বাং/EN, 🔊 voice on/off, 👁 screen on/off, ✕ close.
+  Notification button "🎤 Speak" also starts one listening round.
+* Stronger phone control (Bangla / English / mixed, mistakes are tolerated):
+  - any app, any step: "ইউটিউবে গিয়ে মোটু পাতলু সার্চ করো", "২ নম্বর ভিডিও চালু করো", "ইনস্টাগ্রামে ইনবক্সে গিয়ে রাহিমকে লিখো ..." (AI planner, up to 20 steps, several steps per request)
+  - instant commands: ইউটিউব শর্টস / ইনস্টাগ্রাম রিলস, পরের ভিডিও, স্ক্রল, ভলিউম বাড়াও/কমাও/৫০%/মিউট, নোটিফিকেশন, লক করো,
+    ফোন বন্ধ করো (opens the power menu and presses Power off), "ফোন আনলক ১০২০" / "unlock 1020" (PIN pad only).
+* Deploy: upload server/server.py again (index.html is embedded) and build the new APK.
+* Needs: Accessibility ON, "Display over other apps", Microphone. Unlock works only for a PIN (not pattern / fingerprint) and only while the
+  assistant can hear you (bubble or the notification "🎤 Speak" button).

@@ -3,6 +3,8 @@ package com.mhx.ai
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.app.KeyguardManager
+import android.media.AudioManager
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
 import android.net.Uri
@@ -34,8 +36,8 @@ class Commands(private val ctx: Context) {
     private val backWords = listOf("go back", "back", "ফিরে যাও", "পিছনে যাও", "ব্যাক")
 
     /** Words that signal "do something on the phone" (so normal questions still go to the chat AI). */
-    private val controlHint = Regex("(open|search|click|tap|press|scroll|type|play|send|call|go to|select|swipe|download|install|subscribe|like|follow|" +
-        "খোলো|ওপেন|সার্চ|খুঁজ|ক্লিক|চাপ|ট্যাপ|স্ক্রল|লেখো|লিখ|প্লে|চালাও|সেন্ড|পাঠাও|কল|ঢোকো|যাও|সিলেক্ট|ডাউনলোড|সাবস্ক্রাইব|লাইক|ফলো)", RegexOption.IGNORE_CASE)
+    private val controlHint = Regex("(open|search|click|tap|press|scroll|swipe|type|play|send|call|go to|select|download|install|subscribe|like|follow|share|comment|inbox|dm|message|reel|short|next|" +
+        "খোলো|ওপেন|সার্চ|খুঁজ|ক্লিক|চাপ|ট্যাপ|স্ক্রল|লেখো|লিখ|প্লে|চালাও|চালু|সেন্ড|পাঠাও|কল|ঢোকো|ঢুকে|যাও|সিলেক্ট|ডাউনলোড|সাবস্ক্রাইব|লাইক|ফলো|শেয়ার|কমেন্ট|ইনবক্স|মেসেজ|রিলস|শর্ট|নম্বর|পরের|আনো|দেখো|দেখাও)", RegexOption.IGNORE_CASE)
 
     private fun digits(s: String): String {
         val bn = "০১২৩৪৫৬৭৮৯"
@@ -174,6 +176,9 @@ class Commands(private val ctx: Context) {
         val svc = AssistService.instance
         val noSvc = "Please enable the MHX AI accessibility service first."
 
+        // phone-level powers: volume, lock / unlock with PIN, power off, shorts / reels, "video number N", next video ...
+        phonePowers(text, t, svc)?.let { return it }
+
         // send message
         val msg = Regex("""(?:send|write|text|message|whatsapp|sms)\s*(?:a\s+)?(?:whatsapp\s+|sms\s+)?(?:message|msg|text)?\s*(?:to|on)?\s*(\+?[\d০-৯][\d০-৯\s\-]{7,18})\s*(?:saying|that says|that|with|:|-|,)?\s*(.*)""", RegexOption.IGNORE_CASE).find(text)
             ?: Regex("""(\+?[\d০-৯][\d০-৯\s\-]{7,18})\s*(?:নাম্বারে|নম্বরে|এ|তে)\s*(.+?)\s*(?:লিখে|লিখো)?\s*(?:সেন্ড|পাঠাও|পাঠান)""").find(text)
@@ -237,6 +242,131 @@ class Commands(private val ctx: Context) {
         return null
     }
 
+
+    // ================= phone-level powers (instant: no AI round-trip) =================
+    private val I = RegexOption.IGNORE_CASE
+    private val bnDig = "০১২৩৪৫৬৭৮৯"
+    private fun latinDigits(s: String) = s.map { if (it in bnDig) '0' + bnDig.indexOf(it) else it }.joinToString("")
+    private val w2d = mapOf("zero" to "0", "one" to "1", "two" to "2", "three" to "3", "four" to "4", "five" to "5", "six" to "6", "seven" to "7", "eight" to "8", "nine" to "9",
+        "শূন্য" to "0", "এক" to "1", "দুই" to "2", "তিন" to "3", "চার" to "4", "পাঁচ" to "5", "ছয়" to "6", "সাত" to "7", "আট" to "8", "নয়" to "9")
+    private val wordNum = mapOf("first" to 1, "second" to 2, "third" to 3, "fourth" to 4, "fifth" to 5, "sixth" to 6, "seventh" to 7, "eighth" to 8,
+        "প্রথম" to 1, "দ্বিতীয়" to 2, "তৃতীয়" to 3, "চতুর্থ" to 4, "পঞ্চম" to 5, "ষষ্ঠ" to 6, "সপ্তম" to 7, "অষ্টম" to 8)
+
+    private fun pinFrom(t: String): String {
+        var s = latinDigits(t)
+        for ((w, d) in w2d) s = s.replace(Regex("(^|\\s)" + Regex.escape(w) + "(?=\\s|$)"), " $d ")
+        val m = Regex("""\d(?:[\s\-]*\d){2,}""").findAll(s).maxByOrNull { r -> r.value.count { it.isDigit() } } ?: return ""
+        return m.value.filter { it.isDigit() }
+    }
+
+    private fun isLocked(): Boolean = try { (ctx.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked } catch (_: Exception) { false }
+
+    private fun wakeScreen() {
+        try {
+            val pm = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            @Suppress("DEPRECATION")
+            val wl = pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "mhx:wake")
+            wl.acquire(3000)
+        } catch (_: Exception) {}
+    }
+
+    private fun nthIndex(t: String): Int? {
+        val s = latinDigits(t)
+        if (!Regex("(video|ভিডিও|result|রেজাল্ট|reel|রিল)", I).containsMatchIn(s)) return null
+        Regex("""(?:video|result|reel|ভিডিও|রেজাল্ট|রিল)\s*(?:number|no\.?|নম্বর|নাম্বার|নং|#)?\s*(\d{1,2})(?!\d)""", I).find(s)?.let { return it.groupValues[1].toInt() }
+        Regex("""(?<!\d)(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:number|no\.?|নম্বর|নাম্বার|নং)?\s*(?:video|result|reel|ভিডিও|রেজাল্ট|রিল)""", I).find(s)?.let { return it.groupValues[1].toInt() }
+        for ((w, n) in wordNum) if (Regex("(^|\\s)" + Regex.escape(w) + "(\\s|$)").containsMatchIn(s)) return n
+        return null
+    }
+
+    private fun volume(t: String): String? {
+        if (!Regex("(volume|sound|সাউন্ড|ভলিউম|আওয়াজ|শব্দ)", I).containsMatchIn(t)) return null
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val st = AudioManager.STREAM_MUSIC
+        val mx = am.getStreamMaxVolume(st); val cur = am.getStreamVolume(st); val step = maxOf(1, mx / 5)
+        fun set(v: Int, msg: String): String { am.setStreamVolume(st, v.coerceIn(0, mx), AudioManager.FLAG_SHOW_UI); return msg }
+        val pct = Regex("""(\d{1,3})\s*(?:%|percent|পার্সেন্ট|শতাংশ)""").find(latinDigits(t))?.groupValues?.get(1)?.toIntOrNull()
+        return when {
+            pct != null -> set(mx * pct.coerceIn(0, 100) / 100, "Volume $pct%")
+            Regex("(\\bmax\\b|\\bfull\\b|maximum|ফুল|সর্বোচ্চ|একদম বেশি)", I).containsMatchIn(t) -> set(mx, "Volume at maximum.")
+            Regex("(mute|silent|বন্ধ|মিউট|নিঃশব্দ)", I).containsMatchIn(t) -> set(0, "Muted.")
+            Regex("(\\bdown\\b|decrease|lower|reduce|quiet|কমা|কমান|কম |আস্তে|ধীরে)", I).containsMatchIn(t) -> set(cur - step, "Volume down.")
+            Regex("(\\bup\\b|increase|raise|louder|\\bmore\\b|বাড়া|বাড়ান|বেশি|জোরে)", I).containsMatchIn(t) -> set(cur + step, "Volume up.")
+            else -> null
+        }
+    }
+
+    private fun openTab(pkg: String, labels: Array<String>, name: String, svc: AssistService?): String {
+        val s = svc ?: return "Please enable the MHX AI accessibility service first."
+        if (!installed(pkg)) return "$name needs its app installed."
+        if (s.currentPackage() != pkg) {
+            launch(App(name, pkg))
+            val t0 = System.currentTimeMillis()
+            while (System.currentTimeMillis() - t0 < 5000 && s.currentPackage() != pkg) Thread.sleep(120)
+            Thread.sleep(700)
+        }
+        repeat(8) { if (s.clickText(*labels)) return "$name opened ✓"; Thread.sleep(300) }
+        return "I opened the app but couldn't find the $name tab."
+    }
+
+    private fun phonePowers(text: String, t: String, svc: AssistService?): String? {
+        val noSvc = "Please enable the MHX AI accessibility service first."
+        val pin = pinFrom(t)
+
+        // unlock with a PIN:  "unlock 1020" / "ফোনের লক খোলো পাসওয়ার্ড ১০২০" / "phone open 1020"
+        if (Regex("(unlock|আনলক|লক খোল|লক খুল|লকটা খোল|ফোন খোল|ফোন ওপেন|মোবাইল খোল|মোবাইল ওপেন|open (?:the |my )?phone|phone open|পাসওয়ার্ড|password|\\bpin\\b|পিন)", I).containsMatchIn(t)
+            && (pin.length >= 3 || isLocked())) {
+            wakeScreen()
+            if (pin.length < 3) return "Tell me the PIN too, for example “unlock 1020”."
+            if (!isLocked()) { Thread.sleep(300); if (!isLocked()) return "The phone is already unlocked." }
+            val s = svc ?: return noSvc
+            Thread.sleep(500)
+            return if (s.unlock(pin)) "Unlocked ✓" else "I couldn't unlock it — only a PIN pad works (not pattern or fingerprint)."
+        }
+
+        // switch the phone off (power menu) — must come before the generic "close / বন্ধ করো" handling
+        val offTarget = Regex("(data|ডাটা|ডেটা|wifi|wi-fi|ওয়াইফাই|bluetooth|ব্লুটুথ|sound|volume|সাউন্ড|ভলিউম|screen|স্ক্রিন|flash|ফ্ল্যাশ|airplane|hotspot|হটস্পট|torch|টর্চ|notification|নোটিফিকেশন|app|অ্যাপ)", I).containsMatchIn(t)
+        if (!offTarget && (Regex("(power off|shut ?down|switch off|পাওয়ার অফ|সুইচ অফ)", I).containsMatchIn(t) ||
+                Regex("(ফোন|মোবাইল|phone|mobile|device).*(বন্ধ|অফ|\\boff\\b)", I).containsMatchIn(t))) {
+            val s = svc ?: return noSvc
+            return if (s.powerOff()) "Power menu opened — switching off…" else "I couldn't open the power menu."
+        }
+        // lock the screen
+        if (Regex("((?<!un)lock (?:the )?(?:phone|screen)|phone lock|screen off|turn off (?:the )?screen|ফোন লক|স্ক্রিন বন্ধ|স্ক্রিন অফ|লক করো|লক কর)", I).containsMatchIn(t)) {
+            val s = svc ?: return noSvc
+            return if (s.lockScreen()) "Locked." else "This phone cannot lock the screen by voice (needs Android 9+)."
+        }
+        volume(t)?.let { return it }
+        if (Regex("(notification|নোটিফিকেশন)", I).containsMatchIn(t) && Regex("(show|open|pull|দেখ|খোল|নামাও)", I).containsMatchIn(t)) {
+            val s = svc ?: return noSvc; s.notifications(); return "Notifications."
+        }
+
+        // short videos: YouTube Shorts / Instagram Reels
+        val reels = Regex("(\\breels?\\b|রিলস?|রীলস?)", I).containsMatchIn(t)
+        val shorts = Regex("(\\bshorts?\\b|শর্টস?|শর্ট ভিডিও)", I).containsMatchIn(t)
+        val wantsOpen = Regex("(open|go|show|watch|play|bring|দেখ|খোল|আনো|চালু|যাও|ঢোক|চালাও|ওপেন)", I).containsMatchIn(t)
+        if (reels && wantsOpen) {
+            val pkg = if (installed("com.instagram.android")) "com.instagram.android" else "com.facebook.katana"
+            return openTab(pkg, arrayOf("reels", "reel", "রিলস"), "Reels", svc)
+        }
+        if (shorts && !reels && wantsOpen) {
+            if (installed("com.google.android.youtube")) { start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/shorts")).setPackage("com.google.android.youtube")); return "Opening YouTube Shorts ✓" }
+            return openTab("com.google.android.youtube", arrayOf("shorts"), "Shorts", svc)
+        }
+
+        // "play video number 2" / "২ নম্বর ভিডিও চালু করো" / "first video"
+        val nth = nthIndex(t)
+        if (nth != null && svc != null && Regex("(play|open|click|tap|watch|start|চালু|চালাও|ওপেন|খোল|ক্লিক|চাপ|দেখ|ঢোক)", I).containsMatchIn(t)) {
+            return if (svc.clickNth(nth)) "Playing video $nth ✓" else agent("tap the video number $nth in the list", svc)
+        }
+        // next / previous short, reel or video; plain scrolling
+        if (svc != null) {
+            if (Regex("(scroll up|swipe down|উপরে স্ক্রল|উপরে যাও|আগের (?:ভিডিও|রিল|শর্ট)|previous (?:video|reel|short))", I).containsMatchIn(t)) { svc.scroll(false); return "Scrolled up." }
+            if (t.split(" ").size <= 6 && Regex("(scroll|স্ক্রল|swipe up|next (?:video|reel|short|one)|পরের (?:ভিডিও|রিল|শর্ট)|পরেরটা|নিচে নামাও|নিচে যাও)", I).containsMatchIn(t)) { svc.scroll(true); return "Next ✓" }
+        }
+        return null
+    }
+
     private fun searchHere(svc: AssistService, q: String): String {
         if (!svc.clickSearch()) { /* some apps already have a focused search field */ }
         Thread.sleep(700)
@@ -255,25 +385,70 @@ class Commands(private val ctx: Context) {
         if (c.responseCode == 200) JSONObject(c.inputStream.bufferedReader().readText()) else null
     } catch (_: Exception) { null }
 
+    private var lastFail = false
+
+    private fun waitChange(svc: AssistService, before: Int, maxMs: Long = 1800) {
+        val t0 = System.currentTimeMillis()
+        Thread.sleep(150)
+        while (System.currentTimeMillis() - t0 < maxMs) { if (svc.dump().hashCode() != before) { Thread.sleep(180); return }; Thread.sleep(120) }
+    }
+
+    /** Runs ONE planner action. Returns the final answer text when the task is over, or null to keep going. */
+    private fun exec(a: JSONObject, svc: AssistService, done: StringBuilder): String? {
+        val act = a.optString("action")
+        val before = svc.dump().hashCode()
+        var ok = true; var ui = true
+        when (act) {
+            "open_app" -> {
+                val p = a.optString("package"); val app = apps().firstOrNull { it.pkg == p } ?: return "I couldn't find that app."
+                launch(app); ui = false
+                val t0 = System.currentTimeMillis()
+                while (System.currentTimeMillis() - t0 < 4500 && svc.currentPackage() != p) Thread.sleep(120)
+                Thread.sleep(500)
+            }
+            "click" -> ok = svc.clickText(a.optString("text"))
+            "click_index" -> ok = svc.clickIndex(a.optInt("index"))
+            "long_click" -> ok = svc.longClick(a.optString("text"))
+            "click_search" -> ok = svc.clickSearch()
+            "type" -> { ok = svc.typeWhenReady(a.optString("text"), 8); if (ok && a.optBoolean("submit")) { Thread.sleep(250); svc.submit() } }
+            "scroll" -> ok = svc.scroll(a.optString("dir") != "up")
+            "swipe" -> ok = svc.swipe(a.optString("dir", "up"))
+            "tap_nth" -> ok = svc.clickNth(a.optInt("n", 1))
+            "back" -> svc.back()
+            "home" -> svc.home()
+            "recents" -> svc.recents()
+            "notifications" -> svc.notifications()
+            "volume" -> { ui = false; val pc = a.optInt("percent", -1); ok = volume(if (pc >= 0) "volume $pc%" else "volume " + a.optString("dir", "up")) != null }
+            "lock" -> ok = svc.lockScreen()
+            "unlock" -> { ui = false; wakeScreen(); Thread.sleep(400); ok = svc.unlock(a.optString("pin")) }
+            "power_off" -> { ui = false; ok = svc.powerOff() }
+            "wait" -> { ui = false; Thread.sleep(a.optLong("ms", 800).coerceIn(100, 4000)) }
+            else -> return a.optString("say")           // "reply" or anything unknown = finished
+        }
+        lastFail = !ok
+        done.append(act).append(if (ok) " " else "(FAILED) ")
+        if (ui) waitChange(svc, before)
+        return null
+    }
+
     private fun agent(cmd: String, svc: AssistService): String {
         val appList = apps().joinToString(";") { it.label + "|" + it.pkg }
-        val done = StringBuilder(); var say = ""
-        for (step in 1..7) {
-            val b = JSONObject().put("cmd", cmd).put("apps", appList).put("screen", svc.dump()).put("history", done.toString())
+        val done = StringBuilder(); var say = ""; var fails = 0
+        for (step in 1..20) {
+            val b = JSONObject().put("cmd", cmd).put("apps", appList).put("screen", svc.dump()).put("history", done.toString().takeLast(1000))
             val r = post("/api/agent", b) ?: return if (say.isNotEmpty()) say else "I couldn't reach the AI to do that."
-            val a = r.optString("action"); if (r.optString("say").isNotEmpty()) say = r.optString("say")
-            when (a) {
-                "open_app" -> { val p = r.optString("package"); val app = apps().firstOrNull { it.pkg == p } ?: return "I couldn't find that app."; launch(app); Thread.sleep(1600) }
-                "click" -> { if (!svc.clickText(r.optString("text"))) done.append("(click '${r.optString("text")}' FAILED) "); Thread.sleep(900) }
-                "click_search" -> { if (!svc.clickSearch()) done.append("(click_search FAILED) "); Thread.sleep(900) }
-                "type" -> { if (!svc.typeWhenReady(r.optString("text"), 6)) done.append("(type FAILED) "); if (r.optBoolean("submit")) { Thread.sleep(300); svc.submit() }; Thread.sleep(900) }
-                "scroll" -> { svc.scroll(r.optString("dir") != "up"); Thread.sleep(600) }
-                "back" -> { svc.back(); Thread.sleep(600) }
-                "home" -> { svc.home(); Thread.sleep(600) }
-                else -> return r.optString("say").ifEmpty { say.ifEmpty { "Done." } }
+            if (r.optString("say").isNotEmpty()) say = r.optString("say")
+            val arr = r.optJSONArray("actions")
+            val list = ArrayList<JSONObject>()
+            if (arr != null) { for (i in 0 until minOf(arr.length(), 5)) arr.optJSONObject(i)?.let { list.add(it) } } else list.add(r)
+            if (list.isEmpty()) return say.ifEmpty { "Done." }
+            for (a in list) {
+                if (a.optString("say").isNotEmpty()) say = a.optString("say")
+                val fin = exec(a, svc, done)
+                if (fin != null) return fin.ifEmpty { say.ifEmpty { "Done." } }
+                fails = if (lastFail) fails + 1 else 0
+                if (fails >= 4) return say.ifEmpty { "I couldn't finish that." }
             }
-            done.append(a).append(' ')
-            if (a == "type" && r.optBoolean("submit")) return say.ifEmpty { "Done." }
         }
         return say.ifEmpty { "Done." }
     }

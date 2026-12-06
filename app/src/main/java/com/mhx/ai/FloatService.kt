@@ -26,12 +26,11 @@ import java.net.URL
 import kotlin.math.abs
 
 /**
- * MHX AI background service. Two independent features live here:
- *
- *  1) MHX voice assistant  - listens quietly in the background (survives swiping the app away). Only reacts when a sentence
- *     STARTS with the wake word "MHX" ("MHX open YouTube"). Phone actions are silent; questions are answered aloud.
- *     Free users: 1 hour per day (counted on the server). VIP: unlimited.
- *  2) Screen share         - a round floating bubble. Tap it, ask about your screen, the AI looks at a screenshot and answers.
+ * MHX AI floating assistant (the only assistant mode now - the always-listening "MHX" wake word was removed).
+ * A round bubble floats over every app. Tap it -> the panel opens and the mic starts. Say (or type) anything:
+ * phone commands run at once (open apps, tap, type, send messages, scroll, volume, lock / unlock ...), everything else is
+ * answered by the AI and read aloud in the voice saved in the profile. "Screen" lets the AI look at the screen too.
+ * Free users: 1 hour per day while the panel is open (counted on the server). VIP: unlimited.
  */
 class FloatService : Service() {
     private lateinit var wm: WindowManager
@@ -43,6 +42,8 @@ class FloatService : Service() {
     private var status: TextView? = null
     private var langBtn: TextView? = null
     private var voiceBtn: TextView? = null
+    private var screenBtn: TextView? = null
+    private var screenAlways = false     // "👁 On": the AI always gets a screenshot with the question
     private lateinit var bp: WindowManager.LayoutParams
     private lateinit var pp: WindowManager.LayoutParams
     private var panelOpen = false
@@ -50,7 +51,6 @@ class FloatService : Service() {
     private var mode = M_NONE            // what the recogniser is doing right now
     private var tok = 0                  // bumps whenever listening is (re)started or cancelled -> stale callbacks are ignored
     private var busy = false             // a command is being processed
-    private var wakePending = false      // start-up check (daily limit) in progress
     private var cmdFromPanel = false     // the current one-shot listening was started from the bubble panel
     private var recognizer: SpeechRecognizer? = null
     private lateinit var cmds: Commands
@@ -77,13 +77,12 @@ class FloatService : Service() {
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
         try { startFg() } catch (_: Exception) { stopSelf(); return START_NOT_STICKY }
         when (i?.action) {
-            ACT_STOP -> { endWake(); endScreen(); stopSelf(); return START_NOT_STICKY }
-            ACT_WAKE_ON -> beginWake()
-            ACT_WAKE_OFF -> endWake()
-            ACT_SCREEN_ON -> beginScreen()
-            ACT_SCREEN_OFF -> endScreen()
-            else -> {   // restarted by the system after being killed: restore what was on
-                if (prefs.getBoolean("assist_on", false)) beginWake()
+            ACT_STOP -> { endScreen(); stopSelf(); return START_NOT_STICKY }
+            ACT_WAKE_ON, ACT_SCREEN_ON -> beginScreen()
+            ACT_WAKE_OFF, ACT_SCREEN_OFF -> endScreen()
+            ACT_LISTEN -> { if (screenOn) startCmd(false) }          // "🎤 Speak" in the notification (works without opening the panel)
+            else -> {   // restarted by the system after being killed: restore the floating bubble
+                prefs.edit().putBoolean("assist_on", false).apply()
                 if (prefs.getBoolean("screen_on", false)) beginScreen()
             }
         }
@@ -94,7 +93,7 @@ class FloatService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) { /* keep running when the app is swiped away */ super.onTaskRemoved(rootIntent) }
 
-    private fun checkIdle() { if (!assistOn && !wakePending && !screenOn) stopSelf() }
+    private fun checkIdle() { if (!screenOn) stopSelf() }
 
     // ---------- the (unavoidable) foreground-service notification: lowest priority, silent, no status-bar icon ----------
     private fun buildNote(): Notification {
@@ -108,9 +107,10 @@ class FloatService : Service() {
         val fl = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
         val stop = PendingIntent.getService(this, 3, Intent(this, FloatService::class.java).setAction(ACT_STOP), fl)
         val open = PendingIntent.getActivity(this, 9, Intent(this, MainActivity::class.java), fl)
-        val txt = if (assistOn && screenOn) "Voice assistant + screen share are on" else if (screenOn) "Screen share is on" else "Voice assistant is on"
-        b.setContentTitle("MHX AI").setContentText(txt).setSmallIcon(android.R.drawable.ic_btn_speak_now)
+        val speak = PendingIntent.getService(this, 4, Intent(this, FloatService::class.java).setAction(ACT_LISTEN), fl)
+        b.setContentTitle("MHX AI").setContentText(if (langBn) "ফ্লোটিং সহকারী চালু আছে" else "Floating assistant is on").setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true).setShowWhen(false).setVisibility(Notification.VISIBILITY_SECRET).setContentIntent(open)
+            .addAction(android.R.drawable.ic_btn_speak_now, "🎤 Speak", speak)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
         if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_MIN)
         return b.build()
@@ -123,97 +123,19 @@ class FloatService : Service() {
 
     private fun refreshNote() { try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(1, buildNote()) } catch (_: Exception) {} }
 
-    // ================= MHX voice assistant (always listening for the wake word) =================
-    private fun beginWake() {
-        if (assistOn || wakePending) return
-        wakePending = true
-        Thread {
-            // fail-open when offline, fail-closed only when the server says today's free hour is used up
-            val st = Net.post(this, "/api/assist/status", JSONObject())
-            val allowed = st == null || st.optBoolean("allowed", true)
-            h.post {
-                wakePending = false
-                if (!allowed) {
-                    prefs.edit().putBoolean("assist_on", false).apply()
-                    toast(if (langBn) "আজকের ফ্রি ১ ঘন্টা শেষ। VIP নিলে সীমাহীন ব্যবহার করতে পারবেন।" else "Today's free hour is over. VIP users have no limit.")
-                    checkIdle()
-                } else {
-                    assistOn = true
-                    prefs.edit().putBoolean("assist_on", true).apply()
-                    refreshNote()
-                    startRec(M_WAKE)
-                    h.removeCallbacks(pingTask); h.postDelayed(pingTask, 30000)
-                }
-            }
-        }.start()
-    }
-
-    private fun endWake() {
-        assistOn = false; wakePending = false
-        prefs.edit().putBoolean("assist_on", false).apply()
-        h.removeCallbacks(pingTask)
-        if (mode == M_WAKE || mode == M_NONE) cancelRec()
-        refreshNote()
-    }
-
-    /** Tells the server every 30 s that the assistant is on, so free users get exactly 1 hour per day. */
+    // ================= usage metering: free users get 1 hour per day while the panel is open =================
     private val pingTask = object : Runnable {
         override fun run() {
-            if (!assistOn) return
+            if (!panelOpen) return
             Thread {
                 val r = Net.post(this@FloatService, "/api/assist/ping", JSONObject().put("secs", 30))
                 if (r != null && !r.optBoolean("allowed", true)) h.post {
                     toast(if (langBn) "আজকের ফ্রি ১ ঘন্টা শেষ। VIP নিলে সীমাহীন ব্যবহার করতে পারবেন।" else "Today's free hour is over. VIP users have no limit.")
-                    endWake(); checkIdle()
+                    endScreen(); checkIdle()
                 }
             }.start()
             h.postDelayed(this, 30000)
         }
-    }
-
-    // ---------- wake word ----------
-    private val fillers = setOf("hey", "hi", "ok", "okay", "hello", "হে", "হাই", "ওকে", "হ্যালো", "এই")
-    private fun normTok(s: String) = s.lowercase().filter { !it.isWhitespace() && it !in ".,!?।;:'\"-_()[]“”‘’…" }
-
-    /** Sound-skeleton of a word: Bangla/English spellings of "MHX" (emhex, এমএইচএক্স, em aitch ex, amhacks …) all collapse to "mhx". */
-    private fun skeleton(w: String): String {
-        val sb = StringBuilder()
-        for (c in w.lowercase()) sb.append(when (c) {
-            'ম' -> "m"; 'হ', 'চ', 'ছ' -> "h"; 'ক', 'খ' -> "k"; 'স', 'ষ', 'শ' -> "s"; 'ঃ' -> "h"
-            'ে', 'ৈ', 'ো', 'ৌ', 'া', 'ি', 'ী', 'ু', 'ূ', 'ৃ', '্', 'ং', 'ঁ', '\u200c', '\u200d' -> ""
-            'অ', 'আ', 'ই', 'ঈ', 'উ', 'ঊ', 'এ', 'ঐ', 'ও', 'ঔ' -> "a"
-            else -> if (c in 'a'..'z') c.toString() else ""
-        })
-        var t = sb.toString()
-        t = t.replace("tch", "h").replace("ch", "h").replace(Regex("[aeiouyw]"), "")
-        t = t.replace("cks", "x").replace("cs", "x").replace("kx", "x").replace("ks", "x").replace("c", "k")
-        return t.replace(Regex("(.)\\1+"), "$1")
-    }
-    private val strongWake = setOf("mhx", "mhs", "mhks", "mhxs", "mh x")
-    private val looseWake = setOf("max", "mix", "mex", "mecs", "mics", "mexx", "emx", "emex", "mhex", "mekx", "mks", "mxs")
-    private fun isWake(acc: String): Boolean {
-        if (acc.isEmpty() || acc.length > 14) return false
-        val bn = acc.any { it.code in 0x0980..0x09FF }
-        val sk = skeleton(acc)
-        if (sk in strongWake) return true
-        if (bn && (sk == "mx" || sk == "mhx")) return true      // Bangla "এম এক্স" is never an ordinary word
-        return acc in looseWake
-    }
-
-    /** "MHX open YouTube" -> "open YouTube".  "MHX" alone -> "".  No wake word -> null.  Tolerates mis-heard / split spellings. */
-    private fun stripWake(raw: String): String? {
-        val toks = raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        for (skip in 0..1) {                                  // the wake word may follow one filler / stray word
-            var i = skip
-            if (skip == 0) while (i < toks.size && i < 2 && normTok(toks[i]) in fillers) i++
-            else if (toks.isEmpty()) break
-            var acc = ""; var j = i
-            while (j < toks.size && j < i + 4) {
-                acc += normTok(toks[j]); j++
-                if (isWake(acc)) return toks.drop(j).joinToString(" ").trim()
-            }
-        }
-        return null
     }
 
     /** True while a phone call / WhatsApp call / ringing is going on: the assistant must not touch the microphone then. */
@@ -223,10 +145,7 @@ class FloatService : Service() {
             (Build.VERSION.SDK_INT >= 29 && m == AudioManager.MODE_CALL_SCREENING)
     } catch (_: Exception) { false }
 
-    // ---------- recogniser ----------
-    private fun later(ms: Long, f: () -> Unit) { val t = tok; h.postDelayed({ if (t == tok) f() }, ms) }
-    private fun resumeWake(ms: Long) { if (assistOn) later(ms) { startRec(M_WAKE) } }
-
+    // ---------- recogniser (one-shot, started by the bubble / the notification button) ----------
     private fun cancelRec() {
         tok++; mode = M_NONE
         h.post { try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}; recognizer = null; micState(false) }
@@ -234,30 +153,32 @@ class FloatService : Service() {
 
     private fun startRec(m: Int) {
         if (busy) return
-        if (m == M_WAKE && inCall()) { mode = M_NONE; later(2500) { startRec(M_WAKE) }; return }   // phone / WhatsApp call: stay silent, check again soon
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { toast("Microphone permission is needed"); endWake(); checkIdle(); return }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) { toast("Speech recognition is not available on this phone"); endWake(); checkIdle(); return }
+        if (inCall()) { toast(if (langBn) "কলের সময় মাইক ব্যবহার হয় না" else "The microphone is not used during a call"); return }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { toast("Microphone permission is needed"); return }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { toast("Speech recognition is not available on this phone"); return }
         val my = ++tok
         mode = m
         h.post {
             if (my != tok) return@post
             try { recognizer?.destroy() } catch (_: Exception) {}
-            if (m == M_CMD) speaker.stop()
+            speaker.stop()
             val r = SpeechRecognizer.createSpeechRecognizer(this)
             recognizer = r
             r.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(p: Bundle?) { if (m == M_CMD) { micState(true); setStatus(if (langBn) "শুনছি…" else "Listening…") } }
+                override fun onReadyForSpeech(p: Bundle?) { micState(true); setStatus(if (langBn) "শুনছি…" else "Listening…") }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(v: Float) {}
                 override fun onBufferReceived(b: ByteArray?) {}
                 override fun onEndOfSpeech() { micState(false) }
-                override fun onError(e: Int) { if (my != tok) return; micState(false); onRecError(m, e) }
+                override fun onError(e: Int) { if (my != tok) return; micState(false); mode = M_NONE; setStatus(if (langBn) "কিছু শুনতে পাইনি — 🎤 চাপুন" else "Didn't hear anything — tap 🎤") }
                 override fun onResults(b: Bundle?) {
                     if (my != tok) return
                     micState(false)
-                    onRecResults(m, b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf())
+                    val list = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
+                    if (list.isEmpty()) { mode = M_NONE; setStatus(if (langBn) "কিছু শুনতে পাইনি — 🎤 চাপুন" else "Didn't hear anything — tap 🎤"); return }
+                    runCommand(list[0], list.drop(1), cmdFromPanel)
                 }
-                override fun onPartialResults(b: Bundle?) { if (m == M_CMD) b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { s -> input?.setText(s) } }
+                override fun onPartialResults(b: Bundle?) { b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { s -> input?.setText(s) } }
                 override fun onEvent(t: Int, p: Bundle?) {}
             })
             val ri = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -265,39 +186,8 @@ class FloatService : Service() {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (langBn) "bn-BD" else "en-US")
                 .putStringArrayListExtra("android.speech.extra.ADDITIONAL_LANGUAGES", arrayListOf(if (langBn) "en-US" else "bn-BD"))
                 .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, m == M_CMD)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             r.startListening(ri)
-        }
-    }
-
-    private fun onRecError(m: Int, e: Int) {
-        if (m == M_CMD) { mode = M_NONE; setStatus(if (langBn) "কিছু শুনতে পাইনি — 🎤 চাপুন" else "Didn't hear anything — tap 🎤"); resumeWake(300); return }
-        if (!assistOn) { mode = M_NONE; return }
-        when (e) {
-            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> later(150) { startRec(M_WAKE) }
-            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> later(900) { startRec(M_WAKE) }
-            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { toast("Microphone permission is needed"); endWake(); checkIdle() }
-            else -> later(1500) { startRec(M_WAKE) }
-        }
-    }
-
-    private val stopWords = setOf("stop", "stop listening", "that's all", "thanks", "থামো", "থাম", "বন্ধ", "ধন্যবাদ", "আর কিছু না")
-
-    private fun onRecResults(m: Int, list: List<String>) {
-        if (list.isEmpty()) { onRecError(m, SpeechRecognizer.ERROR_NO_MATCH); return }
-        if (m == M_WAKE) {
-            var cmd: String? = null
-            val alts = ArrayList<String>()
-            for (s in list) { val rem = stripWake(s) ?: continue; if (cmd == null) cmd = rem else alts.add(rem) }
-            val c = cmd
-            if (c == null) { mode = M_NONE; resumeWake(100); return }              // not for us: no wake word -> ignore silently
-            if (c.isBlank()) { mode = M_NONE; cmdFromPanel = false; later(100) { startRec(M_CMD) }; return }   // just "MHX": wait for the command
-            if (normTok(c) in stopWords.map { normTok(it) }) { speaker.stop(); mode = M_NONE; resumeWake(100); return }
-            runCommand(c, alts, false)
-        } else {
-            val first = stripWake(list[0]) ?: list[0]
-            val alts = list.drop(1).map { stripWake(it) ?: it }
-            runCommand(first, alts, cmdFromPanel)
         }
     }
 
@@ -310,8 +200,8 @@ class FloatService : Service() {
         else -> q
     }
 
-    /** Phone commands run silently. Anything else is a question for the AI (answered aloud). [withScreen] = look at the screen too. */
-    private fun runCommand(q: String, alts: List<String>, withScreen: Boolean) {
+    /** Phone commands run silently. Anything else is a question for the AI (answered aloud). [inPanel] = the question came from the floating panel (answer is shown there). */
+    private fun runCommand(q: String, alts: List<String>, inPanel: Boolean) {
         busy = true; mode = M_NONE; tok++
         h.post { input?.setText(""); answer?.text = "…"; setStatus(q) }
         Thread {
@@ -323,44 +213,43 @@ class FloatService : Service() {
                 else {
                     var img: String? = null
                     var dump: String? = null
-                    if (withScreen || screenWords.containsMatchIn(q)) {
+                    if (screenAlways || screenWords.containsMatchIn(q)) {
                         h.post { panel?.alpha = 0f; bubble?.alpha = 0f }
                         Thread.sleep(450)
                         img = grab()
                         if (img == null) dump = AssistService.instance?.dump()
                         h.post { panel?.alpha = 1f; bubble?.alpha = 1f }
                     }
-                    if (!withScreen) h.post { card.show(q) }
+                    if (!inPanel) h.post { card.show(q) }
                     reply = ask(buildPrompt(q, img != null, dump), img)
                 }
             } catch (e: Exception) { reply = "⚠ " + (e.message ?: "error") }
             val fin = reply; val dev = device
-            val useCard = !withScreen
+            val useCard = !inPanel
             h.post { finishCommand(fin, dev, useCard) }
         }.start()
     }
 
     private fun finishCommand(reply: String, device: Boolean, useCard: Boolean) {
-        busy = false
+        busy = false; mode = M_NONE
         if (!useCard) answer?.text = reply
-        if (device) { if (looksFailed(reply)) toast(reply); resumeWake(200); return }
-        if (reply.startsWith("⚠")) { card.hide(); toast(reply); resumeWake(300); return }
-        if (!useCard || !card.canShow()) { speakIt(reply) { resumeWake(300) }; return }
+        if (device) { if (looksFailed(reply)) toast(reply) else if (!panelOpen) toast(reply); return }
+        if (reply.startsWith("⚠")) { card.hide(); toast(reply); return }
+        if (!useCard || !card.canShow()) { speakIt(reply) {}; return }
         val shown = reply.replace(Regex("[*`#]+"), "").replace(Regex("\\n{3,}"), "\n\n").trim()
         if (!speaker.voiceOn) {   // silent mode: just write the answer
-            card.reveal(shown, 0) { card.hideAfter(9000); resumeWake(300) }
+            card.reveal(shown, 0) { card.hideAfter(9000) }
             return
         }
-        // the window shows the thinking dots while the voice is prepared, then text and voice start together (same voice as in the profile)
-        val spoken = minOf(shown.length, 700).coerceAtLeast(1)
-        speaker.speakNatural(shown.take(700),
-            onStart = { dur -> card.reveal(shown, if (dur > 0) dur * shown.length / spoken else 0) },
-            done = { h.post { card.hideAfter(6000); resumeWake(300) } })
+        // the window shows the thinking dots while the voice is prepared, then text and voice start together (the saved voice, whole answer)
+        speaker.speakAll(shown.take(4000), null, null,
+            onStart = { dur -> card.reveal(shown, dur) },
+            done = { h.post { card.hideAfter(6000) } })
     }
 
     private fun speakIt(text: String, done: () -> Unit) {
         if (!speaker.voiceOn) { done(); return }
-        speaker.speakNatural(text.take(700), null) { h.post { done() } }
+        speaker.speakAll(text.take(4000), null, null, null) { h.post { done() } }
     }
 
     private fun toast(s: String) = h.post { Toast.makeText(this, s, Toast.LENGTH_SHORT).show() }
@@ -399,10 +288,18 @@ class FloatService : Service() {
         prefs.edit().putBoolean("screen_on", true).apply()
         showBubble()
         refreshNote()
+        // free users: stop at once when today's free hour is already used (fail-open when offline)
+        Thread {
+            val st = Net.post(this, "/api/assist/status", JSONObject())
+            if (st != null && !st.optBoolean("allowed", true)) h.post {
+                toast(if (langBn) "আজকের ফ্রি ১ ঘন্টা শেষ। VIP নিলে সীমাহীন ব্যবহার করতে পারবেন।" else "Today's free hour is over. VIP users have no limit.")
+                endScreen(); checkIdle()
+            }
+        }.start()
     }
 
     private fun endScreen() {
-        screenOn = false
+        screenOn = false; h.removeCallbacks(pingTask)
         prefs.edit().putBoolean("screen_on", false).apply()
         hideBubble()
         refreshNote()
@@ -454,25 +351,27 @@ class FloatService : Service() {
     private fun buildPanel() {
         val p = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)); background = pill(0xF7050506.toInt(), 0xFF2A2D33.toInt(), 28) }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        top.addView(TextView(this).apply { text = "🖥 Screen share"; setTextColor(Color.WHITE); textSize = 16f; typeface = android.graphics.Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(TextView(this).apply { text = "✦ MHX AI"; setTextColor(Color.WHITE); textSize = 16f; typeface = android.graphics.Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         langBtn = chip(if (langBn) "বাং" else "EN") { langBn = !langBn; langBtn?.text = if (langBn) "বাং" else "EN"; setStatus(if (langBn) "ভাষা: বাংলা" else "Language: English") }
         top.addView(langBtn!!)
         voiceBtn = chip(if (speaker.voiceOn) "🔊 On" else "🔇 Off") { speaker.voiceOn = !speaker.voiceOn; voiceBtn?.text = if (speaker.voiceOn) "🔊 On" else "🔇 Off" }
         top.addView(voiceBtn!!)
+        screenBtn = chip(if (screenAlways) "👁 On" else "👁 Off") { screenAlways = !screenAlways; screenBtn?.text = if (screenAlways) "👁 On" else "👁 Off"; setStatus(if (screenAlways) (if (langBn) "স্ক্রিন দেখা চালু" else "The AI can see your screen") else (if (langBn) "স্ক্রিন দেখা বন্ধ" else "Screen viewing off")) }
+        top.addView(screenBtn!!)
         top.addView(chip("✕") { endScreen(); checkIdle() })
         p.addView(top)
-        status = TextView(this).apply { setTextColor(0xFF8B909A.toInt()); textSize = 12f; text = "Tap 🎤 and ask: “what is on my screen now?”"; setPadding(0, dp(6), 0, dp(6)) }
+        status = TextView(this).apply { setTextColor(0xFF8B909A.toInt()); textSize = 12f; text = "🎤 চাপুন: “ইউটিউবে গিয়ে মোটু পাতলু সার্চ করো”"; setPadding(0, dp(6), 0, dp(6)) }
         p.addView(status!!)
-        answer = TextView(this).apply { setTextColor(0xFFECECF0.toInt()); textSize = 14.5f; setLineSpacing(0f, 1.15f); text = "I can see your screen. Ask me anything about it." }
+        answer = TextView(this).apply { setTextColor(0xFFECECF0.toInt()); textSize = 14.5f; setLineSpacing(0f, 1.15f); text = "বলুন কী করব — অ্যাপ খোলা, মেসেজ পাঠানো, সার্চ, স্ক্রল, ভলিউম, লক/আনলক… সব পারি।" }
         val sv = ScrollView(this); sv.addView(answer!!); p.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(130)))
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(4), dp(6), dp(4)); background = pill(0xFF14161A.toInt(), 0xFF31353D.toInt()) }
         input = EditText(this).apply {
-            hint = "Type a question about your screen…"; setTextColor(Color.WHITE); setHintTextColor(0xFF6B7078.toInt()); background = null; textSize = 14.5f
+            hint = "লিখুন বা 🎤 চাপুন…"; setTextColor(Color.WHITE); setHintTextColor(0xFF6B7078.toInt()); background = null; textSize = 14.5f
             setSingleLine(true); imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, _, _ -> submit(); true }
         }
         row.addView(input!!, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        mic = circle("🎤", 0xFF1C1F24.toInt(), Color.WHITE) { if (mode == M_CMD) { cancelRec(); resumeWake(200) } else startCmd() }
+        mic = circle("🎤", 0xFF1C1F24.toInt(), Color.WHITE) { if (mode == M_CMD) cancelRec() else startCmd() }
         row.addView(mic!!, LinearLayout.LayoutParams(dp(42), dp(42)))
         row.addView(circle("↑", 0xFFFFFFFF.toInt(), Color.BLACK) { submit() }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { leftMargin = dp(6) })
         p.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
@@ -483,16 +382,16 @@ class FloatService : Service() {
     }
 
     /** Tap the bubble -> panel opens and the mic starts listening straight away. */
-    private fun startCmd() { if (busy) return; cmdFromPanel = true; startRec(M_CMD) }
+    private fun startCmd(fromPanel: Boolean = true) { if (busy) return; cmdFromPanel = fromPanel; startRec(M_CMD) }
     private fun submit() { val q = input?.text?.toString()?.trim().orEmpty(); if (q.isNotEmpty() && !busy) { cancelRec(); runCommand(q, emptyList(), true) } }
     private fun togglePanel() {
-        if (panelOpen) { closePanel(); if (mode == M_CMD) { cancelRec(); resumeWake(200) } }
-        else panel?.let { try { wm.addView(it, pp); panelOpen = true; startCmd() } catch (_: Exception) {} }
+        if (panelOpen) { closePanel(); if (mode == M_CMD) cancelRec() }
+        else panel?.let { try { wm.addView(it, pp); panelOpen = true; startCmd(); h.removeCallbacks(pingTask); h.postDelayed(pingTask, 30000) } catch (_: Exception) {} }
     }
     private fun closePanel() { if (panelOpen) { try { panel?.let { wm.removeView(it) } } catch (_: Exception) {}; panelOpen = false } }
 
     override fun onDestroy() {
-        running = false; assistOn = false; screenOn = false
+        running = false; screenOn = false
         h.removeCallbacksAndMessages(null)
         tok++
         try { recognizer?.destroy() } catch (_: Exception) {}
@@ -504,10 +403,9 @@ class FloatService : Service() {
 
     companion object {
         @Volatile var running = false
-        @Volatile var assistOn = false      // MHX voice assistant is listening
-        @Volatile var screenOn = false      // floating screen-share bubble is shown
-        private const val M_NONE = 0; private const val M_WAKE = 1; private const val M_CMD = 2
+        @Volatile var screenOn = false      // the floating assistant bubble is shown
+        private const val M_NONE = 0; private const val M_CMD = 2
         const val ACT_WAKE_ON = "mhx.WAKE_ON"; const val ACT_WAKE_OFF = "mhx.WAKE_OFF"; const val ACT_STOP = "mhx.STOP"
-        const val ACT_SCREEN_ON = "mhx.SCREEN_ON"; const val ACT_SCREEN_OFF = "mhx.SCREEN_OFF"
+        const val ACT_SCREEN_ON = "mhx.SCREEN_ON"; const val ACT_SCREEN_OFF = "mhx.SCREEN_OFF"; const val ACT_LISTEN = "mhx.LISTEN"
     }
 }

@@ -63,13 +63,14 @@ class MainActivity : Activity() {
     private var askedBattery = false
 
     inner class Bridge {
-        @JavascriptInterface fun startAssist() { runOnUiThread { pendingMode = 1; continueSetup() } }
-        @JavascriptInterface fun stopAssist() { runOnUiThread { if (FloatService.running) sendSvc(FloatService.ACT_WAKE_OFF) else getSharedPreferences("mhx", 0).edit().putBoolean("assist_on", false).apply() } }
-        @JavascriptInterface fun isAssistOn(): Boolean = FloatService.assistOn
+        // The floating assistant is the only assistant mode. The old "wake word" calls are kept as aliases so older pages keep working.
+        @JavascriptInterface fun startAssist() { runOnUiThread { pendingMode = 2; continueSetup() } }
+        @JavascriptInterface fun stopAssist() { stopScreen() }
+        @JavascriptInterface fun isAssistOn(): Boolean = FloatService.screenOn
         @JavascriptInterface fun startScreen() { runOnUiThread { pendingMode = 2; continueSetup() } }
         @JavascriptInterface fun stopScreen() { runOnUiThread { if (FloatService.running) sendSvc(FloatService.ACT_SCREEN_OFF) else getSharedPreferences("mhx", 0).edit().putBoolean("screen_on", false).apply() } }
         @JavascriptInterface fun isScreenOn(): Boolean = FloatService.screenOn
-        @JavascriptInterface fun startFloat() { startAssist() }
+        @JavascriptInterface fun startFloat() { startScreen() }
         @JavascriptInterface fun getLang(): String = getSharedPreferences("mhx", 0).getString("lang", "bn") ?: "bn"
         @JavascriptInterface fun setLang(l: String) { getSharedPreferences("mhx", 0).edit().putString("lang", if (l == "en") "en" else "bn").apply() }
         // --- built-in voice (offline TTS), male / female ---
@@ -80,6 +81,13 @@ class MainActivity : Activity() {
         @JavascriptInterface fun setVoiceOn(v: Boolean) { runOnUiThread { speaker.voiceOn = v } }
         @JavascriptInterface fun getGender(): String = speaker.gender
         @JavascriptInterface fun setGender(g: String) { runOnUiThread { speaker.gender = if (g == "m") "m" else "f" } }
+        // --- natural voice for the WHOLE answer (🔊 button under every AI reply, automatic replies) with the saved thickness ---
+        @JavascriptInterface fun speakFull(text: String) { runOnUiThread { speaker.speakAll(text) } }
+        @JavascriptInterface fun previewVoice(text: String, g: String, pitch: Double) { runOnUiThread { speaker.speakAll(text, if (g == "m") "m" else "f", pitch.toFloat()) } }
+        @JavascriptInterface fun isSpeaking(): Boolean = speaker.speaking
+        @JavascriptInterface fun getPitchM(): Double = speaker.pitchM.toDouble()
+        @JavascriptInterface fun getPitchF(): Double = speaker.pitchF.toDouble()
+        @JavascriptInterface fun setPitches(m: Double, f: Double) { speaker.pitchM = m.toFloat(); speaker.pitchF = f.toFloat() }
     }
 
     private fun accessEnabled(): Boolean {
@@ -98,7 +106,7 @@ class MainActivity : Activity() {
         val need = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS)
-        if (pendingMode == 1 && !askedContacts && checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) { askedContacts = true; need.add(Manifest.permission.READ_CONTACTS) }
+        if (!askedContacts && checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) { askedContacts = true; need.add(Manifest.permission.READ_CONTACTS) }
         if (need.isNotEmpty()) { requestPermissions(need.toTypedArray(), REQ_PERM); return }
         if (!accessEnabled()) {
             android.app.AlertDialog.Builder(this)
@@ -110,7 +118,7 @@ class MainActivity : Activity() {
                 .show()
             return
         }
-        if (pendingMode == 1 && !askedBattery && Build.VERSION.SDK_INT >= 23) {
+        if (!askedBattery && Build.VERSION.SDK_INT >= 23) {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             if (!pm.isIgnoringBatteryOptimizations(packageName)) {
                 askedBattery = true
@@ -128,8 +136,8 @@ class MainActivity : Activity() {
 
     private fun startMode(m: Int) {
         saveToken()
-        if (m == 1) { sendSvc(FloatService.ACT_WAKE_ON); toast("✦ MHX চালু হয়েছে — বলুন: “MHX ওপেন ইউটিউব”") }
-        else { sendSvc(FloatService.ACT_SCREEN_ON); toast("🖥 Screen share চালু — ভাসমান বলটি চাপুন") }
+        sendSvc(FloatService.ACT_SCREEN_ON)
+        toast("✦ ফ্লোটিং সহকারী চালু — ভাসমান বলটি চাপুন ও বলুন")
         moveTaskToBack(true)
     }
 
