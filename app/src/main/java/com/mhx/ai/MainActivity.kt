@@ -34,6 +34,10 @@ class MainActivity : Activity() {
         web.isHapticFeedbackEnabled = false
         web.overScrollMode = android.view.View.OVER_SCROLL_NEVER
         web.addJavascriptInterface(Bridge(), "MHXAndroid")
+        // a link to an .apk (e.g. from the update popup) is downloaded and handed to the installer
+        web.setDownloadListener { url, _, _, mime, _ ->
+            if (url.contains(".apk") || (mime ?: "").contains("android.package-archive")) { pendingApkUrl = url; startApkUpdate() }
+        }
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView?, u: String?) { saveToken() }
         }
@@ -93,6 +97,15 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getPitchM(): Double = speaker.pitchM.toDouble()
         @JavascriptInterface fun getPitchF(): Double = speaker.pitchF.toDouble()
         // --- in-app update: version + download + install the APK uploaded from the admin panel ---
+        // --- hardware id of this phone: captured at login, lets the account log in again by itself after the app was deleted and re-installed ---
+        @JavascriptInterface fun getDeviceId(): String {
+            val aid = try { Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) } catch (_: Exception) { null }
+            if (!aid.isNullOrBlank() && aid != "9774d56d682e549c") return "and:" + aid
+            val sp = getSharedPreferences("mhx", 0)
+            var r = sp.getString("dev_fallback", null)
+            if (r == null) { r = java.util.UUID.randomUUID().toString().replace("-", ""); sp.edit().putString("dev_fallback", r).apply() }
+            return "gen:" + r
+        }
         @JavascriptInterface fun getAppVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "0" } catch (_: Exception) { "0" }
         @JavascriptInterface fun installApk(url: String) { runOnUiThread { pendingApkUrl = url; startApkUpdate() } }
         @JavascriptInterface fun setPitches(m: Double, f: Double) { speaker.pitchM = m.toFloat(); speaker.pitchF = f.toFloat() }

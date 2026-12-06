@@ -124,19 +124,36 @@ header .sp{flex:1}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ---- app update screen ---- */
-#upd{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(6,4,16,.82);backdrop-filter:blur(14px)}
+#upd{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:22px;background:rgba(4,4,12,.84);backdrop-filter:blur(14px)}
 #upd.on{display:flex;animation:updIn .35s cubic-bezier(.2,.8,.2,1) both}
-@keyframes updIn{from{opacity:0}}
-#upd .uc{width:min(380px,100%);text-align:center;padding:30px 24px 24px;border-radius:26px;background:linear-gradient(160deg,#1d1540,#150f2b);border:1px solid #2f2560;box-shadow:0 30px 80px -20px #000}
-#upd img{width:64px;height:64px;border-radius:19px;box-shadow:0 14px 36px -8px rgba(124,92,255,.9)}
-#upd h2{margin:16px 0 4px;font-size:22px;color:#f3efff}
-#upd .uv{color:#b9a3ff;font-size:14px;margin-bottom:10px}
-#upd .un{color:#a095cf;font-size:14px;line-height:1.55;margin:0 0 18px;white-space:pre-line;max-height:120px;overflow:auto}
-#upd button{width:100%;border:0;border-radius:14px;padding:14px;font:inherit;font-weight:700;font-size:16px;color:#fff;background:linear-gradient(135deg,#7c5cff,#a24bff);box-shadow:0 10px 26px -8px rgba(124,92,255,.85);cursor:pointer}
+@keyframes updIn{from{opacity:0;transform:scale(.97)}}
+#upd .uc{width:min(390px,100%);text-align:center;padding:26px 22px 20px;border-radius:26px;background:linear-gradient(160deg,#16213b,#0d1220);border:1px solid #2a3b66;box-shadow:0 30px 80px -20px #000,0 0 0 1px rgba(90,168,255,.08) inset}
+#upd .uico{position:relative;width:72px;height:72px;margin:0 auto}
+#upd img{width:72px;height:72px;border-radius:21px;box-shadow:0 14px 36px -8px rgba(90,168,255,.8)}
+#upd .ubadge{position:absolute;right:-12px;top:-8px;background:linear-gradient(135deg,#ff7a7a,#ff3b5c);color:#fff;font-size:10px;font-weight:800;letter-spacing:.8px;padding:2px 7px;border-radius:99px;box-shadow:0 4px 12px -2px rgba(255,59,92,.7)}
+#upd h2{margin:16px 0 0;font-size:22px;color:#f1f6ff;line-height:1.3}
+#upd .uen{color:#7fb6ff;font-size:12.5px;letter-spacing:.6px;margin:2px 0 6px;text-transform:uppercase}
+#upd .uv{color:#9db3d6;font-size:13.5px;margin-bottom:12px}
+#upd .unl{text-align:left;color:#8fa6cc;font-size:12px;margin:0 2px 6px;letter-spacing:.3px}
+#upd .un{text-align:left;color:#dbe6fb;font-size:14.5px;line-height:1.6;margin:0 0 16px;white-space:pre-line;max-height:170px;overflow:auto;background:#0a0f1c;border:1px solid #243558;border-radius:14px;padding:12px 14px;-webkit-user-select:text;user-select:text}
+#upd .ulink{font-size:12.5px;color:#9db3d6;word-break:break-all;background:#0a0f1c;border:1px dashed #35508a;border-radius:12px;padding:9px 11px;margin:-6px 0 14px;-webkit-user-select:text;user-select:text}
+#upd button{width:100%;border:0;border-radius:14px;padding:14px;font:inherit;font-weight:700;font-size:16px;color:#fff;background:linear-gradient(135deg,#3b82f6,#6a5cff);box-shadow:0 10px 26px -8px rgba(80,120,255,.85);cursor:pointer}
 #upd button:disabled{opacity:.7}
-#upd #updLater{margin-top:10px;background:none;box-shadow:none;color:#a095cf;font-weight:500;font-size:14px;padding:8px}
-#upd .ub{height:7px;border-radius:9px;background:#0f0a24;margin:0 0 14px;overflow:hidden;display:none}
-#upd .ub i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7c5cff,#ffc08f);transition:width .3s}
+#upd #updLater{margin-top:8px;background:none;box-shadow:none;color:#8fa6cc;font-weight:500;font-size:14px;padding:8px}
+#upd .ub{height:7px;border-radius:9px;background:#0a0f1c;margin:0 0 14px;overflow:hidden;display:none}
+#upd .ub i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3b82f6,#8fd0ff);transition:width .3s}
+
+/* ---- VIP / ADMIN badges ---- */
+.vipb.adm{display:none;background:linear-gradient(135deg,#ff6b6b,#d4002a 60%,#8e0019);color:#fff;box-shadow:0 0 0 1px rgba(255,120,120,.5),0 6px 16px -4px rgba(255,40,70,.75);margin-left:4px;align-items:center;gap:4px;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.vipb.adm svg{width:12px;height:12px;stroke:#fff;stroke-width:2.2}
+#av.adm{border-color:#ff4d6a;box-shadow:0 0 0 2px rgba(255,60,90,.35),0 0 18px -2px rgba(255,40,70,.7);color:#ffd9de}
+.admbox{margin-top:16px;padding:14px;border-radius:18px;border:1px solid #5a1f2b;background:linear-gradient(160deg,rgba(255,60,90,.10),rgba(120,0,20,.10))}
+.admbox h4{margin:0 0 4px;display:flex;align-items:center;gap:8px;font-size:15px;color:#ff8da0}
+.admbox h4 svg{width:18px;height:18px;stroke:#ff6b81}
+.admbox p{margin:0 0 10px;color:var(--mu);font-size:12.5px}
+.admbox input{background:#190c10;border-color:#5a1f2b}
+.btn.red{background:linear-gradient(135deg,#ff6b6b,#d4002a);color:#fff;box-shadow:0 8px 22px -8px rgba(255,40,70,.8)}
+.admbox .btn.ghost{background:transparent;border:1px solid #5a1f2b;color:#ff9aab}
 </style></head><body>
 
 <div id="login">
@@ -151,7 +168,7 @@ header .sp{flex:1}
 <div id="app">
   <header>
     <button class="ib" id="hbtn" title="Chats &amp; history"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-    <img src="/icon.png" alt="" style="width:30px;height:30px;border-radius:9px"><div class="logo"><b>MHX AI</b></div><span class="vipb" id="vipb">VIP</span>
+    <img src="/icon.png" alt="" style="width:30px;height:30px;border-radius:9px"><div class="logo"><b>MHX AI</b></div><span class="vipb" id="vipb">VIP</span><span class="vipb adm" id="admb"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>ADMIN</span>
     <div class="sp"></div>
     <button class="ib" id="vtog" title="Voice replies"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path id="vwave" d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg></button>
     <button class="ib" id="av" title="Profile">?</button>
@@ -210,11 +227,25 @@ header .sp{flex:1}
       <textarea id="pins" rows="3" placeholder="e.g. Call me Boss and always keep answers short"></textarea>
       <div class="mem" id="pmem"></div>
       <button class="btn ghost" id="mclr" style="margin-top:8px;padding:6px 14px;font-size:13px">Clear memory</button>
+      <div class="admbox" id="admbox">
+        <h4><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Admin Access</h4>
+        <p id="admst">অ্যাডমিন পাসওয়ার্ড দিলে Admin Access চালু হবে।</p>
+        <div class="row" id="admrow"><input id="akey" type="password" placeholder="Admin password" autocomplete="off"><button class="btn red" id="aact">Enable</button></div>
+        <div class="row" id="admon" style="display:none;gap:8px"><button class="btn red" id="aopen" style="flex:1">Admin Panel খুলুন</button><button class="btn ghost" id="aoff" style="padding:10px 14px">Off</button></div>
+      </div>
     </div>
   </div>
   <button class="btn ghost" style="width:100%;margin-top:20px" id="logout">Log out</button>
 </div></div>
 
+<div id="upd"><div class="uc">
+  <div class="uico"><img src="/icon.png" alt=""><span class="ubadge">NEW</span></div>
+  <h2>নতুন আপডেট অ্যাভেলেবেল</h2><div class="uen">New Update Available</div><div class="uv" id="updV"></div>
+  <div class="unl" id="updNL">এই আপডেটে কী নতুন</div>
+  <div class="un" id="updN">নতুন ভার্সন এসেছে। অনুগ্রহ করে এখনই আপডেট নিন।</div>
+  <div class="ulink" id="updLink" style="display:none"></div>
+  <div class="ub" id="updB"><i></i></div>
+  <button id="updGo">আপডেট নাও</button><button id="updLater">পরে</button></div></div>
 <script>
 const $=s=>document.querySelector(s);
 let T=localStorage.mhxT||'',U=null,H=[],IMG=null,CID=null,busy=false,SPK=-1;
@@ -227,18 +258,22 @@ let step=1;
 $('#lbtn').onclick=async()=>{$('#lerr').textContent='';
   try{
     if(step==1){await api('check',{id:$('#lid').value});step=2;$('#lkey').style.display='block';$('#lid').style.display='none';$('#lsub').textContent='Enter your access key';$('#lkey').focus()}
-    else{const r=await api('login',{id:$('#lid').value,key:$('#lkey').value});T=r.token;localStorage.mhxT=T;enter(r)}
+    else{const r=await api('login',{id:$('#lid').value,key:$('#lkey').value,device:devId()});T=r.token;localStorage.mhxT=T;enter(r)}
   }catch(e){$('#lerr').textContent=e}};
 ['#lid','#lkey'].forEach(s=>$(s).addEventListener('keydown',e=>e.key=='Enter'&&$('#lbtn').click()));
 function enter(r){U=r.user;$('#login').style.display='none';$('#app').style.display='flex';
   GENDER=U.voice=='male'?'male':'female';DG=GENDER;
   PM=U.pitch_m||(NATIVE_FULL?Math.round(MHXAndroid.getPitchM()*100):100);PF=U.pitch_f||(NATIVE_FULL?Math.round(MHXAndroid.getPitchF()*100):100);DPM=PM;DPF=PF;
   if(AND){MHXAndroid.setGender(GENDER=='male'?'m':'f');if(NATIVE_FULL)MHXAndroid.setPitches(PM/100,PF/100)}refreshU();syncVoiceUI();syncAssist();render()}
-function logout(silent){T='';localStorage.removeItem('mhxT');if(!silent)location.reload();else setTimeout(()=>location.reload(),600)}
+function devId(){try{return(window.MHXAndroid&&typeof MHXAndroid.getDeviceId=='function')?String(MHXAndroid.getDeviceId()||''):''}catch(e){return''}}
+async function logout(silent){const old=T;T='';localStorage.removeItem('mhxT');
+  if(!silent){try{await fetch('/api/device/forget',{method:'POST',headers:{'Content-Type':'application/json','X-Token':old},body:JSON.stringify({device:devId()})})}catch(e){}location.reload()}else setTimeout(()=>location.reload(),600)}
 $('#logout').onclick=()=>logout();
-(async()=>{if(T)try{enter(await api('me'))}catch(e){}})();
+(async()=>{let ok=false;
+  if(T){try{enter(await api('me'));ok=true}catch(e){}}
+  if(!ok){const d=devId();if(d){try{const r=await api('device/login',{device:d});T=r.token;localStorage.mhxT=T;enter(r)}catch(e){}}}})();   /* same phone: reinstall -> logged in automatically */
 
-function refreshU(){const n=U.name||'User';$('#av').textContent=n[0].toUpperCase();$('#vipb').style.display=U.vip?'inline-block':'none'}
+function refreshU(){const n=U.name||'User';$('#av').textContent=n[0].toUpperCase();$('#vipb').style.display=U.vip?'inline-block':'none';$('#admb').style.display=U.admin?'inline-flex':'none';$('#av').classList.toggle('adm',!!U.admin)}
 
 /* ---------- chat ---------- */
 function md(t){return esc(t).replace(/```(\w*)\n?([\s\S]*?)```/g,'<pre>$2</pre>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')}
@@ -270,8 +305,9 @@ async function send(){if(busy)return;const t=$('#inp').value.trim();if(!t&&!IMG)
     else{const m=H[H.length-1],rd=r.body.getReader(),dec=new TextDecoder();let buf='',txt='',rem=false,spoken=0,speaking=false;m.text='';m.vis='';m.fin=false;
       const canStream=VOICE_ON&&NATIVE_STREAM;
       const feedNew=()=>{if(!canStream)return;const fresh=m.text.slice(spoken),parts=splitSentences(fresh);
-        if(!parts.length)return;let used=0;for(const s of parts){const c=s.trim();if(c){MHXAndroid.speakStreamFeed(c);used+=s.length}}
-        if(used){spoken+=used;if(!speaking){speaking=true;streamSpeaking=true;SPK=H.length-1;render();MHXAndroid.speakStreamStart()}}};
+        if(!parts.length)return;
+        if(!speaking){speaking=true;streamSpeaking=true;SPK=H.length-1;render();MHXAndroid.speakStreamStart()}   /* start FIRST, then feed -> the first sentences are never lost */
+        let used=0;for(const s of parts){const c=s.trim();if(c)MHXAndroid.speakStreamFeed(c);used+=s.length}spoken+=used};
       while(true){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
         while((i=buf.indexOf('\n\n'))>=0){const ev=buf.slice(0,i);buf=buf.slice(i+2);if(ev.slice(0,6)!='data: ')continue;const j=JSON.parse(ev.slice(6));
           if(j.error)throw j.error;if(j.t){txt+=j.t;m.typing=0;m.text=txt.replace(/\[\[[\s\S]*$/,'').trim();drain(m);feedNew()}if(j.remembered)rem=true}}
@@ -382,7 +418,7 @@ document.addEventListener('contextmenu',e=>{if(!e.target.closest('.m.a .txt,inpu
 /* ---------- profile ---------- */
 function fillP(){syncLang();$('#pname').value=U.name||'';DG=GENDER;DPM=PM;DPF=PF;$('#rowpitch').style.display=NATIVE_FULL?'block':'none';syncVoiceUI();
   $('#vstat').textContent=U.vip?'VIP active · expires '+new Date(U.vip_until*1000).toLocaleDateString('en-US'):'VIP not active';
-  $('#vbox').style.display=U.vip?'block':'none';$('#pins').value=U.instructions||'';
+  $('#vbox').style.display=U.vip?'block':'none';fillAdm();$('#pins').value=U.instructions||'';
   $('#pmem').textContent=(U.memory&&U.memory.length)?'AI remembers: '+U.memory.join(' · '):'AI has not remembered anything yet';
   $('#astat').textContent='✦ Floating assistant…';api('assist/status').then(a=>{$('#astat').textContent=a.vip?'✦ Floating assistant: unlimited (VIP)':'✦ Floating assistant: '+Math.floor(a.left/60)+' min left today (free: '+Math.round(a.limit/60)+' min/day)'}).catch(()=>{$('#astat').textContent=''})}
 $('#av').onclick=()=>{fillP();$('#modal').style.display='flex'};
@@ -392,39 +428,58 @@ $('#psave').onclick=async()=>{try{const b={name:$('#pname').value,voice:DG,pitch
   GENDER=DG;PM=DPM;PF=DPF;localStorage.mhxG=GENDER;if(AND){MHXAndroid.setGender(GENDER=='male'?'m':'f');if(NATIVE_FULL)MHXAndroid.setPitches(PM/100,PF/100)}
   stopSay();refreshU();render();closeM();toast('Voice saved ✓ — ভয়েস সেভ হয়েছে')}catch(e){toast(e)}};
 $('#vact').onclick=async()=>{try{U=(await api('vip',{key:$('#vkey').value})).user;$('#vkey').value='';fillP();refreshU()}catch(e){toast(e)}};
+function fillAdm(){const on=!!U.admin;$('#admbox').style.display=U.vip?'block':'none';$('#admrow').style.display=on?'none':'flex';$('#admon').style.display=on?'flex':'none';
+  $('#admst').textContent=on?'✓ Admin Access চালু আছে।':'অ্যাডমিন পাসওয়ার্ড দিলে Admin Access চালু হবে।'}
+$('#aact').onclick=async()=>{try{const pw=$('#akey').value;U=(await api('adminaccess',{password:pw})).user;sessionStorage.p=pw;$('#akey').value='';fillP();refreshU();toast('Admin Access চালু হয়েছে ✓')}catch(e){toast(e)}};
+$('#akey').addEventListener('keydown',e=>e.key=='Enter'&&$('#aact').click());
+$('#aoff').onclick=async()=>{try{U=(await api('adminaccess',{off:1})).user;sessionStorage.removeItem('p');fillP();refreshU()}catch(e){toast(e)}};
+$('#aopen').onclick=()=>{if(!sessionStorage.p)toast('Admin panel-এ ঢুকতে আবার পাসওয়ার্ড লাগবে');location.href='/admin'};
 $('#mclr').onclick=async()=>{U=(await api('profile',{clear_memory:1})).user;fillP()};
 
 
 /* ---------- app update check (Android app only) ---------- */
 (function(){
-  if(!window.MHXAndroid||typeof MHXAndroid.getAppVersion!='function')return;
-  const E=document.getElementById('upd');let info=null,busy=false;
+  if(!window.MHXAndroid)return;                                   /* only inside the Android app */
+  const E=document.getElementById('upd');if(!E)return;
+  const NATIVE=typeof MHXAndroid.getAppVersion=='function'&&typeof MHXAndroid.installApk=='function';   /* very old apps (before v7) have no installer -> link fallback */
+  let info=null,busy=false,snooze=0;
   const num=v=>String(v).split('.').map(x=>parseInt(x,10)||0);
   const newer=(a,b)=>{const x=num(a),y=num(b);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
+  const g=id=>document.getElementById(id);
   async function check(){
-    if(busy)return;
-    try{const cur=MHXAndroid.getAppVersion();
-      const r=await fetch('/api/app/latest?v='+encodeURIComponent(cur),{cache:'no-store'});if(!r.ok)return;
-      const j=await r.json();if(!j.version||!j.url||!newer(j.version,cur))return;
-      info=j;document.getElementById('updV').textContent='বর্তমান '+cur+'  →  নতুন '+j.version;
-      if(j.notes)document.getElementById('updN').textContent=j.notes;
-      document.getElementById('updLater').style.display=j.force?'none':'';
+    if(busy||E.classList.contains('on'))return;
+    try{
+      const cur=NATIVE?String(MHXAndroid.getAppVersion()||'0'):'0';
+      const r=await fetch('/api/app/latest?v='+encodeURIComponent(cur)+'&t='+Date.now(),{cache:'no-store'});if(!r.ok)return;
+      const j=await r.json();if(!j.version||!j.url)return;
+      if(!newer(j.version,cur))return;                           /* nothing newer was uploaded */
+      if(!j.force&&Date.now()<snooze)return;
+      info=j;
+      g('updV').textContent=NATIVE?('বর্তমান ভার্সন '+cur+'  →  নতুন ভার্সন '+j.version):('নতুন ভার্সন '+j.version);
+      const notes=(j.notes||'').trim();
+      g('updN').textContent=notes||'নতুন ভার্সন এসেছে। অনুগ্রহ করে এখনই আপডেট নিন।';
+      g('updNL').style.display='';
+      g('updLater').style.display=j.force?'none':'';
+      g('updB').style.display='none';g('updB').firstElementChild.style.width='0';
+      const gb=g('updGo');gb.disabled=false;
+      if(NATIVE){g('updLink').style.display='none';gb.textContent='আপডেট নাও'}
+      else{const u=location.origin+j.url;g('updLink').style.display='block';g('updLink').textContent='আপনার অ্যাপের ভার্সন পুরনো, তাই নিজে আপডেট হবে না। এই লিংকটি কপি করে ব্রাউজারে খুলুন, APK নামিয়ে ইনস্টল করুন:\n'+u;gb.textContent='লিংক কপি করুন'}
       E.classList.add('on');
     }catch(e){}
   }
-  window.onApkProgress=function(p){const b=document.getElementById('updB');b.style.display='block';b.firstElementChild.style.width=Math.max(3,p)+'%';
-    const g=document.getElementById('updGo');if(p>=100){g.textContent='ইনস্টল হচ্ছে…'}else g.textContent='ডাউনলোড হচ্ছে… '+p+'%'};
-  window.onApkDone=function(ok,msg){busy=false;const g=document.getElementById('updGo');g.disabled=false;
-    if(ok){g.textContent='আবার ইনস্টল করুন'}else{g.textContent='আপডেট নাও';document.getElementById('updB').style.display='none';if(msg)alert(msg)}};
-  document.getElementById('updGo').onclick=function(){if(!info||busy)return;busy=true;this.disabled=true;this.textContent='শুরু হচ্ছে…';
-    try{MHXAndroid.installApk(location.origin+info.url)}catch(e){window.onApkDone(false,'এই অ্যাপ ভার্সনে অটো-আপডেট নেই — অনুগ্রহ করে নতুন APK হাতে ইনস্টল করুন।')}};
-  document.getElementById('updLater').onclick=()=>E.classList.remove('on');
-  check();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!E.classList.contains('on'))check()});
+  window.onApkProgress=function(p){const b=g('updB');b.style.display='block';b.firstElementChild.style.width=Math.max(3,p)+'%';
+    const gb=g('updGo');gb.disabled=true;gb.textContent=p>=100?'ইনস্টল হচ্ছে…':'ডাউনলোড হচ্ছে… '+p+'%'};
+  window.onApkDone=function(ok,msg){busy=false;const gb=g('updGo');gb.disabled=false;
+    if(ok){gb.textContent='আবার ইনস্টল করুন'}else{gb.textContent='আপডেট নাও';g('updB').style.display='none';if(msg)alert(msg)}};
+  g('updGo').onclick=function(){
+    if(!info||busy)return;
+    if(!NATIVE){const u=location.origin+info.url;try{navigator.clipboard.writeText(u);this.textContent='কপি হয়েছে ✓'}catch(e){this.textContent='লিংকটি চেপে ধরে কপি করুন'}return}
+    busy=true;this.disabled=true;this.textContent='শুরু হচ্ছে…';
+    try{MHXAndroid.installApk(location.origin+info.url)}catch(e){window.onApkDone(false,'ডাউনলোড শুরু করা যায়নি — অনুগ্রহ করে আবার চেষ্টা করুন।')}};
+  g('updLater').onclick=()=>{E.classList.remove('on');snooze=Date.now()+10*60*1000};
+  check();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+  setInterval(check,5*60*1000);                                   /* admin uploads while the app is open -> popup appears within 5 min */
 })();
 </script>
-<div id="upd"><div class="uc"><img src="/icon.png" alt="">
-  <h2>আপডেট অ্যাভেলেবেল</h2><div class="uv" id="updV"></div>
-  <p class="un" id="updN">নতুন ভার্সন এসেছে। অনুগ্রহ করে এখনই আপডেট নিন।</p>
-  <div class="ub" id="updB"><i></i></div>
-  <button id="updGo">আপডেট নাও</button><button id="updLater">পরে</button></div></div>
 </body></html>

@@ -81,3 +81,19 @@ FLOATING VOICE ASSISTANT (Android)
 * The Accessibility permission screen now shows a real, detailed description of what the voice assistant does
   (open apps, tap/scroll/type, send WhatsApp/SMS, call, lock/unlock, multi-step actions) instead of placeholder text.
 * Deploy: upload server/server.py again (admin.html + index.html are embedded) and rebuild the APK.
+
+--- NEW (v9) ---
+* UPDATE POPUP FIXED. Cause: the popup box was placed after the script in index.html, so the update check crashed and never showed anything.
+  Now: whenever a newer APK than the installed one is uploaded in Admin > "APK আপডেট", the app shows
+  "নতুন আপডেট অ্যাভেলেবেল" + a box with the text you wrote in "এই আপডেটে কী করা হয়েছে" + the "আপডেট নাও" button.
+  The button downloads the APK and opens the installer. It is checked when the app opens, when you come back to it, and every 5 minutes.
+  Apps older than v7 cannot install by themselves: they get the same popup with a link to copy and open in the browser (one-time manual update).
+  IMPORTANT: the installed build must have a LOWER version than the uploaded one (this build is "9": upload the next APK as 10, 11 ...).
+* VOICE: the first sentences were lost because they were sent to the speaker before it was started. Fixed (start first, feed after; the app also buffers early sentences).
+  At every full stop / danda the voice now waits exactly 1 second, then reads the next sentence. The next sentences are downloaded while the current one plays,
+  and the silence the TTS engine adds at the start/end of each clip is trimmed on the server, so the pause is really 1 s.
+* DEVICE LOCK-IN: at the first login the phone's hardware id (ANDROID_ID, stable across uninstall/reinstall because all builds use the same key) is saved on the account.
+  After deleting and re-installing the app, it logs into the same ID automatically. "Log out" in the profile removes the link on purpose.
+* ADMIN ACCESS: Profile > VIP (after VIP is active) > new "Admin Access" box. Enter the server's ADMIN_PASSWORD -> red ADMIN badge + red avatar ring
+  + "Admin Panel খুলুন" button. 5 wrong tries lock it for 10 minutes. Requires the ADMIN_PASSWORD environment variable on the server.
+* Deploy: upload server/server.py again (admin.html + index.html are embedded) and rebuild the APK (MainActivity.kt and Speaker.kt changed).

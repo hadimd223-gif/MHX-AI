@@ -58,6 +58,7 @@ class Speaker(private val ctx: Context) {
 
     fun stop() {
         gen++; speaking = false
+        streamQ?.offer(STREAM_END); streamQ = null; streamPending.clear()
         try { tts?.stop() } catch (_: Exception) {}
         try { player?.stop(); player?.release() } catch (_: Exception) {}
         player = null; onDone = null
@@ -147,14 +148,27 @@ class Speaker(private val ctx: Context) {
         while (!latch.await(200, java.util.concurrent.TimeUnit.MILLISECONDS)) { if (my != gen) break }
     }
 
+    /** One sentence per clip, so the pause after every full stop / danda is exact. Very long sentences are cut at a space. */
     private fun chunks(t: String): List<String> {
-        val out = ArrayList<String>(); var cur = ""
-        for (s in t.split(Regex("(?<=[.!?।؟？。])\\s+")).filter { it.isNotBlank() }.flatMap { if (it.length > 260) it.chunked(240) else listOf(it) }) {
-            if (cur.isNotEmpty() && cur.length + s.length + 1 > 260) { out.add(cur); cur = s } else cur = if (cur.isEmpty()) s else "$cur $s"
+        val out = ArrayList<String>()
+        for (sent in t.split(Regex("(?<=[.!?।؟？。])\\s+")).map { it.trim() }.filter { it.isNotEmpty() }) {
+            var r = sent
+            while (r.length > 260) {
+                var cut = r.lastIndexOf(' ', 240); if (cut < 80) cut = 240
+                out.add(r.substring(0, cut).trim()); r = r.substring(cut).trim()
+            }
+            if (r.isNotEmpty()) out.add(r)
         }
-        if (cur.isNotEmpty()) out.add(cur)
         return out
     }
+
+    /** True when this sentence ends with a full stop / danda / ! / ? -> the voice waits exactly [GAP_MS] before the next sentence. */
+    private fun pauseAfter(t: String): Boolean { val c = t.trimEnd().lastOrNull() ?: return false; return c in ".!?।؟？。" }
+    private fun sleepGen(ms: Long, my: Int, stopIf: (() -> Boolean)? = null) {
+        var left = ms
+        while (left > 0 && my == gen && stopIf?.invoke() != true) { val st = minOf(left, 50L); try { Thread.sleep(st) } catch (_: Exception) { break }; left -= st }
+    }
+    private val GAP_MS = 1000L
 
     /**
      * Reads the WHOLE text aloud (no length limit). Uses the natural server voice (male / female = the saved one, or [g] for a preview)
@@ -169,13 +183,16 @@ class Speaker(private val ctx: Context) {
         speaking = true
         val parts = chunks(t)
         Thread {
-            val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
             try {
-                var next: java.util.concurrent.Future<java.io.File?> = pool.submit<java.io.File?> { fetchAudio(parts[0], g) }
+                // the next sentences are downloaded while the current one is playing -> no waiting at the full stop, only the 1 s pause
+                val jobs = ArrayList<java.util.concurrent.Future<java.io.File?>>()
+                fun submitNext() { val k = jobs.size; if (k < parts.size) { val q = parts[k]; jobs.add(pool.submit<java.io.File?> { fetchAudio(q, g) }) } }
+                repeat(3) { submitNext() }
                 for (i in parts.indices) {
                     if (my != gen) break
-                    val f = try { next.get() } catch (_: Exception) { null }
-                    if (i + 1 < parts.size) { val q = parts[i + 1]; next = pool.submit<java.io.File?> { fetchAudio(q, g) } }
+                    val f = try { jobs[i].get() } catch (_: Exception) { null }
+                    submitNext()
                     if (my != gen) { f?.delete(); break }
                     val who = g ?: gender
                     val pitch = p ?: pitchFor(who)
@@ -185,9 +202,10 @@ class Speaker(private val ctx: Context) {
                     else {
                         if (first) onStart?.invoke(0)
                         val latch = java.util.concurrent.CountDownLatch(1)
-                        Handler(Looper.getMainLooper()).post { if (my != gen || !speakDevice(parts[i], g, p) { latch.countDown() }) latch.countDown() }
+                        Handler(Looper.getMainLooper()).post { if (my != gen || !speakDevice(parts[i], g, p, true) { latch.countDown() }) latch.countDown() }
                         while (!latch.await(200, java.util.concurrent.TimeUnit.MILLISECONDS)) { if (my != gen) break }
                     }
+                    if (i < parts.lastIndex && pauseAfter(parts[i])) sleepGen(GAP_MS, my)
                 }
             } catch (_: Exception) {}
             pool.shutdownNow()
@@ -200,48 +218,72 @@ class Speaker(private val ctx: Context) {
 
     // ---------- streaming speech: speaks each sentence AS IT ARRIVES from the AI, instead of waiting for the whole reply ----------
     private var streamQ: java.util.concurrent.LinkedBlockingQueue<String>? = null
+    private val streamPending = ArrayList<String>()      // sentences fed before streamStart() ran -> never lost (this was the "first lines are skipped" bug)
     private val STREAM_END = "\u0000END\u0000"
+    private class Job(val text: String, val fut: java.util.concurrent.Future<java.io.File?>)
 
     /** Call once when a new reply starts arriving. Then call streamFeed() for each finished sentence, and streamEnd() when the reply is complete. */
     fun streamStart(done: (() -> Unit)? = null) {
+        val carried = ArrayList(streamPending); streamPending.clear()
         stop()
         val my = gen
         speaking = true
         val q = java.util.concurrent.LinkedBlockingQueue<String>()
         streamQ = q
+        carried.forEach { q.offer(it) }
         Thread {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+            val playQ = java.util.concurrent.LinkedBlockingQueue<Any>()
+            val END = Any()
+            // fetcher: starts downloading every sentence immediately (up to 2 at once) while the player is still speaking the previous one
+            val fetcher = Thread {
+                try {
+                    while (my == gen) {
+                        val item = q.take()
+                        if (item == STREAM_END || my != gen) { playQ.put(END); break }
+                        playQ.put(Job(item, pool.submit<java.io.File?> { fetchAudio(item, null) }))
+                    }
+                } catch (_: Exception) {}
+            }
+            fetcher.start()
             try {
                 while (my == gen) {
-                    val item = q.take()
-                    if (item == STREAM_END || my != gen) break
-                    val f = fetchAudio(item, null)
+                    val x = playQ.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                    if (x === END) break
+                    val job = x as Job
+                    val f = try { job.fut.get() } catch (_: Exception) { null }
                     if (my != gen) { f?.delete(); break }
-                    if (f != null) playBlocking(f, pitchFor(gender), my, null) else speakDeviceSync(item, my)
+                    if (f != null) playBlocking(f, pitchFor(gender), my, null) else speakDeviceSync(job.text, my)
+                    // exactly 1 second at a full stop / danda, then the next sentence (skipped when the reply is finished)
+                    if (pauseAfter(job.text)) sleepGen(GAP_MS, my) { playQ.peek() === END }
                 }
             } catch (_: Exception) {}
+            pool.shutdownNow()
             if (my == gen) { speaking = false; Handler(Looper.getMainLooper()).post { done?.invoke() } }
         }.start()
     }
 
-    /** Feed the next finished sentence/chunk of the reply as soon as it is known. Safe to call several times. */
+    /** Feed the next finished sentence/chunk of the reply as soon as it is known. Safe to call several times, even before streamStart(). */
     fun streamFeed(text: String) {
         val t = clean(text)
-        if (t.isNotEmpty()) streamQ?.offer(t)
+        if (t.isEmpty()) return
+        val q = streamQ
+        if (q != null) q.offer(t) else streamPending.add(t)
     }
 
     /** Marks the reply as complete; the queue finishes speaking what is left, then [streamStart]'s done callback fires. */
-    fun streamEnd() { streamQ?.offer(STREAM_END) }
+    fun streamEnd() { streamQ?.offer(STREAM_END); streamQ = null; streamPending.clear() }
 
     private fun speakDeviceSync(text: String, my: Int) {
         val latch = java.util.concurrent.CountDownLatch(1)
-        Handler(Looper.getMainLooper()).post { if (my != gen || !speakDevice(text, null, null) { latch.countDown() }) latch.countDown() }
+        Handler(Looper.getMainLooper()).post { if (my != gen || !speakDevice(text, null, null, true) { latch.countDown() }) latch.countDown() }
         while (!latch.await(200, java.util.concurrent.TimeUnit.MILLISECONDS)) { if (my != gen) break }
     }
 
     /** Returns false when the phone has no voice for this language (the caller can tell the user). */
-    fun speak(text: String, done: (() -> Unit)? = null): Boolean = speakDevice(text, null, null, done)
+    fun speak(text: String, done: (() -> Unit)? = null): Boolean = speakDevice(text, null, null, false, done)
 
-    private fun speakDevice(text: String, g: String?, p: Float?, done: (() -> Unit)?): Boolean {
+    private fun speakDevice(text: String, g: String?, p: Float?, noGap: Boolean = false, done: (() -> Unit)?): Boolean {
         val t = clean(text)
         if (t.isEmpty()) { done?.invoke(); return true }
         if (!ready) { pending.add(t to done); return true }
@@ -265,6 +307,7 @@ class Speaker(private val ctx: Context) {
         parts.forEachIndexed { i, p2 ->
             val last = i == parts.lastIndex
             e.speak(p2, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, Bundle(), if (last) "last" else "p$i")
+            if (!last && pauseAfter(p2)) e.playSilentUtterance(GAP_MS, TextToSpeech.QUEUE_ADD, "gap$i")   // exactly 1 s at a full stop / danda
         }
         return true
     }
