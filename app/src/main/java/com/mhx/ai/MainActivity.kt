@@ -2,11 +2,13 @@ package com.mhx.ai
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.webkit.*
@@ -50,26 +52,26 @@ class MainActivity : Activity() {
                 } catch (e: Exception) { fileCb = null; false }
             }
         }
-        val perms = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        val perms = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS)
         if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
         if (Build.VERSION.SDK_INT >= 23) requestPermissions(perms.toTypedArray(), 1)
         web.loadUrl(getString(R.string.server_url))
     }
 
-    private var pendingSetup = false
+    private var pendingMode = 0          // 1 = MHX voice assistant, 2 = screen share
+    private var askedContacts = false
+    private var askedBattery = false
 
     inner class Bridge {
-        @JavascriptInterface fun startFloat() { runOnUiThread { pendingSetup = true; continueSetup() } }
-        @JavascriptInterface fun isReady(): Boolean = AssistService.instance != null && Settings.canDrawOverlays(this@MainActivity)
-        // --- floating window (optional, off by default) ---
-        @JavascriptInterface fun getBubble(): Boolean = getSharedPreferences("mhx", 0).getBoolean("bubble", false)
-        @JavascriptInterface fun setBubble(on: Boolean) { runOnUiThread {
-            getSharedPreferences("mhx", 0).edit().putBoolean("bubble", on).apply()
-            if (on && !Settings.canDrawOverlays(this@MainActivity)) {
-                toast("Allow “Display over other apps” to use the floating window")
-                startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), REQ_BUBBLE)
-            } else if (FloatService.running) sendSvc(if (on) FloatService.ACT_BUBBLE_ON else FloatService.ACT_BUBBLE_OFF)
-        } }
+        @JavascriptInterface fun startAssist() { runOnUiThread { pendingMode = 1; continueSetup() } }
+        @JavascriptInterface fun stopAssist() { runOnUiThread { if (FloatService.running) sendSvc(FloatService.ACT_WAKE_OFF) else getSharedPreferences("mhx", 0).edit().putBoolean("assist_on", false).apply() } }
+        @JavascriptInterface fun isAssistOn(): Boolean = FloatService.assistOn
+        @JavascriptInterface fun startScreen() { runOnUiThread { pendingMode = 2; continueSetup() } }
+        @JavascriptInterface fun stopScreen() { runOnUiThread { if (FloatService.running) sendSvc(FloatService.ACT_SCREEN_OFF) else getSharedPreferences("mhx", 0).edit().putBoolean("screen_on", false).apply() } }
+        @JavascriptInterface fun isScreenOn(): Boolean = FloatService.screenOn
+        @JavascriptInterface fun startFloat() { startAssist() }
+        @JavascriptInterface fun getLang(): String = getSharedPreferences("mhx", 0).getString("lang", "bn") ?: "bn"
+        @JavascriptInterface fun setLang(l: String) { getSharedPreferences("mhx", 0).edit().putString("lang", if (l == "en") "en" else "bn").apply() }
         // --- built-in voice (offline TTS), male / female ---
         @JavascriptInterface fun speak(text: String) { runOnUiThread { if (speaker.voiceOn && !speaker.speak(text)) toast("No voice installed for this language (Settings → Text-to-speech)") } }
         @JavascriptInterface fun preview(text: String) { runOnUiThread { speaker.speak(text) } }
@@ -86,28 +88,37 @@ class MainActivity : Activity() {
         return v.contains(packageName) && v.contains("AssistService")
     }
 
-    /** Walks through every permission the assistant needs, one at a time, then starts the floating bubble. */
+    /** Walks through every permission one at a time, then starts the chosen feature. */
     private fun continueSetup() {
-        if (!pendingSetup) return
+        if (pendingMode == 0) return
         if (!Settings.canDrawOverlays(this)) {
-            toast("Step 1/3: allow “Display over other apps”")
+            toast("Step 1: allow “Display over other apps”")
             startActivityForResult(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")), REQ_OVERLAY); return
         }
         val need = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (pendingMode == 1 && !askedContacts && checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) { askedContacts = true; need.add(Manifest.permission.READ_CONTACTS) }
         if (need.isNotEmpty()) { requestPermissions(need.toTypedArray(), REQ_PERM); return }
         if (!accessEnabled()) {
             android.app.AlertDialog.Builder(this)
-                .setTitle("Step 3/3: Turn on MHX AI")
-                .setMessage("In the next screen open “MHX AI” (it may be under Installed apps or Downloaded apps) and switch it ON. This lets the assistant open apps, tap buttons and send messages for you.\n\nIf the switch is greyed out: open Settings → Apps → MHX AI → ⋮ menu → “Allow restricted settings”, then try again.")
+                .setTitle("Turn on MHX AI")
+                .setMessage("In the next screen open “MHX AI” (it may be under Installed apps or Downloaded apps) and switch it ON. This lets the assistant open apps, tap buttons, send messages and see your screen.\n\nIf the switch is greyed out: open Settings → Apps → MHX AI → ⋮ menu → “Allow restricted settings”, then try again.")
                 .setPositiveButton("Open settings") { _, _ -> startActivityForResult(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), REQ_ACCESS) }
-                .setNegativeButton("Skip") { _, _ -> pendingSetup = false; startAssistant() }
-                .setOnCancelListener { pendingSetup = false }
+                .setNegativeButton("Cancel") { _, _ -> pendingMode = 0 }
+                .setOnCancelListener { pendingMode = 0 }
                 .show()
             return
         }
-        pendingSetup = false; startAssistant()
+        if (pendingMode == 1 && !askedBattery && Build.VERSION.SDK_INT >= 23) {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                askedBattery = true
+                try { startActivityForResult(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")), REQ_BATT); return } catch (_: Exception) {}
+            }
+        }
+        val m = pendingMode; pendingMode = 0
+        startMode(m)
     }
 
     private fun sendSvc(action: String) {
@@ -115,11 +126,10 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
     }
 
-    /** Starts the background assistant (it keeps running without the app) and leaves the app. */
-    private fun startAssistant() {
+    private fun startMode(m: Int) {
         saveToken()
-        sendSvc(FloatService.ACT_START)
-        toast("MHX AI assistant is on — just speak. Use the notification to talk again.")
+        if (m == 1) { sendSvc(FloatService.ACT_WAKE_ON); toast("✦ MHX চালু হয়েছে — বলুন: “MHX ওপেন ইউটিউব”") }
+        else { sendSvc(FloatService.ACT_SCREEN_ON); toast("🖥 Screen share চালু — ভাসমান বলটি চাপুন") }
         moveTaskToBack(true)
     }
 
@@ -128,12 +138,12 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) {
         super.onRequestPermissionsResult(c, p, r)
         if (c == REQ_PERM) {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { pendingSetup = false; toast("Microphone permission is needed for voice commands") }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { pendingMode = 0; toast("Microphone permission is needed for voice commands") }
             else continueSetup()
         }
     }
 
-    override fun onResume() { super.onResume(); if (pendingSetup && Settings.canDrawOverlays(this) && accessEnabled()) continueSetup() }
+    override fun onResume() { super.onResume(); if (pendingMode != 0 && Settings.canDrawOverlays(this) && accessEnabled()) continueSetup() }
 
     private fun saveToken() {
         web.evaluateJavascript("localStorage.getItem('mhxT')") { v ->
@@ -156,13 +166,13 @@ class MainActivity : Activity() {
                 } else null
                 fileCb?.onReceiveValue(r); fileCb = null
             }
-            REQ_OVERLAY -> if (Settings.canDrawOverlays(this)) continueSetup() else { pendingSetup = false; toast("Overlay permission is required for the floating assistant") }
-            REQ_BUBBLE -> if (Settings.canDrawOverlays(this) && FloatService.running) sendSvc(FloatService.ACT_BUBBLE_ON)
-            REQ_ACCESS -> if (accessEnabled()) continueSetup() else { pendingSetup = false; toast("Accessibility is still off — tap ✦ to try again") }
+            REQ_OVERLAY -> if (Settings.canDrawOverlays(this)) continueSetup() else { pendingMode = 0; toast("Overlay permission is required") }
+            REQ_BATT -> continueSetup()
+            REQ_ACCESS -> if (accessEnabled()) continueSetup() else { pendingMode = 0; toast("Accessibility is still off — tap the button again to retry") }
         }
     }
 
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
 
-    companion object { const val REQ_FILE = 11; const val REQ_OVERLAY = 12; const val REQ_ACCESS = 13; const val REQ_PERM = 14; const val REQ_BUBBLE = 15 }
+    companion object { const val REQ_FILE = 11; const val REQ_OVERLAY = 12; const val REQ_ACCESS = 13; const val REQ_PERM = 14; const val REQ_BATT = 16 }
 }

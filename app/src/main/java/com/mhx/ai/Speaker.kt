@@ -1,7 +1,14 @@
 package com.mhx.ai
 
 import android.content.Context
+import android.media.MediaPlayer
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -13,6 +20,7 @@ class Speaker(private val ctx: Context) {
     private var ready = false
     private val pending = ArrayList<Pair<String, (() -> Unit)?>>()
     private var onDone: (() -> Unit)? = null
+    private var player: MediaPlayer? = null
     private val prefs get() = ctx.getSharedPreferences("mhx", 0)
 
     var voiceOn: Boolean
@@ -36,7 +44,11 @@ class Speaker(private val ctx: Context) {
 
     private fun fin() { val d = onDone; onDone = null; d?.invoke() }
 
-    fun stop() { try { tts?.stop() } catch (_: Exception) {}; onDone = null }
+    fun stop() {
+        try { tts?.stop() } catch (_: Exception) {}
+        try { player?.stop(); player?.release() } catch (_: Exception) {}
+        player = null; onDone = null
+    }
     fun shutdown() { stop(); try { tts?.shutdown() } catch (_: Exception) {}; tts = null }
 
     private fun lang(s: String): String {
@@ -67,6 +79,42 @@ class Speaker(private val ctx: Context) {
         val tagged = cand.filter { nm(it).contains("female") == (want == "f") && (nm(it).contains("female") || nm(it).contains("male")) }
         val pool = if (tagged.isNotEmpty()) tagged else cand
         return pool.sortedWith(compareBy({ it.isNetworkConnectionRequired }, { -it.quality })).first()
+    }
+
+    /** Natural human-like voice from the server (male/female as chosen in the profile); falls back to the built-in voice. */
+    fun speakNatural(text: String, done: (() -> Unit)? = null) {
+        val t = clean(text).take(700)
+        if (t.isEmpty()) { done?.invoke(); return }
+        Thread {
+            var f: java.io.File? = null
+            try {
+                val tok = prefs.getString("t", "") ?: ""
+                val body = JSONObject().put("text", t).put("voice", if (gender == "m") "male" else "female")
+                val c = URL(ctx.getString(R.string.server_url).trimEnd('/') + "/api/tts").openConnection() as HttpURLConnection
+                c.requestMethod = "POST"; c.connectTimeout = 15000; c.readTimeout = 60000; c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("X-Token", tok)
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                if (c.responseCode == 200) {
+                    val j = JSONObject(c.inputStream.bufferedReader().readText())
+                    val bytes = Base64.decode(j.getString("audio"), Base64.DEFAULT)
+                    val file = java.io.File(ctx.cacheDir, "tts_" + System.nanoTime() + ".wav")
+                    file.writeBytes(bytes)
+                    f = file
+                }
+            } catch (_: Exception) {}
+            val file = f
+            Handler(Looper.getMainLooper()).post {
+                if (file == null) { speak(text, done); return@post }
+                try {
+                    val mp = MediaPlayer()
+                    player = mp
+                    mp.setDataSource(file.absolutePath)
+                    mp.setOnCompletionListener { m -> try { m.release() } catch (_: Exception) {}; file.delete(); if (player === m) player = null; done?.invoke() }
+                    mp.setOnErrorListener { m, _, _ -> try { m.release() } catch (_: Exception) {}; file.delete(); if (player === m) player = null; done?.invoke(); true }
+                    mp.prepare(); mp.start()
+                } catch (_: Exception) { file.delete(); speak(text, done) }
+            }
+        }.start()
     }
 
     /** Returns false when the phone has no voice for this language (the caller can tell the user). */

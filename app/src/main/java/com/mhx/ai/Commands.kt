@@ -2,6 +2,9 @@ package com.mhx.ai
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
+import androidx.core.content.ContextCompat
 import android.net.Uri
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -121,6 +124,37 @@ class Commands(private val ctx: Context) {
         start(i); return true
     }
     private fun start(i: Intent) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); (AssistService.instance ?: ctx).startActivity(i) }
+    // ---------- contacts (message / call by name) ----------
+    private data class Contact(val name: String, val number: String)
+    private var contactCache: List<Contact>? = null; private var contactT = 0L
+    private fun contacts(): List<Contact> {
+        if (ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        if (contactCache != null && System.currentTimeMillis() - contactT < 120000) return contactCache!!
+        val out = ArrayList<Contact>()
+        try {
+            ctx.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { cur ->
+                while (cur.moveToNext()) { val n = cur.getString(0) ?: continue; val p = cur.getString(1) ?: continue; out.add(Contact(n, p)) }
+            }
+        } catch (_: Exception) {}
+        contactCache = out; contactT = System.currentTimeMillis(); return out
+    }
+    private fun findContact(names: List<String>): Contact? {
+        val all = contacts(); if (all.isEmpty()) return null
+        var best: Contact? = null; var bs = 0.0; var second = 0.0
+        for (n in names) {
+            val q = n.trim().lowercase(); if (q.length < 2) continue
+            for (k in all) {
+                val s = score(q, k.name)
+                if (s > bs) { second = bs; bs = s; best = k } else if (s > second && k.name != best?.name) second = s
+            }
+        }
+        return if (best != null && bs >= 0.72 && (bs - second >= 0.04 || bs >= 0.9)) best else null
+    }
+    private fun noContact(who: String) =
+        if (ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED)
+            "I couldn't read contacts — allow the Contacts permission for MHX AI." else "I couldn't find “$who” in your contacts."
+
     private fun installed(pkg: String) = try { ctx.packageManager.getPackageInfo(pkg, 0); true } catch (_: Exception) { false }
 
     private fun stripOpen(t: String): String {
@@ -154,6 +188,25 @@ class Commands(private val ctx: Context) {
         }
         Regex("""^(?:search|play|find)\s+(.+?)\s+(?:on|in)\s+youtube$""", RegexOption.IGNORE_CASE).find(t)?.let {
             start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(it.groupValues[1])))); return "Searching YouTube for “${it.groupValues[1]}”"
+        }
+
+        // message / call a saved contact by NAME (English or Bangla)
+        val nameMsg = Regex("""^(?:please\s+)?(?:send|write|text|message|whatsapp|sms)\s+(?:a\s+)?(?:whatsapp\s+|sms\s+)?(?:message|msg|text)?\s*(?:to\s+)?(.+?)\s+(?:saying|say|that says|that|with message|:)\s*(.+)$""", RegexOption.IGNORE_CASE).find(text)
+            ?: Regex("""^(.+?)\s*কে\s+(?:(?:হোয়াটসঅ্যাপে|হোয়াটসঅ্যাপ|হোয়াটসএপে|এসএমএস|মেসেজ|মেসেজে|টেক্সট)\s+)*(?:দিয়ে\s+দাও|দাও|পাঠাও|লিখো|লেখো|বলো|জানাও|সেন্ড\s*করো)\s*(?:যে\s+)?(.+)$""").find(text)
+        if (nameMsg != null) {
+            val who = nameMsg.groupValues[1].trim(); val body = nameMsg.groupValues[2].trim()
+            val k = findContact(listOf(who)) ?: return noContact(who)
+            if (body.isEmpty()) return "What should the message say?"
+            val num = normPhone(k.number)
+            val sms = Regex("sms|এসএমএস", RegexOption.IGNORE_CASE).containsMatchIn(t) && !t.contains("whatsapp") && !t.contains("হোয়াটস")
+            return if (sms) sendSms(num, body, svc) else sendWhatsApp(num, body, svc)
+        }
+        val callName = Regex("""^(?:call|dial|ring)\s+(.+)$""", RegexOption.IGNORE_CASE).find(text)
+            ?: Regex("""^(.+?)\s*কে\s+(?:ফোন|কল)\s*(?:দাও|করো|কর)$""").find(text)
+        if (callName != null) {
+            val who = callName.groupValues[1].trim()
+            val k = findContact(listOf(who)) ?: return noContact(who)
+            start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + digits(k.number)))); return "Calling ${k.name}…"
         }
 
         // navigation

@@ -27,3 +27,13 @@ FLOATING VOICE ASSISTANT (Android)
 * Voice: built-in phone voice (no Gemini TTS), Male/Female in Profile, "Speak replies aloud" on/off. Listen buttons removed.
 * Long-press copy works only on AI replies.
 * Re-deploy server/ (server.py + index.html) as well as the APK.
+
+--- NEW (v4) ---
+* DEPLOY: upload the new server/server.py (everything is embedded in it). If you edit index.html/admin.html run `python embed.py` first.
+  (The old server.py contained an outdated page - that is why the 30 Gemini voices were still showing.)
+* + button (top-left): chat history. Each app start = new chat. Non-VIP chats are deleted 1 hour after the last message; VIP never.
+* Voices: only Male / Female (Gemini TTS, env MALE_VOICE / FEMALE_VOICE to change the engine voice). Built-in phone voice is the fallback.
+* Images: the AI refuses to create images; uploaded photos/screenshots are described in detail.
+* ✦ = MHX voice assistant (say "MHX open YouTube", "MHX send message to Rahim saying ..."). Free 1 h/day, VIP unlimited.
+* Screen share button: floating round bubble, tap and ask about your screen.
+* Admin panel: grant/revoke VIP per user, see assistant usage, reset it.
