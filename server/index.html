@@ -329,12 +329,12 @@ function guessLang(t){return /[\u0980-\u09FF]/.test(t)?'bn-BD':/[\u0900-\u097F]/
 const cleanSay=t=>(t||'').replace(/```[\s\S]*?```/g,' ').replace(/https?:\/\/\S+/g,' ').replace(/[*_`#>~|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,900);
 function stopSay(){VQ++;if(AUDIO){try{AUDIO.pause()}catch(e){}AUDIO=null}try{if(AND)MHXAndroid.stopSpeak()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel()}
 function chunkText(t){const ss=t.split(/(?<=[.!?।؟？。])\s+/),out=[];let cur='';for(const s of ss){if((cur+' '+s).length>300&&cur){out.push(cur);cur=s}else cur=cur?cur+' '+s:s}if(cur)out.push(cur);return out.slice(0,4)}
-async function fetchTTS(t){const k=GENDER+'|'+t;if(TC[k])return TC[k];const j=await api('tts',{text:t,voice:GENDER});TC[k]=j.audio;return j.audio}
-function playB64(b,my){return new Promise(res=>{if(my!=VQ)return res();const a=new Audio('data:audio/wav;base64,'+b);AUDIO=a;a.onended=a.onerror=()=>res();a.play().catch(()=>res())})}
+async function fetchTTS(t){const k=GENDER+'|'+t;if(TC[k])return TC[k];const j=await api('tts',{text:t,voice:GENDER});TC[k]='data:'+(j.mime||'audio/wav')+';base64,'+j.audio;return TC[k]}
+function playB64(b,my){return new Promise(res=>{if(my!=VQ)return res();const a=new Audio(b);AUDIO=a;a.onended=a.onerror=()=>res();a.play().catch(()=>res())})}
 function deviceSay(t){if(AND){MHXAndroid.preview(t.slice(0,900));return}
   if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.slice(0,900));u.lang=guessLang(t);u.rate=.96;u.pitch=GENDER=='male'?.8:1.08;
   const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith(u.lang.slice(0,2)));const pick=vs.find(v=>/female/i.test(v.name)==(GENDER=='female')&&/(fe)?male/i.test(v.name))||vs[0];if(pick)u.voice=pick;speechSynthesis.speak(u)}
-async function say(t){t=cleanSay(t);if(!t)return;stopSay();const my=VQ,parts=chunkText(t);let next=fetchTTS(parts[0]).catch(()=>null);
+async function say(t){t=cleanSay(t);if(!t)return;stopSay();const my=VQ,parts=chunkText(t);let next=fetchTTS(parts[0]).catch(e=>{if(!say.w){say.w=1;toast('Voice server: '+e+' — using phone voice')}return null});
   for(let i=0;i<parts.length;i++){const a=await next;if(my!=VQ)return;if(i+1<parts.length)next=fetchTTS(parts[i+1]).catch(()=>null);
     if(!a){if(i==0)deviceSay(t);return}await playB64(a,my)}}
 function autoSpeak(t){if(VOICE_ON&&t)say(t)}

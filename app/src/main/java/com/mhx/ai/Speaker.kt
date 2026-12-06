@@ -75,12 +75,20 @@ class Speaker(private val ctx: Context) {
         val cand = all.filter { it.locale.language == code && !it.features.contains("notInstalled") }
         if (cand.isEmpty()) return null
         val want = gender
-        fun nm(v: Voice) = v.name.lowercase()
-        val tagged = cand.filter { nm(it).contains("female") == (want == "f") && (nm(it).contains("female") || nm(it).contains("male")) }
-        if (tagged.isNotEmpty()) return tagged.sortedWith(compareBy({ it.isNetworkConnectionRequired }, { -it.quality })).first()
-        // voices carry no gender tag (typical for Bangla): use different voice variants for the two genders when the phone has several
-        val sorted = cand.sortedWith(compareBy({ it.isNetworkConnectionRequired }, { -it.quality }, { it.name }))
-        return if (want == "f") sorted.first() else sorted.last()
+        // gender hints in the voice name: "female" / "male" or Google's codes like "en-us-x-sfg" / "bn-in-x-bnf" (3rd letter f = female, m = male)
+        fun mark(v: Voice): Char? {
+            val n = v.name.lowercase()
+            if (n.contains("female")) return 'f'
+            if (n.contains("male")) return 'm'
+            val m = Regex("-x-[a-z]{2}([fm])(?:-|$)").find(n) ?: return null
+            return m.groupValues[1][0]
+        }
+        val order = compareBy<Voice>({ it.isNetworkConnectionRequired }, { -it.quality }, { it.name })
+        val tagged = cand.filter { mark(it) == want[0] }
+        if (tagged.isNotEmpty()) return tagged.sortedWith(order).first()
+        val other = cand.filter { mark(it) != null }          // the phone has voices of the other gender only -> keep them, pitch does the rest
+        val sorted = cand.sortedWith(order)
+        return if (want == "f") sorted.first() else sorted.last().takeIf { other.isEmpty() } ?: sorted.first()
     }
 
     /** Natural human-like voice from the server (male/female as chosen in the profile); falls back to the built-in voice. */
@@ -102,7 +110,7 @@ class Speaker(private val ctx: Context) {
                     if (acc == "male" && gender != "m") gender = "m"
                     if (acc == "female" && gender != "f") gender = "f"   // keep the offline fallback in sync with the account
                     val bytes = Base64.decode(j.getString("audio"), Base64.DEFAULT)
-                    val file = java.io.File(ctx.cacheDir, "tts_" + System.nanoTime() + ".wav")
+                    val file = java.io.File(ctx.cacheDir, "tts_" + System.nanoTime() + (if (j.optString("mime").contains("mpeg")) ".mp3" else ".wav"))
                     file.writeBytes(bytes)
                     f = file
                 }
@@ -135,7 +143,7 @@ class Speaker(private val ctx: Context) {
         e.setLanguage(loc)
         pickVoice(code)?.let { try { e.setVoice(it) } catch (_: Exception) {} }
         // same voice engine, different pitch -> clearly male vs female even when the phone has only one voice
-        e.setPitch(if (gender == "m") 0.78f else 1.28f)
+        e.setPitch(if (gender == "m") 0.74f else 1.45f)   // strong, clearly different male / female colour even with a single phone voice
         e.setSpeechRate(0.96f)
         e.stop()
         val parts = t.split(Regex("(?<=[.!?।؟？。])\\s+")).filter { it.isNotBlank() }.flatMap { if (it.length > 300) it.chunked(280) else listOf(it) }
