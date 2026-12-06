@@ -79,8 +79,8 @@ class Speaker(private val ctx: Context) {
         val loc = if (code == "en") Locale.US else Locale(code)
         val av = e.isLanguageAvailable(loc)
         if (av < TextToSpeech.LANG_AVAILABLE) { done?.invoke(); return false }
-        e.language = loc
-        pickVoice(code)?.let { try { e.voice = it } catch (_: Exception) {} }
+        e.setLanguage(loc)
+        pickVoice(code)?.let { try { e.setVoice(it) } catch (_: Exception) {} }
         // same voice engine, different pitch -> clearly male vs female even when the phone has only one voice
         e.setPitch(if (gender == "m") 0.82f else 1.08f)
         e.setSpeechRate(0.96f)

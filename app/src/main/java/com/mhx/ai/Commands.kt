@@ -56,7 +56,7 @@ class Commands(private val ctx: Context) {
     // ---------- fuzzy / phonetic matching ----------
     private val bnMap = mapOf('ক' to "k", 'খ' to "k", 'গ' to "g", 'ঘ' to "g", 'ঙ' to "n", 'চ' to "C", 'ছ' to "C", 'জ' to "j", 'ঝ' to "j", 'ঞ' to "n",
         'ট' to "t", 'ঠ' to "t", 'ড' to "d", 'ঢ' to "d", 'ণ' to "n", 'ত' to "t", 'থ' to "t", 'দ' to "d", 'ধ' to "d", 'ন' to "n", 'প' to "p", 'ফ' to "f",
-        'ব' to "b", 'ভ' to "b", 'ম' to "m", 'র' to "r", 'ড়' to "r", 'ঢ়' to "r", 'ল' to "l", 'শ' to "s", 'ষ' to "s", 'স' to "s", 'ৎ' to "t", 'ং' to "n")
+        'ব' to "b", 'ভ' to "b", 'ম' to "m", 'র' to "r", 'ল' to "l", 'শ' to "s", 'ষ' to "s", 'স' to "s", 'ৎ' to "t", 'ং' to "n")
 
     /** Sound-alike key: Bangla and English spellings of the same word end up (almost) identical. */
     private fun key(raw: String): String {

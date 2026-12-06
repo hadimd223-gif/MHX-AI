@@ -92,7 +92,6 @@ class FloatService : Service() {
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("mhx", "MHX AI", NotificationManager.IMPORTANCE_LOW))
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "mhx") else Notification.Builder(this)
         val open = PendingIntent.getActivity(this, 9, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
-        @Suppress("DEPRECATION")
         return b.setContentTitle(title).setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now).setOngoing(true).setContentIntent(open)
             .addAction(android.R.drawable.ic_btn_speak_now, "🎤 Speak", pi(ACT_LISTEN, 1))
@@ -174,7 +173,7 @@ class FloatService : Service() {
                     if (useScreen) { h.post { panel?.alpha = 0f; bubble?.alpha = 0f }; Thread.sleep(450); img = grab(); h.post { panel?.alpha = 1f; bubble?.alpha = 1f } }
                     r = ask(if (img != null) "This is my phone's current screen. $q" else q, img)
                 }
-                reply = r
+                reply = r ?: ""
             } catch (e: Exception) { reply = "⚠ " + e.message }
             busy = false
             h.post { answer?.text = reply; note(reply.take(300), "MHX AI"); if (!reply.startsWith("⚠")) speakIt(reply, loop) else if (loop) h.postDelayed({ listen() }, 400) }
@@ -215,7 +214,7 @@ class FloatService : Service() {
 
     // ---------- optional floating bubble ----------
     private fun pill(color: Int, stroke: Int = 0, r: Int = 999) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat(); if (stroke != 0) setStroke(dp(1), stroke) }
-    private fun overlayType() = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+    private fun overlayType() = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
 
     private fun showBubble() {
         if (bubble != null) return
@@ -263,26 +262,26 @@ class FloatService : Service() {
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(TextView(this).apply { text = "MHX AI"; setTextColor(Color.WHITE); textSize = 16f; typeface = android.graphics.Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         langBtn = chip(if (langBn) "বাং" else "EN") { langBn = !langBn; langBtn?.text = if (langBn) "বাং" else "EN"; note(if (langBn) "ভাষা: বাংলা" else "Language: English") }
-        top.addView(langBtn)
+        top.addView(langBtn!!)
         voiceBtn = chip(if (speaker.voiceOn) "🔊 On" else "🔇 Off") { speaker.voiceOn = !speaker.voiceOn; voiceBtn?.text = if (speaker.voiceOn) "🔊 On" else "🔇 Off" }
-        top.addView(voiceBtn)
+        top.addView(voiceBtn!!)
         top.addView(chip("Screen: off") { useScreen = !useScreen; (it as TextView).text = if (useScreen) "Screen: on" else "Screen: off"
             it.background = pill(if (useScreen) 0xFFFFFFFF.toInt() else 0xFF14161A.toInt(), 0xFF2A2D33.toInt()); it.setTextColor(if (useScreen) Color.BLACK else Color.WHITE) })
         top.addView(chip("✕") { prefs.edit().putBoolean("bubble", false).apply(); hideBubble() })
         p.addView(top)
         status = TextView(this).apply { setTextColor(0xFF8B909A.toInt()); textSize = 12f; text = "Say “YouTube”, “open WhatsApp”, “exit”…"; setPadding(0, dp(6), 0, dp(6)) }
-        p.addView(status)
+        p.addView(status!!)
         answer = TextView(this).apply { setTextColor(0xFFECECF0.toInt()); textSize = 14.5f; setLineSpacing(0f, 1.15f); text = "Hi! Tap the mic and tell me what to do." }
-        val sv = ScrollView(this); sv.addView(answer); p.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(130)))
+        val sv = ScrollView(this); sv.addView(answer!!); p.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(130)))
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(4), dp(6), dp(4)); background = pill(0xFF14161A.toInt(), 0xFF31353D.toInt()) }
         input = EditText(this).apply {
             hint = "Type a command or question…"; setTextColor(Color.WHITE); setHintTextColor(0xFF6B7078.toInt()); background = null; textSize = 14.5f
             setSingleLine(true); imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, _, _ -> submit(); true }
         }
-        row.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(input!!, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         mic = circle("🎤", 0xFF1C1F24.toInt(), Color.WHITE) { if (loop) stopListen() else { silent = 0; loop = true; listen() } }
-        row.addView(mic, LinearLayout.LayoutParams(dp(42), dp(42)))
+        row.addView(mic!!, LinearLayout.LayoutParams(dp(42), dp(42)))
         row.addView(circle("↑", 0xFFFFFFFF.toInt(), Color.BLACK) { submit() }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { leftMargin = dp(6) })
         p.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         panel = p
