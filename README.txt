@@ -119,3 +119,12 @@ FLOATING VOICE ASSISTANT (Android)
 * Added: number row, long-press letter -> digit/symbol, emoji panel, clipboard history, select all/copy/cut/paste, one-handed mode,
   auto-capital, double-space = full stop, hold backspace to repeat, swipe on space bar to move the cursor.
 * DEPLOY server.py again (new /api/kbd/login) and rebuild the keyboard APK.
+
+--- NEW (v12) ---
+* Under every finished AI reply: Copy (whole reply), Listen, Like, Dislike, Regenerate (last reply only).
+* Long-press selection copies only what you select (selection can no longer jump across replies).
+* VIP only: when the AI writes code it names each file (```python:main.py). The app shows a download button per file
+  and one ZIP button for several files / "zip" / "project" / "apk" requests. Files are saved to Downloads/MHX AI.
+  Normal users get the code in chat only and are told file/zip delivery is VIP. (APK = the AI gives the full project + GitHub Actions workflow; it cannot compile.)
+* Like/Dislike are sent to /api/feedback (stored in db["feedback"], last 300).
+* DEPLOY: upload the new server/server.py (index.html is already embedded) AND build the new APK (clipboard + Downloads save need the app update).

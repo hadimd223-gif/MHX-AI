@@ -59,6 +59,7 @@ class MainActivity : Activity() {
         }
         val perms = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS)
         if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT in 23..28) perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         if (Build.VERSION.SDK_INT >= 23) requestPermissions(perms.toTypedArray(), 1)
         web.loadUrl(getString(R.string.server_url))
     }
@@ -68,6 +69,33 @@ class MainActivity : Activity() {
     private var askedBattery = false
 
     inner class Bridge {
+        @JavascriptInterface fun copyText(s: String) {
+            runOnUiThread {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("MHX AI", s))
+            }
+        }
+        // saves a file (base64) into the phone's Downloads folder
+        @JavascriptInterface fun saveFile(name: String, b64: String, mime: String): Boolean {
+            return try {
+                val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "file.txt" }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val cv = android.content.ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, safe)
+                        put(MediaStore.Downloads.MIME_TYPE, mime.ifBlank { "application/octet-stream" })
+                        put(MediaStore.Downloads.RELATIVE_PATH, "Download/MHX AI")
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: return false
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                } else {
+                    val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "MHX AI")
+                    dir.mkdirs()
+                    File(dir, safe).writeBytes(bytes)
+                }
+                true
+            } catch (e: Exception) { false }
+        }
         // The floating assistant is the only assistant mode. The old "wake word" calls are kept as aliases so older pages keep working.
         @JavascriptInterface fun startAssist() { runOnUiThread { pendingMode = 2; continueSetup() } }
         @JavascriptInterface fun stopAssist() { stopScreen() }
