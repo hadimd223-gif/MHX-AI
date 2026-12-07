@@ -107,7 +107,7 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
 
 <!-- ACCOUNTS -->
 <div class="ov" id="accOv"><div class="card box">
-  <h2>Accounts</h2><p>আপনার Guest UID ও Password বসান (অটো জেনারেট নেই)। ফোনেই সেভ থাকে।</p>
+  <h2>Own Accounts</h2><p>ঐচ্ছিক: নিজের Guest UID ও Password বসান। প্ল্যানের বটসংখ্যার সমান থাকলে সেগুলোই চলবে, নইলে Guild UID দিলে অটো জেনারেট হবে।</p>
   <input class="in" id="au" placeholder="Guest UID" inputmode="numeric" autocomplete="off">
   <input class="in" id="ap" placeholder="Password" autocomplete="off">
   <div class="row2" style="margin-bottom:8px"><select class="slc" id="ar"><option>BD</option><option>IND</option></select><button class="bt" id="aAdd" style="margin:0">+ Add</button></div>
@@ -121,12 +121,12 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
 const $=s=>document.querySelector(s), B=window.MHXGlory;
 const api=async(p,b,tok)=>{const r=await fetch('/api/glory/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Glory-Token':tok===undefined?(localStorage.mhxgTok||''):tok},body:JSON.stringify(b||{})});let j={};try{j=await r.json()}catch(e){}j._ok=r.ok;j._s=r.status;return j};
 const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)};
-let ME=null,COUNT=4,ACC=[],STATE='IDLE',LAST=0,stick=true;
+let ME=null,CFG={},COUNT=4,ACC=[],STATE='IDLE',LAST=0,stick=true;
 try{ACC=JSON.parse(localStorage.mhxgAcc||'[]')}catch(e){}
 try{COUNT=+localStorage.mhxgCount||4}catch(e){}
 
 /* ---------- access / vip ---------- */
-function applyMe(j){ME=j;$('#gate').classList.remove('show');
+function applyMe(j){ME=j;CFG=j.cfg||CFG;$('#gate').classList.remove('show');
   $('#vipBtn').classList.toggle('act',!!j.vip);$('#vipBtn').textContent=j.vip?'VIP ✓':'VIP';
   if(!j.vip&&COUNT>4)COUNT=4;drawBots()}
 async function boot(){
@@ -139,11 +139,15 @@ async function boot(){
 async function activate(vip){
   const key=(vip?$('#vk'):$('#gk')).value.trim(),er=vip?$('#ve'):$('#ge');er.textContent='';
   if(!key){er.textContent='Key লিখুন';return}
-  const j=await api('activate',{key,vip},vip?undefined:'');
+  const isV=vip||/^GVIP-/i.test(key);const j=await api('activate',{key,vip:isV},vip?undefined:'');
   if(j.cheater){er.textContent='⚠ Cheater Detected';return}
   if(!j._ok){er.textContent=j.error||'Error';return}
-  localStorage.mhxgTok=j.token;applyMe(j);if(vip){$('#vipOv').classList.remove('show');toast('👑 VIP চালু হয়েছে — ২৪ ঘণ্টা')}
+  localStorage.mhxgTok=j.token;applyMe(j);if(isV){$('#vipOv').classList.remove('show');toast('👑 VIP চালু হয়েছে — ২৪ ঘণ্টা')}
 }
+function fromClip(){try{if(!B||!B.getClipboard)return;const c=(B.getClipboard()||'').trim().toUpperCase();
+  if(/^GLR-[A-Z0-9]{4,}$/.test(c)&&!$('#gk').value){$('#gk').value=c;$('#ge').textContent='✓ কপি করা Key বসানো হয়েছে — Confirm চাপুন'}
+  if(/^GVIP-[A-Z0-9]{4,}$/.test(c)){if(!$('#vk').value)$('#vk').value=c;if(!ME&&!$('#gk').value)$('#gk').value=c}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)fromClip()});window.addEventListener('focus',fromClip);setTimeout(fromClip,400);
 $('#gOk').onclick=()=>activate(false);$('#vOk').onclick=()=>activate(true);
 $('#vipBtn').onclick=()=>{$('#vipInfo').textContent=ME&&ME.vip?'VIP চালু আছে — শেষ হবে: '+new Date(ME.vip_until*1000).toLocaleString():'VIP Key বসান — ২৪ ঘণ্টার জন্য ৪ / ৮ / ১২ বট চালাতে পারবেন';$('#vipOv').classList.add('show')};
 $('#vX').onclick=()=>$('#vipOv').classList.remove('show');
@@ -182,11 +186,10 @@ function poll(){let j;try{j=JSON.parse(B.logs(LAST))}catch(e){return}
 
 /* every start first asks the server: the plan decides 4 / 8 / 12 */
 async function prep(){
-  if(ACC.length<COUNT){toast('আরও '+(COUNT-ACC.length)+'টি অ্যাকাউন্ট দরকার — লাল বাটনে বসান');$('#accOv').classList.add('show');return false}
   const j=await api('check',{count:COUNT});
   if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show');return false}
   if(!j._ok){toast(j.error||'Error');return false}
-  B.configure(JSON.stringify(ACC),COUNT);return true}
+  CFG=j.cfg||CFG;B.configure(JSON.stringify(ACC),COUNT,JSON.stringify(CFG));return true}
 async function send(){const t=$('#cmd').value.trim();if(!t)return;$('#cmd').value='';
   if(/^\d+$/.test(t)&&STATE=='WAIT_GUILD'||STATE=='IDLE'&&/^\d+$/.test(t)){if(!await prep())return}
   if(/^restart$/i.test(t)&&!await prep())return;

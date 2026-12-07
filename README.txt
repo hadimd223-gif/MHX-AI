@@ -145,3 +145,15 @@ FLOATING VOICE ASSISTANT (Android)
   Extra: POST /api/admin/glory/key {vip:true|false, hours:24} (header X-Admin) makes a key by hand for testing.
 * DEPLOY: upload the new server/server.py (glory.html + shortener pages are embedded; run `python embed.py` after editing any html). Then build the APKs.
 * Also fixed: /shortener and /vipkey pages were not embedded in server.py (asset() now falls back to the file on disk and embed.py includes them).
+
+--- NEW (v14) ---
+* GLORY BOT: the guest-account generator (zx_reg.py) is back. The user only types the Guild UID in the command box and sends it:
+  guest accounts are generated with the NAME + BIO + REGION set in Admin > Glory Bot, set up (bio, banner, guild join) and the bots start.
+  Own accounts added with the red button are used only when there are enough of them for the chosen plan (4 / 8 / 12).
+  Accounts made earlier with the same name are reused on restart.
+* Key copy: the key shown after the shortener is copied automatically; when the user comes back to the app it is pasted into the Key box.
+* ADMIN > Glory Bot: make a Key / VIP Key for ANY time (hours or days), with your own password text (or auto) and how many people can use it.
+  The time runs from the moment the user confirms the key. Keys can be deleted (the users who used it are logged out).
+* ADMIN panel redesigned as a tile menu (one tile per existing system + one new tile "Glory Bot"): Dashboard, User ID, VIP Key, Public Key, Presets,
+  Shortener, APK Update, GitHub Build, Users, VIP List, Glory Bot. The Glory shortener links moved from Shortener to the Glory Bot tile.
+* DEPLOY: upload server/server.py and rebuild the APKs (glory module: Py.kt / MainActivity.kt changed).

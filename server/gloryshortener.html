@@ -51,6 +51,7 @@ async function done(){
   $('#main').innerHTML=row(KIND=='glory'?'Access Key':'VIP Key',j.key)+
    '<div class="small">⏳ Valid until '+exp+' · '+'এই Key ২৪ ঘণ্টার মধ্যে অ্যাপে বসিয়ে Confirm করুন।'+'</div><a class="b" style="margin-top:14px" href="/glory">Open app</a>';
   document.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>{cp(e.dataset.c);e.style.color='#7be0a4'});
+  cp(j.key);$('#sub').textContent+=' · ✓ Key কপি হয়েছে';try{document.querySelector('code').style.color='#37e6bf'}catch(e){}
 }
 DONE?done():start();
 </script></body></html>

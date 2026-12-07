@@ -40,7 +40,7 @@ class MainActivity : Activity() {
 
     inner class Bridge {
         @JavascriptInterface fun init() { Py.init(this@MainActivity) }
-        @JavascriptInterface fun configure(accountsJson: String, count: Int) { Py.configure(accountsJson, count) }
+        @JavascriptInterface fun configure(accountsJson: String, count: Int, cfg: String) { Py.configure(accountsJson, count, cfg) }
         @JavascriptInterface fun command(text: String) { GloryService.ensure(this@MainActivity); Py.command(text) }
         @JavascriptInterface fun start() { GloryService.ensure(this@MainActivity); Py.start() }
         @JavascriptInterface fun logs(since: Int): String = Py.logs(since)
@@ -63,6 +63,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun copyText(s: String) = runOnUiThread {
             (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("MHX GLORY", s))
         }
+        // the key copied on the shortener page is pasted into the Key box automatically
+        @JavascriptInterface fun getClipboard(): String = try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
+        } catch (_: Exception) { "" }
         @JavascriptInterface fun getDeviceId(): String {
             val aid = try { Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) } catch (_: Exception) { null }
             return if (!aid.isNullOrBlank()) "and:$aid" else "gen:" + prefs().getString("dev", null).let { it ?: java.util.UUID.randomUUID().toString().replace("-", "").also { v -> prefs().edit().putString("dev", v).apply() } }

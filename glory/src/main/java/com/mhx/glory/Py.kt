@@ -23,7 +23,7 @@ object Py {
     fun logs(since: Int): String = try { runner().callAttr("get_logs", since).toString() } catch (e: Exception) { "{\"last\":0,\"state\":\"IDLE\",\"lines\":[]}" }
     fun status(): String = try { runner().callAttr("status").toString() } catch (e: Exception) { "{\"state\":\"IDLE\",\"guild\":\"\"}" }
     fun state(): String = try { org.json.JSONObject(status()).optString("state", "IDLE") } catch (e: Exception) { "IDLE" }
-    fun configure(accountsJson: String, count: Int) { worker.execute { try { runner().callAttr("configure", accountsJson, count) } catch (_: Exception) {} } }
+    fun configure(accountsJson: String, count: Int, cfg: String) { worker.execute { try { runner().callAttr("configure", accountsJson, count, cfg) } catch (_: Exception) {} } }
     fun command(text: String) { worker.execute { try { runner().callAttr("command", text) } catch (_: Exception) {} } }
     fun start() { worker.execute { try { runner().callAttr("start") } catch (_: Exception) {} } }
 }
