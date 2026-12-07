@@ -97,3 +97,16 @@ FLOATING VOICE ASSISTANT (Android)
 * ADMIN ACCESS: Profile > VIP (after VIP is active) > new "Admin Access" box. Enter the server's ADMIN_PASSWORD -> red ADMIN badge + red avatar ring
   + "Admin Panel খুলুন" button. 5 wrong tries lock it for 10 minutes. Requires the ADMIN_PASSWORD environment variable on the server.
 * Deploy: upload server/server.py again (admin.html + index.html are embedded) and rebuild the APK (MainActivity.kt and Speaker.kt changed).
+
+--- NEW (v10) ---
+* Profile > Preset instructions: now ONE slim bar showing only the instruction names; tap it to open the list, tick the ones you like, press Save.
+  The instruction text written in Admin is no longer shown to users.
+* Voice: pause after a full stop / danda is now 50 ms (was 1 s) and speech is a bit faster.
+* NEW ANDROID APP: keyboard/  ->  "MHX Keyboard" (Bangla + English only)
+  - ✦ AI button / ⋯ > AI: say what to write ("write a polite reply: I'll be late") and the answer is typed into the message box. Then press the app's own Send.
+  - 🎤 Mic: in the English keyboard, Bangla speech is written as correct English; in the Bangla keyboard speech is written in Bangla.
+  - ⋯ menu: Settings, AI, Theme (6 themes), Sound on/off, language, switch keyboard.
+  - Soft iPhone-like key sounds (made in code) + light vibration.
+  - Setup: open the app -> Enable -> Select -> Allow microphone -> log in with your MHX AI ID + key.
+  - GitHub Actions now builds 2 APKs: "MHX-AI-android-apk" and "MHX-Keyboard-apk".
+* DEPLOY: upload the new server/server.py (adds /api/kbd/ai and /api/kbd/stt).

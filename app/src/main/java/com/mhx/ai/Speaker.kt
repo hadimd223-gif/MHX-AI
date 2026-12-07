@@ -168,7 +168,7 @@ class Speaker(private val ctx: Context) {
         var left = ms
         while (left > 0 && my == gen && stopIf?.invoke() != true) { val st = minOf(left, 50L); try { Thread.sleep(st) } catch (_: Exception) { break }; left -= st }
     }
-    private val GAP_MS = 1000L
+    private val GAP_MS = 50L
 
     /**
      * Reads the WHOLE text aloud (no length limit). Uses the natural server voice (male / female = the saved one, or [g] for a preview)
@@ -300,7 +300,7 @@ class Speaker(private val ctx: Context) {
         // same voice engine, different pitch -> clearly male vs female even when the phone has only one voice; the saved thickness scales it
         val base = if (who == "m") 0.74f else 1.45f
         e.setPitch((base * (p ?: pitchFor(who))).coerceIn(0.4f, 2.0f))
-        e.setSpeechRate(0.96f)
+        e.setSpeechRate(1.1f)
         e.stop()
         val parts = t.split(Regex("(?<=[.!?।؟？。])\\s+")).filter { it.isNotBlank() }.flatMap { if (it.length > 300) it.chunked(280) else listOf(it) }
         onDone = done

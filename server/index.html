@@ -117,6 +117,14 @@ header .sp{flex:1}
 .sec{border-top:1px solid var(--line);margin-top:20px;padding-top:6px}
 .sec h3{margin:12px 0 0;display:flex;align-items:center;gap:8px;font-size:16px}
 .row{display:flex;gap:8px}
+.dd{background:var(--p2);border:1px solid var(--line);border-radius:12px;margin-top:8px;overflow:hidden}
+.ddh{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;background:none;border:0;color:var(--tx);font-size:14px;padding:12px 14px;cursor:pointer;text-align:left}
+.ddh span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ddar{transition:transform .2s;flex:none}.dd.open .ddar{transform:rotate(180deg)}
+.ddl{display:none;max-height:240px;overflow-y:auto;border-top:1px solid var(--line);padding:4px 0}
+.dd.open .ddl{display:block}
+.ddi{display:flex;align-items:center;gap:12px;margin:0;padding:11px 14px;color:var(--tx);font-size:14px;cursor:pointer}
+.ddi input{flex:none;width:18px;height:18px;margin:0}
 .mem{font-size:13px;color:var(--mu);background:var(--p2);border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin-top:8px}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:#fff;color:#000;padding:10px 18px;border-radius:999px;font-size:13.5px;font-weight:500;opacity:0;pointer-events:none;transition:.25s;z-index:20;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%)}
@@ -144,6 +152,9 @@ header .sp{flex:1}
 #upd .ub i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3b82f6,#8fd0ff);transition:width .3s}
 
 /* ---- VIP / ADMIN badges ---- */
+.vipb.pub{display:none;background:linear-gradient(135deg,#34d399,#16a34a 60%,#0f7a36);color:#fff;box-shadow:0 0 0 1px rgba(80,220,140,.5),0 6px 16px -4px rgba(30,200,100,.65);margin-left:4px;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+#av.pub{border-color:#2fd47a;box-shadow:0 0 0 2px rgba(50,210,120,.3),0 0 18px -2px rgba(40,200,110,.6);color:#c8ffe0}
+.dnote.pubn{color:#eafff3;background:linear-gradient(135deg,#34d399,#16a34a);border-color:transparent;font-weight:600}
 .vipb.adm{display:none;background:linear-gradient(135deg,#ff6b6b,#d4002a 60%,#8e0019);color:#fff;box-shadow:0 0 0 1px rgba(255,120,120,.5),0 6px 16px -4px rgba(255,40,70,.75);margin-left:4px;align-items:center;gap:4px;text-shadow:0 1px 2px rgba(0,0,0,.35)}
 .vipb.adm svg{width:12px;height:12px;stroke:#fff;stroke-width:2.2}
 #av.adm{border-color:#ff4d6a;box-shadow:0 0 0 2px rgba(255,60,90,.35),0 0 18px -2px rgba(255,40,70,.7);color:#ffd9de}
@@ -158,17 +169,18 @@ header .sp{flex:1}
 
 <div id="login">
   <img class="lg" src="/logo.jpg" alt="MHX AI">
-  <p id="lsub">Enter your 6-digit user ID</p>
-  <input id="lid" inputmode="numeric" maxlength="6" placeholder="••••••">
-  <input id="lkey" placeholder="Access key" style="display:none;letter-spacing:2px">
+  <p id="lsub">Enter your ID code and access key</p>
+  <input id="lid" inputmode="numeric" maxlength="6" placeholder="ID code">
+  <input id="lkey" placeholder="Access key" autocomplete="off" style="letter-spacing:2px">
   <div id="lerr"></div>
-  <button class="btn" id="lbtn" style="width:100%">Continue</button>
+  <button class="btn" id="lbtn" style="width:100%">Confirm</button>
+  <button class="btn ghost" id="getkey" style="width:100%;margin-top:10px">Get Key</button>
 </div>
 
 <div id="app">
   <header>
     <button class="ib" id="hbtn" title="Chats &amp; history"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-    <img src="/icon.png" alt="" style="width:30px;height:30px;border-radius:9px"><div class="logo"><b>MHX AI</b></div><span class="vipb" id="vipb">VIP</span><span class="vipb adm" id="admb"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>ADMIN</span>
+    <img src="/icon.png" alt="" style="width:30px;height:30px;border-radius:9px"><div class="logo"><b>MHX AI</b></div><span class="vipb" id="vipb">VIP</span><span class="vipb pub" id="pubb">FREE PUBLIC ACCESS</span><span class="vipb adm" id="admb"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>ADMIN</span>
     <div class="sp"></div>
     <button class="ib" id="vtog" title="Voice replies"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path id="vwave" d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg></button>
     <button class="ib" id="av" title="Profile">?</button>
@@ -222,18 +234,20 @@ header .sp{flex:1}
     <h3>VIP</h3>
     <div id="vstat" style="color:var(--mu);font-size:14px;margin:6px 0"></div>
     <div class="row"><input id="vkey" placeholder="Enter VIP key"><button class="btn gold" id="vact">Activate</button></div>
+    <button class="btn ghost" id="vshort" style="width:100%;margin-top:10px;display:none">Get Key</button>
     <div id="vbox" style="display:none">
+      <label>Preset instructions (select, then press Save)</label>
+      <div class="dd" id="pdd"><button type="button" class="ddh" id="pddh"><span id="pddt">Select instruction</span><span class="ddar">▾</span></button><div class="ddl" id="ppre">Loading…</div></div>
       <label>Custom instructions (the AI always follows these)</label>
       <textarea id="pins" rows="3" placeholder="e.g. Call me Boss and always keep answers short"></textarea>
       <div class="mem" id="pmem"></div>
       <button class="btn ghost" id="mclr" style="margin-top:8px;padding:6px 14px;font-size:13px">Clear memory</button>
-      <div class="admbox" id="admbox">
-        <h4><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Admin Access</h4>
-        <p id="admst">অ্যাডমিন পাসওয়ার্ড দিলে Admin Access চালু হবে।</p>
-        <div class="row" id="admrow"><input id="akey" type="password" placeholder="Admin password" autocomplete="off"><button class="btn red" id="aact">Enable</button></div>
-        <div class="row" id="admon" style="display:none;gap:8px"><button class="btn red" id="aopen" style="flex:1">Admin Panel খুলুন</button><button class="btn ghost" id="aoff" style="padding:10px 14px">Off</button></div>
-      </div>
     </div>
+  </div>
+  <div class="admbox" id="admbox" style="display:none">
+    <h4><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Admin Access</h4>
+    <p>✓ আপনাকে অ্যাডমিন বানানো হয়েছে।</p>
+    <div class="row"><button class="btn red" id="aopen" style="flex:1">Admin Panel খুলুন</button></div>
   </div>
   <button class="btn ghost" style="width:100%;margin-top:20px" id="logout">Log out</button>
 </div></div>
@@ -254,12 +268,12 @@ async function api(p,b){const r=await fetch('/api/'+p,{method:'POST',headers:{'C
   if(r.status==401&&T){logout(true)}if(!r.ok)throw j.error||'Server error';return j}
 
 /* ---------- login ---------- */
-let step=1;
+function bcid(){let c=localStorage.mhxCid;if(!c){c=Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b=>b.toString(16).padStart(2,'0')).join('');localStorage.mhxCid=c}return 'b:'+c}
+fetch('/api/shared/public').then(r=>r.json()).then(j=>{if(j.id&&!$('#lid').value){$('#lid').value=j.id;$('#lkey').value=j.key}}).catch(()=>{});
 $('#lbtn').onclick=async()=>{$('#lerr').textContent='';
-  try{
-    if(step==1){await api('check',{id:$('#lid').value});step=2;$('#lkey').style.display='block';$('#lid').style.display='none';$('#lsub').textContent='Enter your access key';$('#lkey').focus()}
-    else{const r=await api('login',{id:$('#lid').value,key:$('#lkey').value,device:devId()});T=r.token;localStorage.mhxT=T;enter(r)}
-  }catch(e){$('#lerr').textContent=e}};
+  try{const r=await api('login',{id:$('#lid').value,key:$('#lkey').value,device:devId()||bcid()});T=r.token;localStorage.mhxT=T;enter(r)}
+  catch(e){$('#lerr').textContent=e}};
+$('#getkey').onclick=()=>{location.href='/shortener'};
 ['#lid','#lkey'].forEach(s=>$(s).addEventListener('keydown',e=>e.key=='Enter'&&$('#lbtn').click()));
 function enter(r){U=r.user;$('#login').style.display='none';$('#app').style.display='flex';
   GENDER=U.voice=='male'?'male':'female';DG=GENDER;
@@ -273,7 +287,7 @@ $('#logout').onclick=()=>logout();
   if(T){try{enter(await api('me'));ok=true}catch(e){}}
   if(!ok){const d=devId();if(d){try{const r=await api('device/login',{device:d});T=r.token;localStorage.mhxT=T;enter(r)}catch(e){}}}})();   /* same phone: reinstall -> logged in automatically */
 
-function refreshU(){const n=U.name||'User';$('#av').textContent=n[0].toUpperCase();$('#vipb').style.display=U.vip?'inline-block':'none';$('#admb').style.display=U.admin?'inline-flex':'none';$('#av').classList.toggle('adm',!!U.admin)}
+function refreshU(){const n=U.name||'User';$('#av').textContent=n[0].toUpperCase();$('#vipb').style.display=(U.vip&&!U.shared)?'inline-block':'none';$('#admb').style.display=(U.admin&&!U.shared)?'inline-flex':'none';$('#pubb').style.display=U.shared?'inline-block':'none';$('#av').classList.toggle('adm',!!U.admin&&!U.shared);$('#av').classList.toggle('pub',!!U.shared)}
 
 /* ---------- chat ---------- */
 function md(t){return esc(t).replace(/```(\w*)\n?([\s\S]*?)```/g,'<pre>$2</pre>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')}
@@ -324,6 +338,7 @@ const grow=()=>{const t=$('#inp');t.style.height='auto';t.style.height=Math.min(
 
 /* ---------- chat history (the + button) ---------- */
 async function saveChat(){
+  if(U&&U.shared)return;
   const ms=H.filter(m=>!m.typing&&m.text&&!m.text.startsWith('⚠')||m.photo).map(m=>({role:m.role,text:m.text||'',photo:!!(m.photo||(m.imgs&&m.imgs.length))}));
   if(!ms.length)return;try{const r=await api('chats/save',{id:CID,messages:ms});if(r.id)CID=r.id}catch(e){}}
 function newChat(){stopSay();H=[];CID=null;clearImg();render();closeHist()}
@@ -331,7 +346,8 @@ const ago=t=>{const s=Math.max(0,Date.now()/1000-t);return s<60?'just now':s<360
 async function openHist(){$('#drawer').classList.add('open');$('#hlist').innerHTML='<div class="hempty">Loading…</div>';await loadHist()}
 function closeHist(){$('#drawer').classList.remove('open')}
 async function loadHist(){try{const r=await api('chats/list');const n=$('#dnote');
-  if(r.vip){n.className='dnote vip';n.textContent='✨ VIP — your chat history is saved forever.'}
+  if(r.shared){n.className='dnote pubn';n.textContent='Free Public Access — chat history is not saved.'}
+  else if(r.vip){n.className='dnote vip';n.textContent='✨ VIP — your chat history is saved forever.'}
   else{n.className='dnote';n.textContent='Chats are deleted automatically '+Math.round(r.ttl/60)+' minutes after the last message. Get VIP to keep your history forever.'}
   $('#hlist').innerHTML=r.chats.length?r.chats.map(c=>`<div class="hi${c.id==CID?' cur':''}" data-id="${c.id}"><div class="tt"><b>${esc(c.title)}</b><span>${ago(c.updated)} · ${c.count} msg${c.expires?' · deletes in '+Math.max(1,Math.ceil((c.expires-Date.now()/1000)/60))+' min':''}</span></div><button data-del="${c.id}" title="Delete"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></div>`).join(''):'<div class="hempty">No chats yet.<br>Your conversations will appear here.</div>';
   $('#hclr').style.display=r.chats.length?'block':'none'}catch(e){$('#hlist').innerHTML='<div class="hempty">'+esc(String(e))+'</div>'}}
@@ -377,7 +393,7 @@ let PM=100,PF=100,DG='female',DPM=100,DPF=100;   /* saved (PM/PF) and not-yet-sa
 function guessLang(t){return /[\u0980-\u09FF]/.test(t)?'bn-BD':/[\u0900-\u097F]/.test(t)?'hi-IN':/[\u0600-\u06FF]/.test(t)?'ar':/[\u3040-\u30FF]/.test(t)?'ja-JP':/[\uAC00-\uD7AF]/.test(t)?'ko-KR':/[\u4E00-\u9FFF]/.test(t)?'zh-CN':/[\u0400-\u04FF]/.test(t)?'ru-RU':'en-US'}
 const cleanSay=t=>(t||'').replace(/```[\s\S]*?```/g,' ').replace(/https?:\/\/\S+/g,' ').replace(/[*_`#>~|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,6000);
 function stopSay(){VQ++;if(AUDIO){try{AUDIO.pause()}catch(e){}AUDIO=null}try{if(AND)MHXAndroid.stopSpeak()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel();if(SPK!==-1&&U){SPK=-1;try{render()}catch(e){}}}
-function chunkText(t){const ss=t.split(/(?<=[.!?।؟？。])\s+/),out=[];let cur='';for(const s of ss){if((cur+' '+s).length>300&&cur){out.push(cur);cur=s}else cur=cur?cur+' '+s:s}if(cur)out.push(cur);return out.slice(0,16)}
+function chunkText(t){const ss=t.split(/(?<=[.!?।؟？。])\s+/),out=[];let cur='';for(const s of ss){const lim=out.length?300:110;if((cur+' '+s).length>lim&&cur){out.push(cur);cur=s}else cur=cur?cur+' '+s:s}if(cur)out.push(cur);return out.slice(0,16)}
 async function fetchTTS(t,g){g=g||GENDER;const k=g+'|'+t;if(TC[k])return TC[k];const j=await api('tts',{text:t,voice:g});TC[k]='data:'+(j.mime||'audio/wav')+';base64,'+j.audio;return TC[k]}
 function playB64(b,my){return new Promise(res=>{if(my!=VQ)return res();const a=new Audio(b);AUDIO=a;a.onended=a.onerror=()=>res();a.play().catch(()=>res())})}
 function deviceSay(t){if(AND){MHXAndroid.preview(t.slice(0,900));return}
@@ -416,24 +432,29 @@ $('#vtest').onclick=previewDraft;
 document.addEventListener('contextmenu',e=>{if(!e.target.closest('.m.a .txt,input,textarea'))e.preventDefault()});
 
 /* ---------- profile ---------- */
+const esc2=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let PRE_OK=false;
+function loadPre(){PRE_OK=false;if(!U.vip)return;api('presets').then(r=>{const L=r.presets||[],sel=new Set(U.presets||[]),b=$('#ppre');PRE_OK=true;
+  if(!L.length){b.textContent='No instructions yet.';$('#pddt').textContent='No instructions yet';return}
+  b.innerHTML=L.map(p=>`<label class="ddi"><input type="checkbox" class="pck" value="${esc2(p.id)}" ${sel.has(p.id)?'checked':''}><b>${esc2(p.title)}</b></label>`).join('');
+  const up=()=>{const n=[...b.querySelectorAll('.pck:checked')].map(x=>x.nextElementSibling.textContent);$('#pddt').textContent=n.length?n.join(', '):'Select instruction'};
+  b.querySelectorAll('.pck').forEach(x=>x.onchange=up);up()}).catch(()=>{$('#ppre').textContent=''})}
+$('#pddh').onclick=()=>$('#pdd').classList.toggle('open');
 function fillP(){syncLang();$('#pname').value=U.name||'';DG=GENDER;DPM=PM;DPF=PF;$('#rowpitch').style.display=NATIVE_FULL?'block':'none';syncVoiceUI();
-  $('#vstat').textContent=U.vip?'VIP active · expires '+new Date(U.vip_until*1000).toLocaleDateString('en-US'):'VIP not active';
-  $('#vbox').style.display=U.vip?'block':'none';fillAdm();$('#pins').value=U.instructions||'';
+  $('#vstat').textContent=U.shared?'Free Public Access · expires '+new Date(U.expires*1000).toLocaleString('en-US'):U.vip?'VIP active · expires '+new Date(U.vip_until*1000).toLocaleDateString('en-US'):'VIP not active';
+  $('#vbox').style.display=U.vip?'block':'none';$('#vshort').style.display=U.vip?'none':'block';fillAdm();$('#pins').value=U.instructions||'';loadPre();
   $('#pmem').textContent=(U.memory&&U.memory.length)?'AI remembers: '+U.memory.join(' · '):'AI has not remembered anything yet';
   $('#astat').textContent='✦ Floating assistant…';api('assist/status').then(a=>{$('#astat').textContent=a.vip?'✦ Floating assistant: unlimited (VIP)':'✦ Floating assistant: '+Math.floor(a.left/60)+' min left today (free: '+Math.round(a.limit/60)+' min/day)'}).catch(()=>{$('#astat').textContent=''})}
 $('#av').onclick=()=>{fillP();$('#modal').style.display='flex'};
 function closeM(){$('#modal').style.display='none'}
 $('#modal').onclick=e=>{if(e.target.id=='modal')closeM()};
-$('#psave').onclick=async()=>{try{const b={name:$('#pname').value,voice:DG,pitch_m:DPM,pitch_f:DPF};if(U.vip)b.instructions=$('#pins').value;U=(await api('profile',b)).user;
+$('#psave').onclick=async()=>{try{const b={name:$('#pname').value,voice:DG,pitch_m:DPM,pitch_f:DPF};if(U.vip){b.instructions=$('#pins').value;if(PRE_OK)b.presets=[...document.querySelectorAll('#ppre .pck:checked')].map(x=>x.value)}U=(await api('profile',b)).user;
   GENDER=DG;PM=DPM;PF=DPF;localStorage.mhxG=GENDER;if(AND){MHXAndroid.setGender(GENDER=='male'?'m':'f');if(NATIVE_FULL)MHXAndroid.setPitches(PM/100,PF/100)}
   stopSay();refreshU();render();closeM();toast('Voice saved ✓ — ভয়েস সেভ হয়েছে')}catch(e){toast(e)}};
 $('#vact').onclick=async()=>{try{U=(await api('vip',{key:$('#vkey').value})).user;$('#vkey').value='';fillP();refreshU()}catch(e){toast(e)}};
-function fillAdm(){const on=!!U.admin;$('#admbox').style.display=U.vip?'block':'none';$('#admrow').style.display=on?'none':'flex';$('#admon').style.display=on?'flex':'none';
-  $('#admst').textContent=on?'✓ Admin Access চালু আছে।':'অ্যাডমিন পাসওয়ার্ড দিলে Admin Access চালু হবে।'}
-$('#aact').onclick=async()=>{try{const pw=$('#akey').value;U=(await api('adminaccess',{password:pw})).user;sessionStorage.p=pw;$('#akey').value='';fillP();refreshU();toast('Admin Access চালু হয়েছে ✓')}catch(e){toast(e)}};
-$('#akey').addEventListener('keydown',e=>e.key=='Enter'&&$('#aact').click());
-$('#aoff').onclick=async()=>{try{U=(await api('adminaccess',{off:1})).user;sessionStorage.removeItem('p');fillP();refreshU()}catch(e){toast(e)}};
-$('#aopen').onclick=()=>{if(!sessionStorage.p)toast('Admin panel-এ ঢুকতে আবার পাসওয়ার্ড লাগবে');location.href='/admin'};
+function fillAdm(){$('#admbox').style.display=U.admin?'block':'none'}
+$('#aopen').onclick=()=>{location.href='/admin'};
+$('#vshort').onclick=()=>{location.href='/vipkey'};
 $('#mclr').onclick=async()=>{U=(await api('profile',{clear_memory:1})).user;fillP()};
 
 
