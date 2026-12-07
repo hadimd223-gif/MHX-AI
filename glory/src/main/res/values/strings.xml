@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">MHX GLORY BOT</string>
+    <!-- same server as MHX AI (the server serves /glory) -->
+    <string name="server_url">https://zkeftuyj7t.apps.bot-hosting.cloud/glory</string>
+</resources>

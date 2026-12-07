@@ -7,6 +7,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }   # Chaquopy needs a build-time Python to download the bundled modules
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
       - run: gradle assembleDebug --no-daemon
@@ -14,6 +16,10 @@ jobs:
         with:
           name: MHX-AI-android-apk
           path: app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MHX-GLORY-BOT-apk
+          path: glory/build/outputs/apk/debug/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: MHX-Keyboard-apk

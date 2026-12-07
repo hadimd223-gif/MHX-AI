@@ -128,3 +128,20 @@ FLOATING VOICE ASSISTANT (Android)
   Normal users get the code in chat only and are told file/zip delivery is VIP. (APK = the AI gives the full project + GitHub Actions workflow; it cannot compile.)
 * Like/Dislike are sent to /api/feedback (stored in db["feedback"], last 300).
 * DEPLOY: upload the new server/server.py (index.html is already embedded) AND build the new APK (clipboard + Downloads save need the app update).
+
+--- NEW (v13) : MHX GLORY BOT (new Android app, module glory/) ---
+* New app "MHX GLORY BOT" (package com.mhx.glory). GitHub Actions now builds 3 APKs: MHX-AI, MHX-Keyboard and MHX-GLORY-BOT.
+* The engine is the Python code from MHX_GLORY.zip (glory/src/main/python/: main.py, br_engine.py ...). Python 3.11 + every module it needs
+  (aiohttp, httpx, requests, pycryptodome, protobuf, protobuf-decoder, blackboxprotobuf, colorama, google-play-scraper) is bundled INSIDE the APK
+  with Chaquopy at build time -> nothing to install on the phone, START works at once.
+* Automatic account creation is REMOVED (zx_reg.py is a stub). Users add their own Guest UID + Password with the red account button (top of the console).
+* Console first shows "ENTER YOUR GUILD UID". Type the Guild UID in the command box and press send -> the bots of the chosen plan (4 / 8 / 12 = 1 / 2 / 3 squads) start at once.
+  Other commands: stop, restart, clear, status, help.
+* Background: foreground service + wake lock, keeps running when the app is closed (button BG:ON/OFF). Notification has a Stop button.
+* Floating window: round button at the top right of the app -> a round bubble appears over every app (needs "Display over other apps"); tap it for a small live console.
+* Access: first screen asks for an Access Key. "Get Key" -> /glorykey (shortener) -> 24 h key (GLR-...). VIP button -> VIP Key (GVIP-...) from /gloryvipkey -> 24 h VIP.
+  Normal users: 4 bots only (8 and 12 are locked). VIP users: 4 / 8 / 12.
+* ADMIN panel > Shortener: two new fields "GLORY BOT Access Key" and "GLORY BOT VIP Key" (put the shown destination links into your shortener). Same anti-bypass rules as before.
+  Extra: POST /api/admin/glory/key {vip:true|false, hours:24} (header X-Admin) makes a key by hand for testing.
+* DEPLOY: upload the new server/server.py (glory.html + shortener pages are embedded; run `python embed.py` after editing any html). Then build the APKs.
+* Also fixed: /shortener and /vipkey pages were not embedded in server.py (asset() now falls back to the file on disk and embed.py includes them).

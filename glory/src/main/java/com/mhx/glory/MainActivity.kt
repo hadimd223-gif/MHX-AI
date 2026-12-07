@@ -1,0 +1,91 @@
+package com.mhx.glory
+
+import android.Manifest
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        web = WebView(this)
+        setContentView(web)
+        web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false }
+        web.setBackgroundColor(0xFF070A12.toInt())
+        web.overScrollMode = android.view.View.OVER_SCROLL_NEVER
+        web.webViewClient = WebViewClient()
+        web.webChromeClient = WebChromeClient()
+        web.addJavascriptInterface(Bridge(), "MHXGlory")      // the console page
+        web.addJavascriptInterface(Bridge(), "MHXAndroid")    // same helpers the shortener pages already use (copy, device id)
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        web.loadUrl(getString(R.string.server_url))
+    }
+
+    private fun prefs() = getSharedPreferences("glory", 0)
+    private fun bgOn() = prefs().getBoolean("bg", true)
+
+    inner class Bridge {
+        @JavascriptInterface fun init() { Py.init(this@MainActivity) }
+        @JavascriptInterface fun configure(accountsJson: String, count: Int) { Py.configure(accountsJson, count) }
+        @JavascriptInterface fun command(text: String) { GloryService.ensure(this@MainActivity); Py.command(text) }
+        @JavascriptInterface fun start() { GloryService.ensure(this@MainActivity); Py.start() }
+        @JavascriptInterface fun logs(since: Int): String = Py.logs(since)
+        @JavascriptInterface fun status(): String = Py.status()
+
+        @JavascriptInterface fun isFloatOn(): Boolean = GloryService.floatOn
+        @JavascriptInterface fun toggleFloat() = runOnUiThread {
+            if (!GloryService.canOverlay(this@MainActivity)) {
+                Toast.makeText(this@MainActivity, "Display over other apps → MHX GLORY BOT চালু করুন", Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } else GloryService.ensure(this@MainActivity, GloryService.ACT_FLOAT)
+        }
+
+        @JavascriptInterface fun isBackground(): Boolean = bgOn()
+        @JavascriptInterface fun setBackground(v: Boolean) = runOnUiThread {
+            prefs().edit().putBoolean("bg", v).apply()
+            if (v) askBattery()
+        }
+
+        @JavascriptInterface fun copyText(s: String) = runOnUiThread {
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("MHX GLORY", s))
+        }
+        @JavascriptInterface fun getDeviceId(): String {
+            val aid = try { Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) } catch (_: Exception) { null }
+            return if (!aid.isNullOrBlank()) "and:$aid" else "gen:" + prefs().getString("dev", null).let { it ?: java.util.UUID.randomUUID().toString().replace("-", "").also { v -> prefs().edit().putString("dev", v).apply() } }
+        }
+    }
+
+    /** Background running: ask Android not to put the app to sleep. */
+    private fun askBattery() {
+        if (Build.VERSION.SDK_INT < 23) return
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+            try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
+        }
+    }
+
+    override fun onResume() { super.onResume(); if (bgOn()) askBatteryOnce() }
+    private fun askBatteryOnce() { if (!prefs().getBoolean("asked", false)) { prefs().edit().putBoolean("asked", true).apply(); askBattery() } }
+
+    override fun onBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
+
+    override fun onDestroy() {
+        // "Background: OFF" -> closing the app stops the bots; "ON" -> the foreground service keeps them running
+        if (isFinishing && !bgOn() && GloryService.running) { Py.command("stop"); GloryService.ensure(this, GloryService.ACT_FLOAT_OFF) }
+        super.onDestroy()
+    }
+}

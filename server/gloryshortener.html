@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MHX GLORY BOT · Get Key</title><link rel="icon" href="/icon.png"><meta name="theme-color" content="#0a0716">
+<style>
+:root{--bg:#070a12;--p:#0e1424;--line:#2a3350;--tx:#fff7e6;--mu:#a7a2b8;--v2:#ffc857;--ok:#37e6bf;--no:#ff4d7a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,"Noto Sans Bengali","Hind Siliguri",sans-serif;display:grid;place-items:center;min-height:100vh;padding:20px}
+body:before{content:"";position:fixed;width:55vmax;height:55vmax;border-radius:50%;filter:blur(90px);opacity:.3;z-index:-1;background:#ff6a3d;top:-28vmax;right:-18vmax}body:after{content:"";position:fixed;width:50vmax;height:50vmax;border-radius:50%;filter:blur(100px);opacity:.22;z-index:-1;background:#ff2d7a;bottom:-26vmax;left:-20vmax}
+.c{width:min(420px,100%);padding:32px 26px;background:rgba(14,20,36,.85);border:1px solid var(--line);border-radius:28px;text-align:center;box-shadow:0 30px 80px -30px #000}
+.c img{width:72px;height:72px;border-radius:22px;box-shadow:0 16px 40px -8px rgba(255,150,40,.8)}
+h1{margin:14px 0 4px;font-size:26px}p{margin:0 0 20px;color:var(--mu);font-size:14.5px}
+button,a.b{font:inherit;cursor:pointer;border:0;color:#fff;background:linear-gradient(135deg,#ffb23e,#ff4d7a);border-radius:14px;padding:14px 18px;font-weight:700;width:100%;display:block;text-decoration:none;box-shadow:0 8px 22px -8px rgba(255,120,60,.8)}
+button:disabled{opacity:.55}
+.g{background:#141b30;border:1px solid var(--line);box-shadow:none;margin-top:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;margin:8px 0;border:1px dashed var(--v2);border-radius:14px;background:rgba(255,200,87,.08);text-align:left}
+.row span{color:var(--mu);font-size:13px}.row code{font:600 17px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;word-break:break-all;cursor:pointer}
+.err{color:var(--no);min-height:22px;font-size:14px;margin-bottom:10px}
+.cheat{color:var(--no);font-size:30px;font-weight:800;margin:10px 0}
+.small{font-size:13px;color:var(--mu);margin-top:14px}
+</style></head><body><div class="c" id="c">
+<img src="/icon.png" alt=""><h1 id="ttl">MHX GLORY BOT</h1><p id="sub"></p>
+<div class="err" id="err"></div>
+<div id="main"></div>
+</div>
+<script>
+const CID=(()=>{let d='';try{d=window.MHXAndroid&&MHXAndroid.getDeviceId?String(MHXAndroid.getDeviceId()||''):''}catch(e){}if(d.length>=8)return 'a:'+d;let c=localStorage.mhxCid;if(!c){c=Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b=>b.toString(16).padStart(2,'0')).join('');localStorage.mhxCid=c}return 'b:'+c})();
+const KIND=location.pathname.indexOf("gloryvip")>-1?"gloryvip":"glory",DONE=location.pathname.replace(/\/+$/,'').endsWith('/done'),TK='mhxTk_'+KIND;
+const $=s=>document.querySelector(s);
+const post=async(p,b)=>{const r=await fetch('/api/short/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}j._ok=r.ok;return j};
+const cp=t=>{try{if(window.MHXAndroid&&MHXAndroid.copyText)MHXAndroid.copyText(t);else navigator.clipboard.writeText(t)}catch(e){}};
+function cheat(){$('#sub').textContent='';$('#err').textContent='';$('#main').innerHTML='<div class="cheat">⚠ Cheater Detected</div><p>Shortener bypass ধরা পড়েছে। কোনো আইডি, কি বা পাসওয়ার্ড দেওয়া হবে না।</p><a class="b g" href="/glory">Back</a>'}
+function start(){
+  $('#sub').textContent=KIND=='glory'?'Complete the short link to get your 24-hour Access Key.':'Complete the short link to get your 24-hour VIP Key (4 / 8 / 12 bots).';
+  $('#main').innerHTML='<button id="go">Get Your Key</button><a class="b g" href="/glory">← Back to app</a><div class="small">Key পেতে শর্টনার সম্পূর্ণ শেষ করে এই পেজে ফিরে আসতে হবে।</div>';
+  $('#go').onclick=async()=>{$('#go').disabled=true;$('#err').textContent='';
+    const j=await post('start',{kind:KIND,cid:CID});
+    if(j.cheater)return cheat();
+    if(!j._ok){$('#err').textContent=j.error||'Error';$('#go').disabled=false;return}
+    localStorage[TK]=j.ticket;location.href=j.url}
+}
+async function done(){
+  $('#sub').textContent='Checking…';
+  const j=await post('finish',{kind:KIND,cid:CID,ticket:localStorage[TK]||''});
+  if(j.cheater)return cheat();
+  if(!j._ok){$('#sub').textContent='';$('#err').textContent=j.error||'Error';$('#main').innerHTML='<a class="b" href="/glorykey">Try again</a>'.replace('/glorykey',KIND=='glory'?'/glorykey':'/gloryvipkey');return}
+  const exp=new Date(j.expires*1000).toLocaleString();
+  const row=(l,v)=>`<div class="row"><div><span>${l}</span><br><code data-c="${v}">${v}</code></div></div>`;
+  $('#sub').textContent=KIND=='glory'?'✓ Your Access Key is ready':'✓ Your VIP Key is ready';
+  $('#main').innerHTML=row(KIND=='glory'?'Access Key':'VIP Key',j.key)+
+   '<div class="small">⏳ Valid until '+exp+' · '+'এই Key ২৪ ঘণ্টার মধ্যে অ্যাপে বসিয়ে Confirm করুন।'+'</div><a class="b" style="margin-top:14px" href="/glory">Open app</a>';
+  document.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>{cp(e.dataset.c);e.style.color='#7be0a4'});
+}
+DONE?done():start();
+</script></body></html>

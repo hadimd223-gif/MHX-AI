@@ -1,9 +1,9 @@
 """Run:  python embed.py
-Copies index.html, admin.html, icon.png and logo.jpg INTO server.py (so server.py alone is enough to deploy).
+Copies index.html, admin.html, glory.html, the shortener pages, icon.png and logo.jpg INTO server.py (so server.py alone is enough to deploy).
 Run it again after you edit any of those files, then upload the new server.py."""
 import base64, os, re
 here = os.path.dirname(os.path.abspath(__file__))
-files = ["index.html", "admin.html", "icon.png", "logo.jpg"]
+files = ["index.html", "admin.html", "glory.html", "gloryshortener.html", "shortener.html", "vipshortener.html", "icon.png", "logo.jpg"]
 block = "# <<ASSETS>>\nASSETS = {\n" + "".join(
     '    "%s": "%s",\n' % (f, base64.b64encode(open(os.path.join(here, f), "rb").read()).decode()) for f in files) + "}\n# <</ASSETS>>"
 p = os.path.join(here, "server.py")

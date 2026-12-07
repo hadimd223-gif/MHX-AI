@@ -142,6 +142,8 @@ textarea:focus{border-color:var(--v2);box-shadow:0 0 0 3px rgba(124,92,255,.22)}
     <div class="card full vip"><h2 id="h7"></h2><p class="hint">কেউ অ্যাপে “Get Key” বা VIP পেজে “Shortener” চাপলে এই লিংক খুলবে। শেষ করে ফিরলে ২৪ ঘণ্টার আইডি+কি / VIP কি পাবে, ২৪ ঘণ্টা পরে অটো ডিলিট।</p>
       <div class="f2">
         <div><span class="lbl">Login শর্টনার লিংক (Get Key এর জন্য)</span><input id="sl" placeholder="https://… অথবা API টেমপ্লেট যাতে {url} আছে" style="width:100%" autocomplete="off"><p class="hint" style="margin-top:6px">শর্টনারের গন্তব্য (destination) বসান: <code id="sld" data-c=""></code></p></div>
+        <div><span class="lbl">GLORY BOT · Access Key শর্টনার লিংক</span><input id="sg" placeholder="https://… অথবা API টেমপ্লেট যাতে {url} আছে" style="width:100%" autocomplete="off"><p class="hint" style="margin-top:6px">গন্তব্য (destination): <code id="sgd" data-c=""></code></p></div>
+        <div><span class="lbl">GLORY BOT · VIP Key শর্টনার লিংক</span><input id="sgv" placeholder="https://… অথবা API টেমপ্লেট যাতে {url} আছে" style="width:100%" autocomplete="off"><p class="hint" style="margin-top:6px">গন্তব্য (destination): <code id="sgvd" data-c=""></code></p></div>
         <div><span class="lbl">VIP শর্টনার লিংক (প্রোফাইল → VIP এর জন্য)</span><input id="sv" placeholder="https://… অথবা API টেমপ্লেট যাতে {url} আছে" style="width:100%" autocomplete="off"><p class="hint" style="margin-top:6px">শর্টনারের গন্তব্য (destination) বসান: <code id="svd" data-c=""></code></p></div>
       </div>
       <span class="lbl">সর্বনিম্ন সময় (সেকেন্ড) — এর আগে শেষ করলে “Cheater Detected”</span>
@@ -290,9 +292,9 @@ const shSave=async b=>{try{await api('shared/save',b);await loadShared();toast('
 $('#shs').onclick=()=>shSave({hours:+$('#sh').value});
 $('#shn').onclick=()=>{if(confirm('নতুন আইডি+কি বানাবেন? আগেরটা আর নতুন ফোনে চলবে না (চালু থাকা ফোন মেয়াদ পর্যন্ত চলবে)।'))shSave({hours:+$('#sh').value,regenerate:1})};
 $('#sho').onclick=()=>{if(confirm('শেয়ার্ড Key বন্ধ করবেন?'))shSave({off:1})};
-async function loadShort(){const j=await api('short/get');$('#sl').value=j.login_link;$('#sv').value=j.vip_link;$('#sm').value=j.min_secs;
+async function loadShort(){const j=await api('short/get');$('#sl').value=j.login_link;$('#sv').value=j.vip_link;$('#sg').value=j.glory_link||'';$('#sgv').value=j.gloryvip_link||'';$('#sgd').textContent=$('#sgd').dataset.c=j.glory_done||'';$('#sgvd').textContent=$('#sgvd').dataset.c=j.gloryvip_done||'';$('#sm').value=j.min_secs;
   $('#sld').textContent=j.login_done;$('#sld').dataset.c=j.login_done;$('#svd').textContent=j.vip_done;$('#svd').dataset.c=j.vip_done}
-$('#ss').onclick=async()=>{try{await api('short/save',{login_link:$('#sl').value,vip_link:$('#sv').value,min_secs:+$('#sm').value});$('#sst').textContent='✓ সেভ হয়েছে';toast('শর্টনার সেভ হয়েছে')}catch(e){$('#sst').textContent='✗ '+e}};
+$('#ss').onclick=async()=>{try{await api('short/save',{login_link:$('#sl').value,vip_link:$('#sv').value,glory_link:$('#sg').value,gloryvip_link:$('#sgv').value,min_secs:+$('#sm').value});$('#sst').textContent='✓ সেভ হয়েছে';toast('শর্টনার সেভ হয়েছে')}catch(e){$('#sst').textContent='✗ '+e}};
 document.addEventListener('click',async e=>{const a=e.target.closest('[data-sa]'),b=e.target.closest('[data-ua]');
   try{if(a&&confirm('ইউজার '+a.dataset.sa+' কে অ্যাডমিন বানাবেন? শুধু তার প্রোফাইলেই Admin Access দেখাবে।')){await api('user',{set_admin:a.dataset.sa});await load();toast('অ্যাডমিন বানানো হয়েছে')}
   if(b&&confirm('ইউজার '+b.dataset.ua+' এর অ্যাডমিন বাতিল করবেন?')){await api('user',{unset_admin:b.dataset.ua});await load();toast('অ্যাডমিন বাতিল হয়েছে')}}catch(x){toast(x)}});

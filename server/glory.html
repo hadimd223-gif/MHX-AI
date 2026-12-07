@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>MHX GLORY BOT</title><link rel="icon" href="/icon.png"><meta name="theme-color" content="#070a12">
+<style>
+:root{--bg:#070a12;--p:#0e1424;--p2:#141b30;--line:#2a3350;--tx:#fff7e6;--mu:#9a98ad;--gold:#ffc857;--amb:#ff9f1c;--rose:#ff4d7a;--teal:#37e6bf;--red:#ff3b57;--sky:#6ab7ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Bengali","Hind Siliguri",sans-serif;display:flex;flex-direction:column}
+.bgfx{position:fixed;inset:0;z-index:-1;overflow:hidden;background:radial-gradient(120% 70% at 85% -10%,#2b1530 0,transparent 60%),radial-gradient(90% 60% at 0% 110%,#2a1a0a 0,transparent 60%),var(--bg)}
+.bgfx:before,.bgfx:after{content:"";position:absolute;border-radius:50%;filter:blur(90px);opacity:.28;animation:fl 14s ease-in-out infinite alternate}
+.bgfx:before{width:60vmax;height:60vmax;background:#ff6a3d;top:-30vmax;right:-22vmax}
+.bgfx:after{width:55vmax;height:55vmax;background:#2e5bff;bottom:-30vmax;left:-24vmax;animation-delay:-6s;opacity:.2}
+@keyframes fl{to{transform:translate(-6vmax,5vmax) scale(1.1)}}
+.app{flex:1;display:flex;flex-direction:column;gap:10px;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom));min-height:0}
+.card{background:rgba(14,20,36,.82);border:1px solid var(--line);border-radius:20px;backdrop-filter:blur(8px)}
+.head{display:flex;align-items:center;gap:10px;padding:10px 12px;position:relative}
+.head:before{content:"";position:absolute;inset:-1px;border-radius:20px;padding:1px;background:linear-gradient(120deg,var(--amb),var(--rose),transparent 60%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.logo{width:42px;height:42px;border-radius:14px;flex:none;box-shadow:0 8px 22px -6px rgba(255,150,40,.7);object-fit:cover}
+.ttl{flex:1;min-width:0}.ttl b{display:block;font-size:15.5px;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:6px;font:600 11.5px ui-monospace,Menlo,monospace;color:var(--mu);margin-top:2px}
+.dot{width:8px;height:8px;border-radius:50%;background:#555}.run .dot{background:var(--teal);box-shadow:0 0 10px var(--teal);animation:pl 1.2s infinite}.run .pill{color:var(--teal)}
+@keyframes pl{50%{opacity:.35}}
+.rnd{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--p2);color:var(--tx);display:grid;place-items:center;flex:none;cursor:pointer}
+.rnd svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rnd.on{border-color:var(--gold);color:var(--gold)}
+.vipb{height:36px;padding:0 14px;border-radius:18px;border:0;background:linear-gradient(135deg,#ff3b57,#c1121f);color:#fff;font-weight:800;letter-spacing:1px;cursor:pointer;box-shadow:0 6px 18px -6px #ff3b57}
+.vipb.act{background:linear-gradient(135deg,#ffd35c,#ff9f1c);color:#2a1700;box-shadow:0 6px 18px -6px #ffb23e}
+.bots{display:flex;gap:8px;padding:8px}
+.bots button{flex:1;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--p2);color:var(--tx);font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.bots button.sel{border-color:var(--gold);background:rgba(255,200,87,.12);color:var(--gold)}
+.bots button.lock{opacity:.5}.bots svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2}
+.con{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+.ch{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font:600 11.5px ui-monospace,Menlo,monospace;color:var(--mu);letter-spacing:1px}
+.ch i{width:9px;height:9px;border-radius:50%;display:block}.ch .sp{flex:1}
+.ch .acc{background:none;border:0;color:var(--red);cursor:pointer;padding:2px 4px;display:flex;align-items:center;gap:5px;font:700 11.5px ui-monospace,monospace}
+.ch .acc svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
+#log{flex:1;min-height:0;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;scroll-behavior:smooth}
+.ln{border-left:3px solid var(--c,#555);background:rgba(255,255,255,.03);border-radius:4px 10px 10px 4px;padding:6px 10px;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;word-break:break-word;animation:in .25s}
+.ln .tg{display:inline-block;font-weight:800;font-size:10.5px;letter-spacing:.8px;color:var(--c);margin-right:6px}.ln .tm{float:right;color:#6d6b80;font-size:10.5px;margin-left:8px}
+.ln.cmd{--c:var(--sky)}.ln.sys{--c:var(--gold)}.ln.ok{--c:var(--teal)}.ln.bad{--c:var(--red)}.ln.wn{--c:var(--amb)}.ln.gl{--c:var(--gold);background:rgba(255,200,87,.09);font-weight:700}.ln.mt{--c:#b28bff}.ln.sq{--c:#4dd0ff}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.down{position:absolute;right:12px;bottom:12px;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--p2);color:var(--gold);display:none;place-items:center;cursor:pointer}
+.down svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4}
+.ctl{display:flex;gap:8px}
+.ctl button{flex:1;height:46px;border-radius:14px;font-weight:800;letter-spacing:1px;cursor:pointer;background:transparent;border:1.5px solid}
+#bStart{color:var(--teal);border-color:var(--teal);background:rgba(55,230,191,.08)}#bStop{color:var(--red);border-color:var(--red);background:rgba(255,59,87,.08)}#bRe{color:var(--gold);border-color:var(--gold);background:rgba(255,200,87,.08)}
+.ctl button:disabled{opacity:.35}
+.cmd{display:flex;gap:8px;align-items:center;padding:8px 8px 8px 14px}
+.cmd input{flex:1;background:transparent;border:0;outline:0;color:var(--tx);font:14px ui-monospace,Menlo,monospace;min-width:0}
+.cmd .snd{width:44px;height:44px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--amb),var(--rose));color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.cmd .snd svg{width:20px;height:20px;fill:#fff}
+.ov{position:fixed;inset:0;background:rgba(4,6,12,.86);backdrop-filter:blur(6px);z-index:50;display:none;align-items:center;justify-content:center;padding:18px}
+.ov.show{display:flex}
+.box{width:min(420px,100%);max-height:90vh;overflow:auto;padding:24px 20px;text-align:center;box-shadow:0 30px 80px -30px #000}
+.box img.big{width:76px;height:76px;border-radius:24px;box-shadow:0 16px 40px -8px rgba(255,150,40,.8)}
+.box h2{margin:12px 0 2px;font-size:22px}.box p{margin:0 0 14px;color:var(--mu);font-size:13.5px}
+.in{width:100%;height:46px;border-radius:13px;border:1px solid var(--line);background:var(--p2);color:var(--tx);padding:0 14px;font:600 15px ui-monospace,Menlo,monospace;outline:0;margin-bottom:10px;text-align:center;letter-spacing:1px}
+.in:focus{border-color:var(--gold)}
+.bt{width:100%;height:46px;border-radius:13px;border:0;font-weight:800;font-size:15px;cursor:pointer;color:#fff;background:linear-gradient(135deg,var(--amb),var(--rose));display:block;margin-top:8px;text-decoration:none;line-height:46px}
+.bt.g{background:var(--p2);border:1px solid var(--line);color:var(--gold)}
+.er{color:var(--red);min-height:20px;font-size:13px;margin-bottom:4px}
+.al{display:flex;align-items:center;gap:8px;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:12px;margin:6px 0;background:var(--p2);font:12.5px ui-monospace,monospace}
+.al div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.al button{background:none;border:0;color:var(--red);font-size:18px;cursor:pointer}
+.row2{display:flex;gap:8px}.row2 .in{margin-bottom:0}
+.slc{height:46px;border-radius:13px;border:1px solid var(--line);background:var(--p2);color:var(--tx);padding:0 8px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1b2340;border:1px solid var(--gold);color:var(--tx);padding:10px 16px;border-radius:14px;z-index:99;display:none;max-width:88%;text-align:center}
+</style></head><body>
+<div class="bgfx"></div>
+<div class="app" id="app">
+  <div class="card head" id="head">
+    <img class="logo" src="/logo.jpg" alt="">
+    <div class="ttl"><b>MHX GLORY BOT</b><span class="pill"><span class="dot"></span><span id="st">Idle</span></span></div>
+    <button class="vipb" id="vipBtn">VIP</button>
+    <button class="rnd" id="floatBtn" title="Floating window"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="3"/><rect x="11" y="10" width="8" height="6" rx="1.5"/></svg></button>
+  </div>
+  <div class="card bots" id="bots"></div>
+  <div class="card con">
+    <div class="ch"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>&nbsp;LIVE CONSOLE</span><span class="sp"></span>
+      <button class="acc" id="bgBtn" title="Background" style="color:var(--mu)">BG:<span id="bgs">ON</span></button>
+      <button class="acc" id="accBtn" title="Accounts"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M19 8v6M16 11h6"/></svg><span id="accN">0</span></button></div>
+    <div id="log"></div>
+    <button class="down" id="down"><svg viewBox="0 0 24 24"><path d="M12 4v15M5 13l7 7 7-7"/></svg></button>
+  </div>
+  <div class="ctl"><button id="bStart">▶ START</button><button id="bStop">■ STOP</button><button id="bRe">⟳ RESTART</button></div>
+  <div class="card cmd"><span style="color:var(--gold)">›</span><input id="cmd" placeholder="Enter command…" autocomplete="off" inputmode="text"><button class="snd" id="snd"><svg viewBox="0 0 24 24"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg></button></div>
+</div>
+
+<!-- ACCESS GATE -->
+<div class="ov show" id="gate"><div class="card box">
+  <img class="big" src="/logo.jpg" alt=""><h2>MHX GLORY BOT</h2><p>অ্যাপে ঢুকতে Access Key দিন</p>
+  <input class="in" id="gk" placeholder="GLR-XXXXXXXX" autocomplete="off" autocapitalize="characters">
+  <div class="er" id="ge"></div>
+  <button class="bt" id="gOk">Confirm</button>
+  <a class="bt g" href="/glorykey">🔑 Get Key</a>
+</div></div>
+
+<!-- VIP -->
+<div class="ov" id="vipOv"><div class="card box">
+  <h2 style="color:var(--gold)">👑 VIP</h2><p id="vipInfo">VIP Key বসান — ২৪ ঘণ্টার জন্য ৪ / ৮ / ১২ বট চালাতে পারবেন</p>
+  <input class="in" id="vk" placeholder="GVIP-XXXXXXXX" autocomplete="off" autocapitalize="characters">
+  <div class="er" id="ve"></div>
+  <button class="bt" id="vOk">Confirm</button>
+  <a class="bt g" href="/gloryvipkey">🔑 Get Key</a>
+  <button class="bt g" id="vX">Close</button>
+</div></div>
+
+<!-- ACCOUNTS -->
+<div class="ov" id="accOv"><div class="card box">
+  <h2>Accounts</h2><p>আপনার Guest UID ও Password বসান (অটো জেনারেট নেই)। ফোনেই সেভ থাকে।</p>
+  <input class="in" id="au" placeholder="Guest UID" inputmode="numeric" autocomplete="off">
+  <input class="in" id="ap" placeholder="Password" autocomplete="off">
+  <div class="row2" style="margin-bottom:8px"><select class="slc" id="ar"><option>BD</option><option>IND</option></select><button class="bt" id="aAdd" style="margin:0">+ Add</button></div>
+  <div class="er" id="ae"></div>
+  <div id="alist" style="text-align:left"></div>
+  <button class="bt g" id="aX">Close</button>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s), B=window.MHXGlory;
+const api=async(p,b,tok)=>{const r=await fetch('/api/glory/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Glory-Token':tok===undefined?(localStorage.mhxgTok||''):tok},body:JSON.stringify(b||{})});let j={};try{j=await r.json()}catch(e){}j._ok=r.ok;j._s=r.status;return j};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)};
+let ME=null,COUNT=4,ACC=[],STATE='IDLE',LAST=0,stick=true;
+try{ACC=JSON.parse(localStorage.mhxgAcc||'[]')}catch(e){}
+try{COUNT=+localStorage.mhxgCount||4}catch(e){}
+
+/* ---------- access / vip ---------- */
+function applyMe(j){ME=j;$('#gate').classList.remove('show');
+  $('#vipBtn').classList.toggle('act',!!j.vip);$('#vipBtn').textContent=j.vip?'VIP ✓':'VIP';
+  if(!j.vip&&COUNT>4)COUNT=4;drawBots()}
+async function boot(){
+  if(!B){document.body.insertAdjacentHTML('beforeend','<div class="ov show"><div class="card box"><h2>MHX GLORY BOT</h2><p>এই পেজ শুধু MHX GLORY BOT অ্যাপের ভেতরে কাজ করে।</p></div></div>');return}
+  B.init();drawAcc();drawBots();
+  if(localStorage.mhxgTok){const j=await api('me');if(j._ok)applyMe(j);else if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}else{$('#gate').classList.add('show');$('#ge').textContent='সার্ভারে কানেক্ট হচ্ছে না'}}
+  setInterval(poll,700);poll();
+  setInterval(async()=>{if(!localStorage.mhxgTok)return;const j=await api('me');if(j._ok){const was=ME&&ME.vip;ME=j;if(was&&!j.vip){COUNT=4;drawBots();$('#vipBtn').classList.remove('act');$('#vipBtn').textContent='VIP'}}else if(j._s==401){B.command('stop');localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}},60000)
+}
+async function activate(vip){
+  const key=(vip?$('#vk'):$('#gk')).value.trim(),er=vip?$('#ve'):$('#ge');er.textContent='';
+  if(!key){er.textContent='Key লিখুন';return}
+  const j=await api('activate',{key,vip},vip?undefined:'');
+  if(j.cheater){er.textContent='⚠ Cheater Detected';return}
+  if(!j._ok){er.textContent=j.error||'Error';return}
+  localStorage.mhxgTok=j.token;applyMe(j);if(vip){$('#vipOv').classList.remove('show');toast('👑 VIP চালু হয়েছে — ২৪ ঘণ্টা')}
+}
+$('#gOk').onclick=()=>activate(false);$('#vOk').onclick=()=>activate(true);
+$('#vipBtn').onclick=()=>{$('#vipInfo').textContent=ME&&ME.vip?'VIP চালু আছে — শেষ হবে: '+new Date(ME.vip_until*1000).toLocaleString():'VIP Key বসান — ২৪ ঘণ্টার জন্য ৪ / ৮ / ১২ বট চালাতে পারবেন';$('#vipOv').classList.add('show')};
+$('#vX').onclick=()=>$('#vipOv').classList.remove('show');
+
+/* ---------- bots 4 / 8 / 12 ---------- */
+function drawBots(){const vip=ME&&ME.vip;$('#bots').innerHTML=[4,8,12].map(n=>{const lk=n>4&&!vip;return `<button data-n="${n}" class="${COUNT==n?'sel':''} ${lk?'lock':''}">${lk?'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>':''}${n} BOT</button>`}).join('');
+  document.querySelectorAll('#bots button').forEach(b=>b.onclick=()=>{const n=+b.dataset.n;if(n>4&&!(ME&&ME.vip)){toast('🔒 '+n+' বট শুধু VIP ইউজারদের জন্য');$('#vipBtn').click();return}
+    if(STATE=='RUNNING'){toast('আগে STOP করুন');return}COUNT=n;localStorage.mhxgCount=n;drawBots()})}
+
+/* ---------- accounts ---------- */
+function drawAcc(){$('#accN').textContent=ACC.length;$('#alist').innerHTML=ACC.map((a,i)=>`<div class="al"><div>${a.uid} · ${a.region}</div><button data-i="${i}">✕</button></div>`).join('')||'<p>কোনো অ্যাকাউন্ট নেই</p>';
+  document.querySelectorAll('#alist button').forEach(b=>b.onclick=()=>{ACC.splice(+b.dataset.i,1);saveAcc()})}
+function saveAcc(){localStorage.mhxgAcc=JSON.stringify(ACC);drawAcc()}
+$('#accBtn').onclick=()=>$('#accOv').classList.add('show');$('#aX').onclick=()=>$('#accOv').classList.remove('show');
+$('#aAdd').onclick=()=>{const u=$('#au').value.trim(),p=$('#ap').value.trim(),e=$('#ae');e.textContent='';
+  if(!/^\d{6,}$/.test(u)){e.textContent='UID শুধু সংখ্যা হতে হবে';return}if(!p){e.textContent='Password লিখুন';return}
+  if(ACC.some(a=>a.uid==u)){e.textContent='এই UID আগেই আছে';return}if(ACC.length>=12){e.textContent='সর্বোচ্চ ১২টি';return}
+  ACC.push({uid:u,password:p,region:$('#ar').value});$('#au').value=$('#ap').value='';saveAcc()};
+
+/* ---------- console ---------- */
+const log=$('#log');
+log.onscroll=()=>{stick=log.scrollHeight-log.scrollTop-log.clientHeight<60;$('#down').style.display=stick?'none':'grid'};
+$('#down').onclick=()=>{log.scrollTop=log.scrollHeight};
+function cls(m){if(m[0]=='>')return'cmd';if(/^\[SYSTEM\]/.test(m))return'sys';if(/\[ERROR\]|✘|✖|fail|error|traceback/i.test(m))return'bad';if(/warn|⚠|\[!\]|retry|stalled/i.test(m))return'wn';if(/GLORY|TOTAL:/i.test(m))return'gl';if(/MATCH/i.test(m))return'mt';if(/SQUAD|TEAM|SEARCH|MATCHMAKING/i.test(m))return'sq';if(/✅|✓|success|online|joined|ready/i.test(m))return'ok';return''}
+function add(l){const m=l.m,c=cls(m),d=document.createElement('div');d.className='ln '+c;
+  const mm=m.match(/\[([A-Z][A-Z ]{2,18})\]/);const esc=s=>s.replace(/[&<>]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[x]));
+  d.innerHTML='<span class="tm">'+l.t+'</span>'+(mm?'<span class="tg">'+mm[1]+'</span>'+esc(m.replace(mm[0],'').trim()):esc(m));log.appendChild(d);
+  while(log.children.length>600)log.removeChild(log.firstChild)}
+function poll(){let j;try{j=JSON.parse(B.logs(LAST))}catch(e){return}
+  if(j.last<LAST){log.innerHTML='';LAST=0}
+  if(j.lines.length){j.lines.forEach(add);LAST=j.last;if(stick)log.scrollTop=log.scrollHeight}
+  STATE=j.state;const run=STATE=='RUNNING';$('#head').classList.toggle('run',run);
+  const mm=Math.floor(j.up/60),ss=String(j.up%60).padStart(2,'0');
+  $('#st').textContent=run?'Running · '+mm+':'+ss:STATE=='STOPPING'?'Stopping…':'Idle';
+  $('#bStart').disabled=run||STATE=='STOPPING';$('#bStop').disabled=!run;$('#bRe').disabled=STATE=='STOPPING'}
+
+/* every start first asks the server: the plan decides 4 / 8 / 12 */
+async function prep(){
+  if(ACC.length<COUNT){toast('আরও '+(COUNT-ACC.length)+'টি অ্যাকাউন্ট দরকার — লাল বাটনে বসান');$('#accOv').classList.add('show');return false}
+  const j=await api('check',{count:COUNT});
+  if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show');return false}
+  if(!j._ok){toast(j.error||'Error');return false}
+  B.configure(JSON.stringify(ACC),COUNT);return true}
+async function send(){const t=$('#cmd').value.trim();if(!t)return;$('#cmd').value='';
+  if(/^\d+$/.test(t)&&STATE=='WAIT_GUILD'||STATE=='IDLE'&&/^\d+$/.test(t)){if(!await prep())return}
+  if(/^restart$/i.test(t)&&!await prep())return;
+  B.command(t);stick=true}
+$('#snd').onclick=send;$('#cmd').onkeydown=e=>{if(e.key=='Enter')send()};
+$('#bStart').onclick=async()=>{const st=JSON.parse(B.status());if(!st.guild){B.command('help');toast('নিচের বক্সে Guild UID লিখে Send দিন');$('#cmd').focus();return}
+  if(await prep())B.start()};
+$('#bStop').onclick=()=>B.command('stop');
+$('#bRe').onclick=async()=>{if(STATE=='RUNNING'||JSON.parse(B.status()).guild){if(await prep())B.command('restart')}else{$('#cmd').focus()}};
+
+/* ---------- floating window + background ---------- */
+let fl=false;const bgOn=()=>B.isBackground();
+$('#floatBtn').onclick=()=>{B.toggleFloat();setTimeout(()=>{fl=B.isFloatOn();$('#floatBtn').classList.toggle('on',fl)},400)};
+$('#bgBtn').onclick=()=>{B.setBackground(!bgOn());$('#bgs').textContent=bgOn()?'ON':'OFF';toast(bgOn()?'ব্যাকগ্রাউন্ডে চলবে — অ্যাপ বন্ধ করলেও':'অ্যাপ বন্ধ করলে বট থেমে যাবে')};
+window.addEventListener('load',()=>{boot();if(B){$('#bgs').textContent=bgOn()?'ON':'OFF';$('#floatBtn').classList.toggle('on',B.isFloatOn())}});
+</script></body></html>
