@@ -157,3 +157,10 @@ FLOATING VOICE ASSISTANT (Android)
 * ADMIN panel redesigned as a tile menu (one tile per existing system + one new tile "Glory Bot"): Dashboard, User ID, VIP Key, Public Key, Presets,
   Shortener, APK Update, GitHub Build, Users, VIP List, Glory Bot. The Glory shortener links moved from Shortener to the Glory Bot tile.
 * DEPLOY: upload server/server.py and rebuild the APKs (glory module: Py.kt / MainActivity.kt changed).
+
+--- NEW (v15) : GLORY BOT background fix ---
+* Battery optimisation exemption is now asked at EVERY start until it is allowed (Android "Doze" cuts the network of apps that are not exempt, which is why the bots stopped
+  in the background). The BG button shows "ON ⚠" while the exemption is missing.
+* If Android kills the app process while the bots run, the foreground service restarts and starts the same guild again by itself (stopped only by STOP / notification Stop).
+* Polling moved off the main thread, Wi-Fi lock added next to the wake lock.
+* Also on Xiaomi / Oppo / Vivo / Samsung: allow "Autostart" and set Battery to "No restrictions" for MHX GLORY BOT in the phone settings.

@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.net.wifi.WifiManager
 import android.os.*
 import android.provider.Settings
 import android.text.SpannableStringBuilder
@@ -32,9 +33,12 @@ class GloryService : Service() {
     private var input: EditText? = null
     private lateinit var bp: WindowManager.LayoutParams
     private lateinit var pp: WindowManager.LayoutParams
-    private var last = 0
+    @Volatile private var last = 0
     private val lines = ArrayDeque<Pair<String, Int>>()
     private var idleTicks = 0
+    private var wifi: WifiManager.WifiLock? = null
+    private lateinit var pollThread: HandlerThread
+    private lateinit var bh: Handler          // background handler: polling never blocks the main thread
 
     companion object {
         const val CH = "glory"
@@ -62,8 +66,16 @@ class GloryService : Service() {
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
                 .createNotificationChannel(NotificationChannel(CH, "MHX GLORY BOT", NotificationManager.IMPORTANCE_LOW))
         }
-        goForeground("Ready")
-        h.post(tick)
+        try {
+            val w = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            wifi = w.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "mhxglory:wifi").apply { setReferenceCounted(false); acquire() }
+        } catch (_: Exception) {}
+        try { goForeground("Ready") } catch (_: Exception) { }
+        pollThread = HandlerThread("glory-poll").also { it.start() }
+        bh = Handler(pollThread.looper)
+        bh.post(tick)
+        bh.postDelayed({ Py.resumeIfNeeded() }, 1500)      // process was killed while the bots ran -> start them again
     }
 
     private fun goForeground(text: String) {
@@ -90,23 +102,26 @@ class GloryService : Service() {
             try {
                 val j = JSONObject(Py.logs(last))
                 val st = j.optString("state")
-                if (j.optInt("last") < last) { lines.clear() }
-                last = j.optInt("last")
-                val arr = j.optJSONArray("lines")
-                if (arr != null && arr.length() > 0) {
-                    for (k in 0 until arr.length()) {
-                        val o = arr.getJSONObject(k); val m = o.optString("m")
-                        lines.addLast("${o.optString("t")}  $m" to colorOf(m)); if (lines.size > 70) lines.removeFirst()
-                    }
-                    renderLog()
-                }
+                if (st == "RUNNING") Py.setResume(true, j.optString("guild"))
                 val txt = when (st) { "RUNNING" -> "Running · ${j.optInt("up") / 60}m · guild ${j.optString("guild")}"; "STOPPING" -> "Stopping…"; else -> "Waiting for Guild UID" }
                 (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(7, buildNote(txt))
-                bubble?.alpha = if (st == "RUNNING") 1f else 0.7f
-                // nothing running and no floating window -> the service is not needed any more
-                if (st != "RUNNING" && st != "STOPPING" && !floatOn) { if (++idleTicks > 30) { stopSelf(); return } } else idleTicks = 0
+                h.post {
+                    if (j.optInt("last") < last) lines.clear()
+                    last = j.optInt("last")
+                    val arr = j.optJSONArray("lines")
+                    if (arr != null && arr.length() > 0) {
+                        for (k in 0 until arr.length()) {
+                            val o = arr.getJSONObject(k); val m = o.optString("m")
+                            lines.addLast("${o.optString("t")}  $m" to colorOf(m)); if (lines.size > 70) lines.removeFirst()
+                        }
+                        renderLog()
+                    }
+                    bubble?.alpha = if (st == "RUNNING") 1f else 0.7f
+                    // nothing running and no floating window -> the service is not needed any more
+                    if (st != "RUNNING" && st != "STOPPING" && !floatOn) { if (++idleTicks > 30) stopSelf() } else idleTicks = 0
+                }
             } catch (_: Exception) {}
-            h.postDelayed(this, 1000)
+            bh.postDelayed(this, 1000)
         }
     }
 
@@ -202,7 +217,8 @@ class GloryService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) { /* keep running: the bots live in this foreground service */ }
 
     override fun onDestroy() {
-        removeFloat(); h.removeCallbacks(tick); running = false
+        removeFloat(); try { bh.removeCallbacks(tick); pollThread.quitSafely() } catch (_: Exception) {}; running = false
+        try { wifi?.release() } catch (_: Exception) {}
         try { wake?.release() } catch (_: Exception) {}
         super.onDestroy()
     }

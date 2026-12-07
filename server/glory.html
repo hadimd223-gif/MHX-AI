@@ -203,6 +203,8 @@ $('#bRe').onclick=async()=>{if(STATE=='RUNNING'||JSON.parse(B.status()).guild){i
 /* ---------- floating window + background ---------- */
 let fl=false;const bgOn=()=>B.isBackground();
 $('#floatBtn').onclick=()=>{B.toggleFloat();setTimeout(()=>{fl=B.isFloatOn();$('#floatBtn').classList.toggle('on',fl)},400)};
-$('#bgBtn').onclick=()=>{B.setBackground(!bgOn());$('#bgs').textContent=bgOn()?'ON':'OFF';toast(bgOn()?'ব্যাকগ্রাউন্ডে চলবে — অ্যাপ বন্ধ করলেও':'অ্যাপ বন্ধ করলে বট থেমে যাবে')};
-window.addEventListener('load',()=>{boot();if(B){$('#bgs').textContent=bgOn()?'ON':'OFF';$('#floatBtn').classList.toggle('on',B.isFloatOn())}});
+$('#bgBtn').onclick=()=>{B.setBackground(!bgOn());setTimeout(()=>{$('#bgs').textContent=bgTxt()},300);toast(bgOn()?'ব্যাকগ্রাউন্ডে চলবে — অ্যাপ বন্ধ করলেও (Battery: Unrestricted দিন)':'অ্যাপ বন্ধ করলে বট থেমে যাবে')};
+const bgTxt=()=>{if(!bgOn())return'OFF';return(B.isBatteryOk&&!B.isBatteryOk())?'ON ⚠':'ON'};
+document.addEventListener('visibilitychange',()=>{if(B&&!document.hidden)$('#bgs').textContent=bgTxt()});
+window.addEventListener('load',()=>{boot();if(B){$('#bgs').textContent=bgTxt();$('#floatBtn').classList.toggle('on',B.isFloatOn())}});
 </script></body></html>

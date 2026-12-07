@@ -41,8 +41,9 @@ class MainActivity : Activity() {
     inner class Bridge {
         @JavascriptInterface fun init() { Py.init(this@MainActivity) }
         @JavascriptInterface fun configure(accountsJson: String, count: Int, cfg: String) { Py.configure(accountsJson, count, cfg) }
-        @JavascriptInterface fun command(text: String) { GloryService.ensure(this@MainActivity); Py.command(text) }
-        @JavascriptInterface fun start() { GloryService.ensure(this@MainActivity); Py.start() }
+        @JavascriptInterface fun command(text: String) { GloryService.ensure(this@MainActivity); if (text.trim().all { it.isDigit() }) runOnUiThread { needBattery() }; Py.command(text) }
+        @JavascriptInterface fun start() { GloryService.ensure(this@MainActivity); runOnUiThread { needBattery() }; Py.start() }
+        @JavascriptInterface fun isBatteryOk(): Boolean = batteryOk()
         @JavascriptInterface fun logs(since: Int): String = Py.logs(since)
         @JavascriptInterface fun status(): String = Py.status()
 
@@ -74,17 +75,25 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Background running: ask Android not to put the app to sleep. */
-    private fun askBattery() {
-        if (Build.VERSION.SDK_INT < 23) return
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-            try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
-        }
+    private fun batteryOk(): Boolean {
+        if (Build.VERSION.SDK_INT < 23) return true
+        return (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
     }
 
-    override fun onResume() { super.onResume(); if (bgOn()) askBatteryOnce() }
-    private fun askBatteryOnce() { if (!prefs().getBoolean("asked", false)) { prefs().edit().putBoolean("asked", true).apply(); askBattery() } }
+    /** Background running: Android sleeps ("Doze") apps that are not exempt from battery optimisation, which also cuts the network. */
+    private fun askBattery() {
+        if (batteryOk()) return
+        try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+        catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {} }
+    }
+
+    /** Asked at every start until the user allows it (only when "Background" is ON). */
+    private fun needBattery() {
+        if (bgOn() && !batteryOk()) {
+            Toast.makeText(this, "ব্যাকগ্রাউন্ডে চালাতে 'Allow' চাপুন (Battery: Unrestricted)", Toast.LENGTH_LONG).show()
+            askBattery()
+        }
+    }
 
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
 
