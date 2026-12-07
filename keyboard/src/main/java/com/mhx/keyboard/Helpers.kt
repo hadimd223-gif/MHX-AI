@@ -41,41 +41,50 @@ object Net {
         val ok = c.responseCode == 200
         val txt = (if (ok) c.inputStream else c.errorStream).bufferedReader().readText()
         val j = try { JSONObject(txt) } catch (_: Exception) { null }
-        if (ok) Pair(j, null) else Pair(null, j?.optString("error")?.ifBlank { null } ?: "Error ${c.responseCode}")
+        if (ok) Pair(j, null) else Pair(null, j?.optString("error")?.ifBlank { null } ?: (if (c.responseCode == 404) "Server not updated (upload new server.py)" else "Error ${c.responseCode}"))
     } catch (e: Exception) { Pair(null, "No internet") }
 }
 
-/** Soft, iPhone-like key sounds made in code (no sound files needed). */
+/** PCM 16-bit mono -> WAV bytes (Gemini understands WAV). */
+fun pcmToWav(pcm: ByteArray, rate: Int): ByteArray {
+    val h = ByteArrayOutputStream()
+    fun i32(x: Int) { h.write(x and 0xFF); h.write((x shr 8) and 0xFF); h.write((x shr 16) and 0xFF); h.write((x shr 24) and 0xFF) }
+    fun i16(x: Int) { h.write(x and 0xFF); h.write((x shr 8) and 0xFF) }
+    h.write("RIFF".toByteArray()); i32(36 + pcm.size); h.write("WAVEfmt ".toByteArray()); i32(16); i16(1); i16(1)
+    i32(rate); i32(rate * 2); i16(2); i16(16); h.write("data".toByteArray()); i32(pcm.size)
+    return h.toByteArray() + pcm
+}
+
+/** Loud, crisp iPhone-style "tap tap" key sounds made in code (plays on the media volume). */
 class KeySounds(private val ctx: Context) {
-    private val pool = SoundPool.Builder().setMaxStreams(4)
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+    private val pool = SoundPool.Builder().setMaxStreams(8)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
     private val ids = IntArray(3)
 
     init {
-        ids[0] = load("k", 2300.0, 0.030)   // normal key
-        ids[1] = load("d", 1700.0, 0.034)   // delete
-        ids[2] = load("s", 1250.0, 0.040)   // space / enter
+        ids[0] = load("k", 1900.0, 0.055, 190.0)   // normal key: bright tick
+        ids[1] = load("d", 1250.0, 0.060, 160.0)   // delete: lower tock
+        ids[2] = load("s", 900.0, 0.070, 140.0)    // space / enter: deep thock
     }
 
-    private fun load(name: String, freq: Double, dur: Double): Int {
-        val rate = 22050; val n = (rate * dur).toInt(); val pcm = ByteArrayOutputStream()
+    private fun load(name: String, freq: Double, dur: Double, decay: Double): Int {
+        val rate = 44100; val n = (rate * dur).toInt(); val pcm = ByteArrayOutputStream()
+        var seed = 12345
         for (i in 0 until n) {
             val t = i.toDouble() / rate
-            val env = exp(-t * 130.0)
-            val v = (sin(2 * PI * freq * t) * 0.7 + sin(2 * PI * freq * 2.1 * t) * 0.2) * env
-            val s = (v * 20000).toInt().coerceIn(-32768, 32767)
+            val env = exp(-t * decay)
+            seed = seed * 1103515245 + 12345
+            val noise = ((seed shr 16) and 0x7FFF) / 16384.0 - 1.0
+            val click = if (i < 120) noise * (1.0 - i / 120.0) * 0.8 else 0.0     // very short "tap" attack
+            val v = (sin(2 * PI * freq * t) * 0.75 + sin(2 * PI * freq * 2.4 * t) * 0.25) * env + click
+            val s = (v * 30000).toInt().coerceIn(-32768, 32767)
             pcm.write(s and 0xFF); pcm.write((s shr 8) and 0xFF)
         }
-        val data = pcm.toByteArray(); val h = ByteArrayOutputStream()
-        fun i32(x: Int) { h.write(x and 0xFF); h.write((x shr 8) and 0xFF); h.write((x shr 16) and 0xFF); h.write((x shr 24) and 0xFF) }
-        fun i16(x: Int) { h.write(x and 0xFF); h.write((x shr 8) and 0xFF) }
-        h.write("RIFF".toByteArray()); i32(36 + data.size); h.write("WAVEfmt ".toByteArray()); i32(16); i16(1); i16(1)
-        i32(rate); i32(rate * 2); i16(2); i16(16); h.write("data".toByteArray()); i32(data.size)
-        val f = File(ctx.cacheDir, "snd_$name.wav"); f.writeBytes(h.toByteArray() + data)
+        val f = File(ctx.cacheDir, "snd2_$name.wav"); f.writeBytes(pcmToWav(pcm.toByteArray(), rate))
         return pool.load(f.absolutePath, 1)
     }
 
-    fun play(kind: Int) { try { pool.play(ids[kind.coerceIn(0, 2)], 0.8f, 0.8f, 1, 0, 1f) } catch (_: Exception) {} }
+    fun play(kind: Int) { try { pool.play(ids[kind.coerceIn(0, 2)], 1f, 1f, 1, 0, 1f) } catch (_: Exception) {} }
     fun release() { pool.release() }
 }

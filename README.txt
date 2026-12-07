@@ -104,9 +104,18 @@ FLOATING VOICE ASSISTANT (Android)
 * Voice: pause after a full stop / danda is now 50 ms (was 1 s) and speech is a bit faster.
 * NEW ANDROID APP: keyboard/  ->  "MHX Keyboard" (Bangla + English only)
   - ✦ AI button / ⋯ > AI: say what to write ("write a polite reply: I'll be late") and the answer is typed into the message box. Then press the app's own Send.
-  - 🎤 Mic: in the English keyboard, Bangla speech is written as correct English; in the Bangla keyboard speech is written in Bangla.
+  - 🎤 Mic: in the English keyboard, Bangla speech is written in English letters ("আমি খাবার খাবো" -> "Ami khabar khabo"); in the Bangla keyboard speech is written in Bangla.
   - ⋯ menu: Settings, AI, Theme (6 themes), Sound on/off, language, switch keyboard.
   - Soft iPhone-like key sounds (made in code) + light vibration.
   - Setup: open the app -> Enable -> Select -> Allow microphone -> log in with your MHX AI ID + key.
   - GitHub Actions now builds 2 APKs: "MHX-AI-android-apk" and "MHX-Keyboard-apk".
 * DEPLOY: upload the new server/server.py (adds /api/kbd/ai and /api/kbd/stt).
+
+--- NEW (v11, keyboard) ---
+* Google-style vector icons (mic on the RIGHT, 3-dot menu on the LEFT, AI sparkle, backspace, shift, enter, emoji) - no emoji icons.
+* Mic fixed: records WAV directly (works on every phone). In AI mode you can SPEAK to the AI and it types the answer into the message box.
+* Keyboard has its own login token (/api/kbd/login) so logging in on the website/app never breaks the keyboard. Settings has a "Test AI connection" button.
+* Louder iPhone-style tap sounds on the MEDIA volume, vibration removed.
+* Added: number row, long-press letter -> digit/symbol, emoji panel, clipboard history, select all/copy/cut/paste, one-handed mode,
+  auto-capital, double-space = full stop, hold backspace to repeat, swipe on space bar to move the cursor.
+* DEPLOY server.py again (new /api/kbd/login) and rebuild the keyboard APK.

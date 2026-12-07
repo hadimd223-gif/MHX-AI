@@ -968,6 +968,39 @@ def trim_pcm(pcm, rate=24000, thr=450, pad=0.03):
         return pcm
 
 
+def _kbd_find(db):
+    """The keyboard has its OWN token, so logging in on the keyboard never logs the website/app out (and the other way round)."""
+    t = request.headers.get("X-Token", "")
+    for uid, u in db["users"].items():
+        if t and (u.get("kbd_token") == t or u.get("token") == t):
+            return uid, u
+    return None, None
+
+
+@app.post("/api/kbd/login")
+def kbd_login():
+    d = request.json or {}
+    uid = str(d.get("id", "")).strip()
+    with lock:
+        old = (load()["users"].get(uid) or {}).get("token")
+    r = login()
+    resp = r[0] if isinstance(r, tuple) else r
+    code = r[1] if isinstance(r, tuple) and len(r) > 1 else resp.status_code
+    if code != 200:
+        return r
+    tok = resp.get_json().get("token")
+    with lock:
+        db = load()
+        for k, u in db["users"].items():
+            if tok and u.get("token") == tok:
+                u["kbd_token"] = tok
+                if k == uid and old:
+                    u["token"] = old      # keep the website/app session alive
+                save(db)
+                break
+    return r
+
+
 def _kbd_gen(body):
     last = "AI error"
     for model in dict.fromkeys([CHAT_MODEL, "gemini-flash-latest"]):
@@ -985,7 +1018,7 @@ def kbd_ai():
     """Keyboard AI: the user asks for something, the answer is typed straight into the message box."""
     d = request.json or {}
     with lock:
-        uid, u = find_user(load())
+        uid, u = _kbd_find(load())
     if not u or not active(u):
         return err("Session expired", 401)
     prompt = str(d.get("prompt") or "").strip()[:2000]
@@ -1005,21 +1038,25 @@ def kbd_ai():
 
 @app.post("/api/kbd/stt")
 def kbd_stt():
-    """Keyboard voice: mode=en -> whatever is spoken (Bangla etc.) is written as correct, natural English;
+    """Keyboard voice: mode=en -> spoken Bangla is written in English letters (Banglish);
     mode=bn -> written in Bangla script."""
     d = request.json or {}
     with lock:
-        uid, u = find_user(load())
+        uid, u = _kbd_find(load())
     if not u or not active(u):
         return err("Session expired", 401)
     m = re.match(r"data:([\w/.+-]+)(?:;[^,]*)?;base64,(.+)", d.get("audio") or "", re.S)
     if not m:
         return err("No audio")
-    if d.get("mode") == "bn":
+    if d.get("mode") == "raw":
+        task = ("Transcribe this speech exactly as spoken, in the language's own script (Bangla in Bangla script, English in English). ")
+    elif d.get("mode") == "bn":
         task = ("Transcribe this speech and write it in correct Bangla script. If part of it is another language, translate it into natural Bangla. ")
     else:
-        task = ("Listen to this speech (it may be Bangla, English or mixed). Write what the speaker means as correct, natural, "
-                "grammatically perfect English. Example: Bangla 'আমি খাবার খাবো' -> 'I will eat food.' ")
+        task = ("Listen to this speech. If it is Bangla, write EXACTLY what was said in Roman (English) letters, the way people "
+                "type Bangla on a phone (Banglish), with natural spelling and a capital first letter. Do NOT translate to English. "
+                "Example: speech 'আমি খাবার খাবো' -> 'Ami khabar khabo'. Example: 'তুমি কেমন আছো' -> 'Tumi kemon acho'. "
+                "If a part is spoken in English, keep it as normal English. ")
     body = {"contents": [{"parts": [{"inline_data": {"mime_type": m.group(1).split(";")[0] or "audio/mp4", "data": m.group(2)}},
                                     {"text": task + "Output ONLY the final text with proper punctuation, nothing else. If there is no speech output an empty string."}]}],
             "generationConfig": {"temperature": 0, "thinkingConfig": {"thinkingBudget": 0}}}
