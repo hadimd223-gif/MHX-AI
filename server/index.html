@@ -539,7 +539,7 @@ $('#mclr').onclick=async()=>{U=(await api('profile',{clear_memory:1})).user;fill
     if(busy||E.classList.contains('on'))return;
     try{
       const cur=NATIVE?String(MHXAndroid.getAppVersion()||'0'):'0';
-      const r=await fetch('/api/app/latest?v='+encodeURIComponent(cur)+'&t='+Date.now(),{cache:'no-store'});if(!r.ok)return;
+      const r=await fetch('/api/app/latest?app=ai&v='+encodeURIComponent(cur)+'&t='+Date.now(),{cache:'no-store'});if(!r.ok)return;
       const j=await r.json();if(!j.version||!j.url)return;
       if(!newer(j.version,cur))return;                           /* nothing newer was uploaded */
       if(!j.force&&Date.now()<snooze)return;
