@@ -21,6 +21,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        try { Update.check(this, getString(R.string.server_url)) } catch (_: Throwable) {}
         val p = Net.prefs(this)
         val sv = ScrollView(this); sv.setBackgroundColor(0xFF0E0F13.toInt())
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(40), dp(20), dp(30)) }

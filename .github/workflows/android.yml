@@ -1,10 +1,28 @@
 name: Build Android APK
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version for ALL apps (MHX AI, GLORY BOT, Keyboard), e.g. 10 or 10.1"
+        required: false
+        default: ""
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Apply version to every app
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then V="$(tr -d ' \r\n' < VERSION.txt | sed 's/^v//')"; fi
+          echo "Building version $V"
+          echo "v$V" > VERSION.txt
+          IFS=. read -r A B C <<< "$V"; CODE=$(( ${A:-0}*1000000 + ${B:-0}*1000 + ${C:-0} ))
+          for f in app/build.gradle glory/build.gradle keyboard/build.gradle; do
+            sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$V\"/" "$f"
+          done
+          grep -n "versionCode\|versionName" app/build.gradle glory/build.gradle keyboard/build.gradle
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: actions/setup-python@v5

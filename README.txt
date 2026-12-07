@@ -164,3 +164,14 @@ FLOATING VOICE ASSISTANT (Android)
 * If Android kills the app process while the bots run, the foreground service restarts and starts the same guild again by itself (stopped only by STOP / notification Stop).
 * Polling moved off the main thread, Wi-Fi lock added next to the wake lock.
 * Also on Xiaomi / Oppo / Vivo / Samsung: allow "Autostart" and set Battery to "No restrictions" for MHX GLORY BOT in the phone settings.
+
+--- NEW (v16) ---
+* GLORY BOT floating window: crash fixes. The overlay no longer crashes when you tap it inside a game
+  (screen size is read live, panel/bubble are clamped on-screen, every overlay/poll callback is guarded, rotation handled).
+  If Android kills the app while a game is running, the service comes back and puts the bubble back by itself.
+* UPDATE SYSTEM for ALL apps (MHX AI, GLORY BOT, Keyboard): Admin > APK Update > choose the app, upload the APK + version.
+  Users on an older version get "নতুন আপডেট এসেছে" + your notes. "বাধ্যতামূলক" = they cannot continue without updating.
+  "পুরাতন ভার্সন বন্ধ করুন": set a minimum version - everything below it is blocked until updated.
+* GITHUB: Admin > GitHub: the version you type is written into app, glory and keyboard (versionName/versionCode) + VERSION.txt,
+  so all three APKs are built as that same version. Actions > Run workflow also has a "version" box.
+* Deploy: upload server/server.py (admin.html embedded) and rebuild the APKs. Uninstall NOT needed (same signing key).

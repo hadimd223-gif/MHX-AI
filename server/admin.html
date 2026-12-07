@@ -175,10 +175,12 @@ code{color:#7a3b00}
       <p class="warn">সবচেয়ে শক্তিশালী: লিংকে {url} লিখুন, যেমন https://provider.com/api?api=KEY&amp;url={url}&amp;format=text — তখন প্রতিটি টিকেটের জন্য আলাদা লিংক তৈরি হবে। সাধারণ স্থির লিংকও চলবে।</p>
     </div></section><section class="pg" id="pg-apk" data-t="APK Update" data-s="APK আপডেট আপলোড" hidden><div class="card"><h2 id="h5"></h2><p class="hint">মোবাইল/ফোল্ডার থেকে যেকোনো APK আপলোড করুন। পুরাতন ভার্সনের ইউজাররা অ্যাপে ঢুকলেই "আপডেট অ্যাভেলেবেল" ও "আপডেট নাও" বাটন দেখবে।</p>
       <div class="f2">
+        <div><span class="lbl">কোন অ্যাপ</span><select id="aapp" style="width:100%"><option value="ai">MHX AI</option><option value="glory">MHX GLORY BOT</option><option value="keyboard">MHX Keyboard</option></select></div>
         <div><span class="lbl">ভার্সন (যেমন 1, 2, 4, 4.1)</span><input id="av" placeholder="4.1" maxlength="12" style="width:100%"></div>
         <div><span class="lbl">APK ফাইল</span><div class="file"><label class="btn gh sm" for="af" id="afb"></label><input id="af" type="file" accept=".apk,application/vnd.android.package-archive"><span class="fn" id="afn">কোনো ফাইল বাছা হয়নি</span></div></div>
       </div>
       <span class="lbl">এই আপডেটে কী করা হয়েছে / কী ফিক্স হয়েছে (ইউজারের পপআপ বক্সে এটাই দেখাবে)</span><textarea id="an" maxlength="1500" rows="4" placeholder="যেমন:&#10;• নতুন ভয়েস যোগ হয়েছে&#10;• ভয়েসের প্রথম লাইন বাদ পড়ার বাগ ফিক্স&#10;• দাড়িতে ১ সেকেন্ড বিরতি"></textarea>
+      <div style="margin:6px 0"><span class="lbl">পুরাতন ভার্সন বন্ধ করুন (এই ভার্সনের নিচের সবাই আপডেট না করা পর্যন্ত অ্যাপ ব্যবহার করতে পারবে না)</span><input id="amv" placeholder="যেমন 10" maxlength="12" style="width:140px"> <button class="btn" id="amb" type="button">ন্যূনতম ভার্সন সেট করুন</button> <small id="amin"></small></div>
       <label class="chk"><input type="checkbox" id="af2"> বাধ্যতামূলক আপডেট (ইউজার "পরে" চাপতে পারবে না)</label>
       <div style="margin-top:14px"><button class="btn" id="aup"></button></div>
       <div class="pb" id="apb"><i></i></div><div class="lg" id="alg"></div>
@@ -292,16 +294,18 @@ function sendRaw(path,file,hdr,onp){return new Promise((res,rej)=>{const x=new X
   x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}x.status<300?res(j):rej(j.error||'সার্ভার ত্রুটি ('+x.status+')')};x.onerror=()=>rej('নেটওয়ার্ক ত্রুটি');x.send(file)})}
 $('#af').onchange=e=>{const f=e.target.files[0];$('#afn').textContent=f?f.name+' · '+mb(f.size):'কোনো ফাইল বাছা হয়নি'};
 $('#zf').onchange=e=>{const f=e.target.files[0];$('#zfn').textContent=f?f.name+' · '+mb(f.size):'কোনো জিপ বাছা হয়নি'};
-async function loadApk(){const j=await api('apk/list');const V=Object.entries(j.versions||{}).sort((a,b)=>b[0].localeCompare(a[0],undefined,{numeric:true}));
+async function loadApk(){const j=await api('apk/list',{app:$('#aapp').value});$('#amin').textContent=j.min?('ন্যূনতম অনুমোদিত ভার্সন: '+j.min+' — এর নিচের ভার্সন ব্যবহার করা যাবে না'):'';const V=Object.entries(j.versions||{}).sort((a,b)=>b[0].localeCompare(a[0],undefined,{numeric:true}));
   $('#at').innerHTML='<tr><th>ভার্সন</th><th>সাইজ</th><th>তারিখ</th><th>অবস্থা</th><th></th></tr>'+(V.map(([v,i])=>`<tr><td><b>${esc(v)}</b></td><td>${mb(i.size)}</td><td>${f(i.created)}</td><td>${j.latest==v?'<span class="bd ok">সর্বশেষ (ইউজাররা এটি পাবে)</span>':'<span class="bd mu">পুরাতন</span>'}${i.force?' <span class="bd no">বাধ্যতামূলক</span>':''}</td>
-  <td style="white-space:nowrap">${j.latest==v?'':`<button class="ic" data-al="${esc(v)}" title="সর্বশেষ করুন">${ic('crown')}</button>`}<button class="ic" data-c="${location.origin}/apk/${esc(v)}.apk" title="লিংক কপি">${ic('copy')}</button><button class="ic d" data-ad="${esc(v)}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো APK আপলোড হয়নি</td></tr>')}
+  <td style="white-space:nowrap">${j.latest==v?'':`<button class="ic" data-al="${esc(v)}" title="সর্বশেষ করুন">${ic('crown')}</button>`}<button class="ic" data-c="${location.origin}${$('#aapp').value=='ai'?'':'/apk/'+$('#aapp').value}${$('#aapp').value=='ai'?'/apk/'+esc(v)+'.apk':'/'+esc(v)+'.apk'}" title="লিংক কপি">${ic('copy')}</button><button class="ic d" data-ad="${esc(v)}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো APK আপলোড হয়নি</td></tr>')}
 document.addEventListener('click',async e=>{const l=e.target.closest('[data-al]'),d=e.target.closest('[data-ad]');
-  try{if(l){await api('apk/set',{version:l.dataset.al,make_latest:1});await loadApk();toast('এখন এটিই সর্বশেষ ভার্সন')}
-  if(d&&confirm('ভার্সন '+d.dataset.ad+' মুছে ফেলবেন?')){await api('apk/set',{version:d.dataset.ad,delete:1});await loadApk();toast('মুছে ফেলা হয়েছে')}}catch(x){toast(x)}});
+  try{if(l){await api('apk/set',{app:$('#aapp').value,version:l.dataset.al,make_latest:1});await loadApk();toast('এখন এটিই সর্বশেষ ভার্সন')}
+  if(d&&confirm('ভার্সন '+d.dataset.ad+' মুছে ফেলবেন?')){await api('apk/set',{app:$('#aapp').value,version:d.dataset.ad,delete:1});await loadApk();toast('মুছে ফেলা হয়েছে')}}catch(x){toast(x)}});
+$('#aapp').onchange=()=>loadApk().catch(e=>toast(e));
+$('#amb').onclick=async()=>{try{await api('apk/set',{app:$('#aapp').value,min:$('#amv').value.trim()});await loadApk();toast('সেভ হয়েছে')}catch(e){toast(e)}};
 $('#aup').onclick=async()=>{const v=$('#av').value.trim(),f=$('#af').files[0];
   if(!/^\d+(\.\d+){0,3}$/.test(v))return toast('ভার্সন শুধু সংখ্যা ও ডট দিন, যেমন 4.1');if(!f)return toast('আগে APK ফাইল বাছুন');
   $('#aup').disabled=true;$('#alg').textContent='আপলোড হচ্ছে…';bar('#apb',1);
-  try{await sendRaw('apk/upload',f,{'X-Version':v,'X-Notes':encodeURIComponent($('#an').value),'X-Force':$('#af2').checked?'1':'0','Content-Type':'application/octet-stream'},p=>{bar('#apb',p);$('#alg').textContent='আপলোড হচ্ছে… '+p+'%'});
+  try{await sendRaw('apk/upload',f,{'X-App':$('#aapp').value,'X-Version':v,'X-Notes':encodeURIComponent($('#an').value),'X-Force':$('#af2').checked?'1':'0','Content-Type':'application/octet-stream'},p=>{bar('#apb',p);$('#alg').textContent='আপলোড হচ্ছে… '+p+'%'});
     $('#alg').textContent='✓ ভার্সন '+v+' প্রকাশ হয়েছে। এখন থেকে পুরাতন ভার্সনের ইউজাররা আপডেট দেখবে।';$('#av').value='';$('#an').value='';$('#af').value='';$('#afn').textContent='কোনো ফাইল বাছা হয়নি';await loadApk()}
   catch(e){$('#alg').textContent='✗ '+e}$('#aup').disabled=false};
 async function loadGh(){const j=await api('gh/get');$('#gu').value=j.user;$('#gr').value=j.repo;$('#gb').value=j.branch||'main';$('#gt').value='';

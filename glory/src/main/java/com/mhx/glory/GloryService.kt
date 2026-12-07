@@ -71,11 +71,12 @@ class GloryService : Service() {
             @Suppress("DEPRECATION")
             wifi = w.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "mhxglory:wifi").apply { setReferenceCounted(false); acquire() }
         } catch (_: Exception) {}
-        try { goForeground("Ready") } catch (_: Exception) { }
+        try { goForeground("Ready") } catch (_: Throwable) { try { startForeground(7, buildNote("Ready")) } catch (_: Throwable) {} }
         pollThread = HandlerThread("glory-poll").also { it.start() }
         bh = Handler(pollThread.looper)
         bh.post(tick)
-        bh.postDelayed({ Py.resumeIfNeeded() }, 1500)      // process was killed while the bots ran -> start them again
+        bh.postDelayed({ Py.resumeIfNeeded() }, 1500)
+        h.postDelayed({ try { if (prefs().getBoolean("float", false) && canOverlay(this) && !floatOn) addFloat() } catch (_: Throwable) {} }, 600)      // process was killed while the bots ran -> start them again
     }
 
     private fun goForeground(text: String) {
@@ -89,11 +90,13 @@ class GloryService : Service() {
     }
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
-        when (i?.action) {
-            ACT_STOP -> { Py.command("stop"); idleTicks = 0 }
-            ACT_FLOAT -> if (floatOn) removeFloat() else addFloat()
-            ACT_FLOAT_OFF -> removeFloat()
-        }
+        try {
+            when (i?.action) {
+                ACT_STOP -> { Py.command("stop"); idleTicks = 0 }
+                ACT_FLOAT -> if (floatOn) removeFloat() else addFloat()
+                ACT_FLOAT_OFF -> removeFloat()
+            }
+        } catch (_: Throwable) {}
         return START_STICKY
     }
 
@@ -120,7 +123,7 @@ class GloryService : Service() {
                     // nothing running and no floating window -> the service is not needed any more
                     if (st != "RUNNING" && st != "STOPPING" && !floatOn) { if (++idleTicks > 30) stopSelf() } else idleTicks = 0
                 }
-            } catch (_: Exception) {}
+            } catch (_: Throwable) {}
             bh.postDelayed(this, 1000)
         }
     }
@@ -152,6 +155,8 @@ class GloryService : Service() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun screenW(): Int = try { if (Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.width() else resources.displayMetrics.widthPixels } catch (_: Throwable) { resources.displayMetrics.widthPixels }
+    private fun screenH(): Int = try { if (Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.height() else resources.displayMetrics.heightPixels } catch (_: Throwable) { resources.displayMetrics.heightPixels }
     private fun bg(c: Int, r: Int, stroke: Int = 0) = GradientDrawable().apply { setColor(c); cornerRadius = dp(r).toFloat(); if (stroke != 0) setStroke(dp(1), stroke) }
 
     private fun addFloat() {
@@ -165,14 +170,17 @@ class GloryService : Service() {
             elevation = dp(8).toFloat()
         }
         bp = WindowManager.LayoutParams(dp(52), dp(52), type, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT)
-            .apply { gravity = Gravity.TOP or Gravity.START; x = dm.widthPixels - dp(70); y = dp(60) }
+            .apply { gravity = Gravity.TOP or Gravity.START; x = (screenW() - dp(70)).coerceAtLeast(0); y = dp(60) }
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
         bubble!!.setOnTouchListener { _, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = bp.x; oy = bp.y; moved = false }
                 MotionEvent.ACTION_MOVE -> { val dx = e.rawX - sx; val dy = e.rawY - sy
                     if (abs(dx) > 10 || abs(dy) > 10) moved = true
-                    if (moved) { bp.x = ox + dx.toInt(); bp.y = oy + dy.toInt(); try { wm.updateViewLayout(bubble, bp) } catch (_: Exception) {} } }
+                    if (moved) {
+                        bp.x = (ox + dx.toInt()).coerceIn(0, (screenW() - bp.width).coerceAtLeast(0))
+                        bp.y = (oy + dy.toInt()).coerceIn(0, (screenH() - bp.height).coerceAtLeast(0))
+                        try { wm.updateViewLayout(bubble, bp) } catch (_: Throwable) {} } }
                 MotionEvent.ACTION_UP -> if (!moved) openPanel()
             }
             true
@@ -188,7 +196,7 @@ class GloryService : Service() {
             background = bg(0xFF141B30.toInt(), 10, 0xFF2A3350.toInt()); setPadding(dp(10), dp(6), dp(10), dp(6)) }
         val send = TextView(this).apply { text = "➤"; setTextColor(Color.WHITE); gravity = Gravity.CENTER; textSize = 16f
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFFF7A3D.toInt()) }
-            setOnClickListener { val t = input?.text?.toString()?.trim().orEmpty(); if (t.isNotEmpty()) { Py.command(t); input?.setText("") } } }
+            setOnClickListener { try { val t = input?.text?.toString()?.trim().orEmpty(); if (t.isNotEmpty()) { Py.command(t); input?.setText("") } } catch (_: Throwable) {} } }
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(8))
             addView(input, LinearLayout.LayoutParams(0, dp(38), 1f)); addView(send, LinearLayout.LayoutParams(dp(38), dp(38)).apply { leftMargin = dp(6) }) }
         panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = bg(0xF2070A12.toInt(), 18, 0xFFFFC857.toInt()); elevation = dp(10).toFloat(); visibility = View.GONE
@@ -196,28 +204,47 @@ class GloryService : Service() {
         pp = WindowManager.LayoutParams((dm.widthPixels * 0.82).toInt(), (dm.heightPixels * 0.42).toInt(), type,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT)
             .apply { gravity = Gravity.TOP or Gravity.START; softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE }
-        try { wm.addView(panel, pp); wm.addView(bubble, bp); floatOn = true; renderLog() } catch (_: Exception) { floatOn = false }
+        try {
+            wm.addView(panel, pp); wm.addView(bubble, bp); floatOn = true; renderLog()
+            prefs().edit().putBoolean("float", true).apply()          // remember: bring the bubble back after Android kills the process
+        } catch (_: Throwable) { floatOn = false; try { panel?.let { wm.removeView(it) } } catch (_: Throwable) {} }
     }
 
     private fun openPanel() {
-        val dm = resources.displayMetrics
-        pp.x = (dm.widthPixels - pp.width) / 2; pp.y = (bp.y).coerceIn(dp(30), dm.heightPixels - pp.height - dp(30))
-        try { wm.updateViewLayout(panel, pp) } catch (_: Exception) {}
-        panel?.visibility = View.VISIBLE; bubble?.visibility = View.GONE; renderLog()
+        try {
+            val w = screenW(); val h = screenH()
+            pp.width = (w * 0.82).toInt().coerceAtLeast(dp(220)).coerceAtMost(w)
+            pp.height = (h * 0.5).toInt().coerceAtLeast(dp(160)).coerceAtMost(h)
+            pp.x = ((w - pp.width) / 2).coerceAtLeast(0)
+            val maxY = (h - pp.height - dp(30)).coerceAtLeast(0)
+            pp.y = bp.y.coerceIn(0, maxY)
+            panel?.visibility = View.VISIBLE; bubble?.visibility = View.GONE
+            wm.updateViewLayout(panel, pp); renderLog()
+        } catch (_: Throwable) { try { closePanel() } catch (_: Throwable) {} }
     }
 
-    private fun closePanel() { panel?.visibility = View.GONE; bubble?.visibility = View.VISIBLE }
+    private fun closePanel() { try { panel?.visibility = View.GONE; bubble?.visibility = View.VISIBLE } catch (_: Throwable) {} }
 
-    private fun removeFloat() {
-        try { panel?.let { wm.removeView(it) } } catch (_: Exception) {}
-        try { bubble?.let { wm.removeView(it) } } catch (_: Exception) {}
+    private fun removeFloat(forget: Boolean = true) {
+        try { panel?.let { wm.removeView(it) } } catch (_: Throwable) {}
+        try { bubble?.let { wm.removeView(it) } } catch (_: Throwable) {}
         panel = null; bubble = null; floatOn = false
+        if (forget) try { prefs().edit().putBoolean("float", false).apply() } catch (_: Throwable) {}
+    }
+    private fun prefs() = getSharedPreferences("glory", 0)
+
+    /** Rotation / game switching orientation: re-clamp the bubble so it can never end up off-screen. */
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c)
+        h.post { try { if (floatOn) {
+            bp.x = bp.x.coerceIn(0, (screenW() - bp.width).coerceAtLeast(0)); bp.y = bp.y.coerceIn(0, (screenH() - bp.height).coerceAtLeast(0))
+            wm.updateViewLayout(bubble, bp); closePanel() } } catch (_: Throwable) {} }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) { /* keep running: the bots live in this foreground service */ }
 
     override fun onDestroy() {
-        removeFloat(); try { bh.removeCallbacks(tick); pollThread.quitSafely() } catch (_: Exception) {}; running = false
+        removeFloat(false); try { bh.removeCallbacks(tick); pollThread.quitSafely() } catch (_: Exception) {}; running = false
         try { wifi?.release() } catch (_: Exception) {}
         try { wake?.release() } catch (_: Exception) {}
         super.onDestroy()

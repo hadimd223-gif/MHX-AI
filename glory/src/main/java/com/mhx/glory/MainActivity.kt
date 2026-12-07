@@ -33,6 +33,7 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "MHXAndroid")    // same helpers the shortener pages already use (copy, device id)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         web.loadUrl(getString(R.string.server_url))
+        Update.check(this, getString(R.string.server_url))
     }
 
     private fun prefs() = getSharedPreferences("glory", 0)
@@ -94,6 +95,8 @@ class MainActivity : Activity() {
             askBattery()
         }
     }
+
+    override fun onResume() { super.onResume(); try { Update.check(this, getString(R.string.server_url)) } catch (_: Throwable) {} }
 
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
 
