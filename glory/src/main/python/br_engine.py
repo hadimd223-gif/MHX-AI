@@ -99,7 +99,7 @@ TOKEN_CACHE_TTL = 1200
 START_MATCH_INTERVAL    = 1.5
 NEW_MATCH_DELAY         = 1.5
 MAX_CONCURRENT_MATCHES  = 0       # per-bot live-match cap (0 = unlimited). Set automatically by apply_match_target()
-TARGET_MATCHES          = 75      # total live matches to keep running in the background (70-80)
+TARGET_MATCHES          = 60      # total live matches: all started back-to-back at the very start, then kept running together
 
 
 def apply_match_target(total_bots: int, target: int = None) -> int:
@@ -109,7 +109,7 @@ def apply_match_target(total_bots: int, target: int = None) -> int:
     cap_per_bot == matches_per_squad and total_live == squads * cap.
     Squads start matches back-to-back until each one reaches the cap, then hold;
     whenever a match ends a slot frees up and a new match is started immediately,
-    so the total stays near the target (default 75).
+    so the total stays at the target (default 60).
     """
     global MAX_CONCURRENT_MATCHES, TARGET_MATCHES
     if target is not None:
@@ -748,10 +748,10 @@ async def _get_total_match_count():
 # At the very start the squads start matches with much shorter waits until ~TARGET_MATCHES are live,
 # then they switch back to the normal timings and everything keeps running in the background.
 BURST_ENABLED        = True
-BURST_INTERVAL       = 0.4     # start-search interval while ramping up (normal: START_MATCH_INTERVAL)
-BURST_NEW_DELAY      = 0.5     # offline delay after a match is found while ramping up (normal: NEW_MATCH_DELAY)
-BURST_SYNC_WAIT      = 0.8     # wait for squad peers while ramping up (normal: 4.0s)
-BURST_MAX_SECONDS    = 900.0   # safety: burst mode ends after this long even if the target was not reached
+BURST_INTERVAL       = 0.3     # start-search interval while ramping up (normal: START_MATCH_INTERVAL)
+BURST_NEW_DELAY      = 0.3     # offline delay after a match is found while ramping up (normal: NEW_MATCH_DELAY)
+BURST_SYNC_WAIT      = 0.5     # wait for squad peers while ramping up (normal: 4.0s)
+BURST_MAX_SECONDS    = 2400.0  # safety: burst mode ends after this long even if the target was not reached
 _burst = {"t0": None, "done": False}
 
 
@@ -769,10 +769,10 @@ def burst_active() -> bool:
     now = time.time()
     if _burst["t0"] is None:
         _burst["t0"] = now
-    if _live_matches_now() >= max(1, int(TARGET_MATCHES * 0.95)) or (now - _burst["t0"]) > BURST_MAX_SECONDS:
+    if _live_matches_now() >= max(1, int(TARGET_MATCHES)) or (now - _burst["t0"]) > BURST_MAX_SECONDS:
         _burst["done"] = True
         try:
-            print_success(f"🚀 [BURST] Start-up finished: ~{_live_matches_now()} matches live — all running in background now")
+            print_success(f"🚀 [BURST] 100% — {_live_matches_now()} matches started and running together in the background")
         except Exception:
             pass
         return False

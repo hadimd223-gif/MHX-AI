@@ -2233,12 +2233,12 @@ async def _load_and_start_existing_bots() -> int:
     return started
 
 
-# ==================== MATCH TARGET (70-80 continuous matches) ====================
-DEFAULT_TARGET_MATCHES = 75
+# ==================== MATCH TARGET (60 matches: fast burst, then all run together) ====================
+DEFAULT_TARGET_MATCHES = 60
 
 
 def _get_target_matches() -> int:
-    """--matches N on the command line, else env GLORY_MATCHES, else 75."""
+    """--matches N on the command line, else env GLORY_MATCHES, else 60."""
     try:
         if "--matches" in sys.argv:
             return max(1, int(sys.argv[sys.argv.index("--matches") + 1]))

@@ -5,7 +5,7 @@ android {
     signingConfigs {
         debug { storeFile file('../app/mhx.keystore'); storePassword 'mhxupdate'; keyAlias 'mhx'; keyPassword 'mhxupdate' }
     }
-    defaultConfig { applicationId "com.mhx.keyboard"; minSdk 21; targetSdk 34; versionCode 25000000; versionName "25" }
+    defaultConfig { applicationId "com.mhx.keyboard"; minSdk 21; targetSdk 34; versionCode 2004000; versionName "2.4" }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
 }
