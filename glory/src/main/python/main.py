@@ -3299,6 +3299,8 @@ async def main():
         print_warning("Shutting down all bots...")
         refresh_task.cancel()
         supervisor_task.cancel()
+        try: br_engine.cancel_all_bg_matches()
+        except Exception: pass
         for t in list(bot_state.account_workers.values()):
             t.cancel()
         await asyncio.gather(*bot_state.account_workers.values(), return_exceptions=True)

@@ -2932,6 +2932,22 @@ async def auto_move_loop(sock, ip, port, key_bytes, mask, state, stop_event, lab
             return
 
 
+# ---- Background match registry ----
+# সব UDP ম্যাচ এখানে ধরে রাখা হয়; ওয়ার্কার রিস্টার্ট/রিকানেক্ট/টোকেন রিফ্রেশে ম্যাচ বন্ধ হয় না,
+# ব্যাকগ্রাউন্ডে চলতেই থাকে। শুধু Stop করলে (পুরো লুপ cancel হলে) বন্ধ হয়।
+_BG_MATCHES: set = set()
+
+def spawn_bg_match(coro) -> "asyncio.Task":
+    t = asyncio.create_task(coro)
+    _BG_MATCHES.add(t)
+    t.add_done_callback(_BG_MATCHES.discard)
+    return t
+
+def cancel_all_bg_matches():
+    for t in list(_BG_MATCHES):
+        if not t.done():
+            t.cancel()
+
 async def play_game(server_ip_port, thunder, sharma, udp_key, match_code,
                     account_id, player_region, client_version, key, iv,
                     match_index, on_match_complete=None, bot_uid=None, group_id=None):
@@ -4135,7 +4151,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                 except Exception: pass
                                 total = await _get_total_match_count()
 
-                                new_match = asyncio.create_task(play_game(
+                                new_match = spawn_bg_match(play_game(
                                     server_ip_port, thunder, sharma, udp_key, match_code,
                                     effective, current_search_region, client_version,
                                     current_key, current_iv,
@@ -4180,11 +4196,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     if 30 <= pl <= 40: continue
 
             except asyncio.CancelledError:
-                print_warning(f"[FUNC] Cancelled — cancel {len(play_matches)} UDP")
-                for m in play_matches:
-                    if not m.done(): m.cancel()
-                if play_matches:
-                    await asyncio.gather(*play_matches, return_exceptions=True)
+                print_warning(f"[FUNC] Worker restart — {len(play_matches)} ম্যাচ ব্যাকগ্রাউন্ডে চলতে থাকবে")
                 play_matches.clear()
                 if gateway_ping_task: gateway_ping_task.cancel()
                 async with ts["lock"]:
@@ -4239,10 +4251,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 await _team_member_leave(uid_str, ts=ts)
                 _team_active["flag"] = True
     except asyncio.CancelledError:
-        for m in play_matches:
-            if not m.done(): m.cancel()
-        if play_matches: await asyncio.gather(*play_matches, return_exceptions=True)
-        play_matches.clear()
+        play_matches.clear()   # ম্যাচ টাস্কগুলো _BG_MATCHES এ আছে, ব্যাকগ্রাউন্ডে চলবে
         raise
 
 # =========================== INFORMATIONAL ===========================
