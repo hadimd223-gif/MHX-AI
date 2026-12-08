@@ -96,10 +96,10 @@ GLORY_FILE = os.path.join(CURRENT_DIR, "glory.json")
 TEAMS_DIR = os.path.join(CURRENT_DIR, "teams")
 TOKEN_CACHE_TTL = 1200
 
-START_MATCH_INTERVAL    = 1.5
-NEW_MATCH_DELAY         = 1.5
+START_MATCH_INTERVAL    = 0.8
+NEW_MATCH_DELAY         = 0.8
 MAX_CONCURRENT_MATCHES  = 0       # per-bot live-match cap (0 = unlimited). Set automatically by apply_match_target()
-TARGET_MATCHES          = 60      # total live matches: all started back-to-back at the very start, then kept running together
+TARGET_MATCHES          = 72      # total live matches: all started back-to-back at the very start, then kept running together
 
 
 def apply_match_target(total_bots: int, target: int = None) -> int:
@@ -122,7 +122,7 @@ MATCH_IDLE_TIMEOUT      = 120.0
 EXP_REFRESH_INTERVAL    = 30.0
 EXP_REFRESH_AFTER_MATCH_DELAY = 4.0
 MAX_CONSECUTIVE_PARSE_FAILURES = 5
-NON_MATCH_RECONNECT_DELAY      = 1.5
+NON_MATCH_RECONNECT_DELAY      = 0.8
 
 #  Only Battle Royale
 BR_MODE_ID             = 1
@@ -748,9 +748,9 @@ async def _get_total_match_count():
 # At the very start the squads start matches with much shorter waits until ~TARGET_MATCHES are live,
 # then they switch back to the normal timings and everything keeps running in the background.
 BURST_ENABLED        = True
-BURST_INTERVAL       = 0.3     # start-search interval while ramping up (normal: START_MATCH_INTERVAL)
-BURST_NEW_DELAY      = 0.3     # offline delay after a match is found while ramping up (normal: NEW_MATCH_DELAY)
-BURST_SYNC_WAIT      = 0.5     # wait for squad peers while ramping up (normal: 4.0s)
+BURST_INTERVAL       = 0.2     # start-search interval while ramping up (normal: START_MATCH_INTERVAL)
+BURST_NEW_DELAY      = 0.2     # offline delay after a match is found while ramping up (normal: NEW_MATCH_DELAY)
+BURST_SYNC_WAIT      = 0.4     # wait for squad peers while ramping up (normal: 4.0s)
 BURST_MAX_SECONDS    = 2400.0  # safety: burst mode ends after this long even if the target was not reached
 _burst = {"t0": None, "done": False}
 
@@ -772,7 +772,7 @@ def burst_active() -> bool:
     if _live_matches_now() >= max(1, int(TARGET_MATCHES)) or (now - _burst["t0"]) > BURST_MAX_SECONDS:
         _burst["done"] = True
         try:
-            print_success(f"🚀 [BURST] 100% — {_live_matches_now()} matches started and running together in the background")
+            print_success(f"🚀 [BURST] 100% — {_live_matches_now()} matches started in {int(now - _burst['t0'])}s and running together in the background")
         except Exception:
             pass
         return False
@@ -789,6 +789,11 @@ def cur_new_delay() -> float:
 
 def cur_sync_wait() -> float:
     return BURST_SYNC_WAIT if burst_active() else 4.0
+
+
+def bsc(x: float) -> float:
+    """Team-forming waits are cut to ~35% while the burst is running."""
+    return max(0.15, x * 0.35) if burst_active() else x
 
 
 def reset_burst() -> None:
@@ -3672,7 +3677,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 async with ts["lock"]:
                     is_leader = (ts["leader_uid"] == uid_str)
                 if not is_leader:
-                    await asyncio.sleep(1.5)
+                    await asyncio.sleep(0.5)
                     continue
                 _am = await _get_match_count(uid_str)
                 if _am < MAX_CONCURRENT_MATCHES:
@@ -3695,7 +3700,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 if not hold_logged:
                     print_info(f"⏸️ [SQUAD] {uid_str} holding at {_am}/{MAX_CONCURRENT_MATCHES} live matches")
                     hold_logged = True
-                await asyncio.sleep(2.0)
+                await asyncio.sleep(0.8)
 
             if not _team_active["flag"] or ts.get("epoch") != my_epoch:
                 return
@@ -3704,7 +3709,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 if ts["leader_uid"] != uid_str or n < TEAM_BOTS:
                     return
 
-            await asyncio.sleep(TEAM_READY_DELAY)
+            await asyncio.sleep(bsc(TEAM_READY_DELAY))
             print_info(f"👑 [SQUAD] Forming team ({n}/{TEAM_BOTS} online) · Leader: {uid_str}")
 
             async with ts["lock"]:
@@ -3729,7 +3734,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
             except Exception as e:
                 print_error(f"[SQUAD] create_team error: {e}")
 
-            await asyncio.sleep(TEAM_CREATE_WAIT)
+            await asyncio.sleep(bsc(TEAM_CREATE_WAIT))
 
             heartbeat_stop = asyncio.Event()
             async def heartbeat_loop():
@@ -3783,7 +3788,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     await asyncio.sleep(0.2)
                 if sent_any and (cycle == 1 or cycle % 4 == 0):
                     print_info(f"📨 [SQUAD] Sent invites -> {cnt}/{TEAM_SIZE} joined (cycle #{cycle})")
-                try: await asyncio.wait_for(heartbeat_stop.wait(), timeout=TEAM_INVITE_CYCLE_WAIT)
+                try: await asyncio.wait_for(heartbeat_stop.wait(), timeout=bsc(TEAM_INVITE_CYCLE_WAIT))
                 except asyncio.TimeoutError: pass
 
             final_cnt = await _team_member_count(ts=ts)
@@ -3796,7 +3801,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     await _trigger_squad_restart(ts, f"Incomplete squad ({final_cnt}/{TEAM_SIZE}) -> auto-rebuilding team")
                 return
 
-            await asyncio.sleep(TEAM_FINAL_WAIT)
+            await asyncio.sleep(bsc(TEAM_FINAL_WAIT))
             search_logged = False
             incomplete_since = None
             while _team_active["flag"] and ts.get("epoch") == my_epoch:
@@ -3805,7 +3810,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     if MAX_CONCURRENT_MATCHES > 0 and await _get_match_count(uid_str) >= MAX_CONCURRENT_MATCHES:
                         _search_started_at["t"] = None
                         search_logged = False
-                        await asyncio.sleep(2.5)
+                        await asyncio.sleep(0.8)
                         continue
                     async with ts["lock"]:
                         if ts["leader_uid"] != uid_str: break
@@ -3816,7 +3821,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         elif (time.time() - incomplete_since) >= 8.0:
                             await _trigger_squad_restart(ts, f"Member dropped ({_tcnt}/{TEAM_SIZE}) -> auto-rebuilding team")
                             break
-                        await asyncio.sleep(2.0)
+                        await asyncio.sleep(0.8)
                         continue
                     incomplete_since = None
 
@@ -3827,7 +3832,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                             _writer_ref["w"].write(rdy); await _writer_ref["w"].drain()
                     except Exception as e:
                         if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] ready err: {e}")
-                    await asyncio.sleep(0.6)
+                    await asyncio.sleep(bsc(0.6))
                     # Re-check 4/4 right before sending start_match_team
                     if await _team_member_count(ts=ts) < TEAM_SIZE:
                         continue
@@ -3860,14 +3865,14 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
 
     async def _member_match_trigger(my_epoch: int):
         try:
-            await asyncio.sleep(TEAM_READY_DELAY + TEAM_MEMBER_START_DELAY)
+            await asyncio.sleep(bsc(TEAM_READY_DELAY + TEAM_MEMBER_START_DELAY))
             while _team_active["flag"] and ts.get("epoch") == my_epoch:
                 async with ts["lock"]:
                     is_ldr = (ts["leader_uid"] == uid_str)
                 _am = await _get_match_count(uid_str)
                 if not is_ldr and (MAX_CONCURRENT_MATCHES <= 0 or _am < MAX_CONCURRENT_MATCHES):
                     break
-                await asyncio.sleep(1.5 if is_ldr else 2.0)
+                await asyncio.sleep(0.5 if is_ldr else 0.7)
             if not _team_active["flag"] or ts.get("epoch") != my_epoch: return
             my_id = current_account_data.get('account_id', uid_str) if current_account_data else uid_str
             while _team_active["flag"] and ts.get("epoch") == my_epoch:
@@ -3875,11 +3880,11 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     if bot_state.is_paused(uid_str): break
                     async with ts["lock"]:
                         if ts["leader_uid"] == uid_str:
-                            await asyncio.sleep(1.5)
+                            await asyncio.sleep(0.5)
                             continue
                     if MAX_CONCURRENT_MATCHES > 0 and await _get_match_count(uid_str) >= MAX_CONCURRENT_MATCHES:
                         _search_started_at["t"] = None
-                        await asyncio.sleep(2.0)
+                        await asyncio.sleep(0.8)
                         continue
                     if await _team_member_count(ts=ts) < TEAM_SIZE:
                         await asyncio.sleep(0.35)

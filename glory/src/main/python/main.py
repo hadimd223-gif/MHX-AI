@@ -81,8 +81,8 @@ BR_MAP_ID = 1
 TEAM_MODE = True
 TEAM_SIZE = 4
 TEAM_BOTS = 4
-START_MATCH_INTERVAL = 1.5
-NEW_MATCH_DELAY = 1.5
+START_MATCH_INTERVAL = 0.8
+NEW_MATCH_DELAY = 0.8
 MAX_MATCH_DURATION = 1500
 MATCH_IDLE_TIMEOUT = 30.0
 
@@ -2234,11 +2234,11 @@ async def _load_and_start_existing_bots() -> int:
 
 
 # ==================== MATCH TARGET (60 matches: fast burst, then all run together) ====================
-DEFAULT_TARGET_MATCHES = 60
+DEFAULT_TARGET_MATCHES = 72
 
 
 def _get_target_matches() -> int:
-    """--matches N on the command line, else env GLORY_MATCHES, else 60."""
+    """--matches N on the command line, else env GLORY_MATCHES, else 72."""
     try:
         if "--matches" in sys.argv:
             return max(1, int(sys.argv[sys.argv.index("--matches") + 1]))
@@ -3207,7 +3207,7 @@ async def main():
                 clan_override=fallback_clan, group_id=gid
             ))
             bot_state.account_workers[uid] = task
-            await asyncio.sleep(0.35)
+            await asyncio.sleep(0.1)       # bots log in almost at once
 
     print_rule(" ⚡ BR RANK GLORY · All Systems Online ⚡ ", color=_NEO.VIOLET)
     last_active_ts = time.time()
