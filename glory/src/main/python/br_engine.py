@@ -743,6 +743,58 @@ async def _get_total_match_count():
     async with _match_counter_lock:
         return sum(_match_counters.values())
 
+
+# ==================== BURST START (fast ramp-up to the match target) ====================
+# At the very start the squads start matches with much shorter waits until ~TARGET_MATCHES are live,
+# then they switch back to the normal timings and everything keeps running in the background.
+BURST_ENABLED        = True
+BURST_INTERVAL       = 0.4     # start-search interval while ramping up (normal: START_MATCH_INTERVAL)
+BURST_NEW_DELAY      = 0.5     # offline delay after a match is found while ramping up (normal: NEW_MATCH_DELAY)
+BURST_SYNC_WAIT      = 0.8     # wait for squad peers while ramping up (normal: 4.0s)
+BURST_MAX_SECONDS    = 900.0   # safety: burst mode ends after this long even if the target was not reached
+_burst = {"t0": None, "done": False}
+
+
+def _live_matches_now() -> int:
+    """Approx. matches running right now (every squad member counts the same match once)."""
+    try:
+        return int(sum(_match_counters.values()) // max(1, TEAM_SIZE))
+    except Exception:
+        return 0
+
+
+def burst_active() -> bool:
+    if not BURST_ENABLED or _burst["done"]:
+        return False
+    now = time.time()
+    if _burst["t0"] is None:
+        _burst["t0"] = now
+    if _live_matches_now() >= max(1, int(TARGET_MATCHES * 0.95)) or (now - _burst["t0"]) > BURST_MAX_SECONDS:
+        _burst["done"] = True
+        try:
+            print_success(f"🚀 [BURST] Start-up finished: ~{_live_matches_now()} matches live — all running in background now")
+        except Exception:
+            pass
+        return False
+    return True
+
+
+def cur_interval() -> float:
+    return BURST_INTERVAL if burst_active() else START_MATCH_INTERVAL
+
+
+def cur_new_delay() -> float:
+    return BURST_NEW_DELAY if burst_active() else NEW_MATCH_DELAY
+
+
+def cur_sync_wait() -> float:
+    return BURST_SYNC_WAIT if burst_active() else 4.0
+
+
+def reset_burst() -> None:
+    _burst["t0"] = None
+    _burst["done"] = False
+
 # =========================== SQUAD STATE ===========================
 def _new_team_state():
     return {
@@ -3625,7 +3677,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 _am = await _get_match_count(uid_str)
                 if _am < MAX_CONCURRENT_MATCHES:
                     # Wait briefly (up to 4s) so squad peers finishing the same match also drop < MAX
-                    sync_wait_end = time.time() + 4.0
+                    sync_wait_end = time.time() + cur_sync_wait()
                     while _team_active["flag"] and ts.get("epoch") == my_epoch and time.time() < sync_wait_end:
                         async with ts["lock"]:
                             peer_ids = [p for p in ts["peers"].keys() if p != uid_str]
@@ -3800,7 +3852,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         except Exception: pass
                 except Exception as e:
                     if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] start err: {e}")
-                try: await asyncio.wait_for(asyncio.sleep(START_MATCH_INTERVAL), timeout=START_MATCH_INTERVAL + 0.5)
+                try: await asyncio.wait_for(asyncio.sleep(cur_interval()), timeout=cur_interval() + 0.5)
                 except asyncio.TimeoutError: pass
         except asyncio.CancelledError: raise
         except Exception as e:
@@ -3843,7 +3895,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         except Exception as e:
                             if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] member ready err: {e}")
                 except Exception: pass
-                try: await asyncio.wait_for(asyncio.sleep(START_MATCH_INTERVAL), timeout=START_MATCH_INTERVAL + 0.5)
+                try: await asyncio.wait_for(asyncio.sleep(cur_interval()), timeout=cur_interval() + 0.5)
                 except asyncio.TimeoutError: pass
         except asyncio.CancelledError: raise
         except Exception: pass
@@ -4162,7 +4214,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                 try: bot_state.update_status(uid_str, "IN_MATCH", active_now)
                                 except Exception: pass
                                 _mcap = f"{active_now}/{MAX_CONCURRENT_MATCHES}" if MAX_CONCURRENT_MATCHES > 0 else f"{active_now} live"
-                                print_success(f"🎯 [MATCH FOUND] {uid_str} ({current_search_region}) -> {server_ip_port} | Match #{match_index} ({_mcap}) · Offline {NEW_MATCH_DELAY:.1f}s -> reload token")
+                                print_success(f"🎯 [MATCH FOUND] {uid_str} ({current_search_region}) -> {server_ip_port} | Match #{match_index} ({_mcap}) · Offline {cur_new_delay():.1f}s -> reload token")
 
                                 async with ts["lock"]:
                                     ts["peers"].pop(uid_str, None)
@@ -4171,7 +4223,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                     writer.close()
                                     await asyncio.wait_for(writer.wait_closed(), timeout=0.3)
                                 except Exception: pass
-                                await asyncio.sleep(NEW_MATCH_DELAY)
+                                await asyncio.sleep(cur_new_delay())
                                 reconnects = 0
                                 reconnect_count_total += 1
                                 break

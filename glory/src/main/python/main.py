@@ -2253,6 +2253,10 @@ def _get_target_matches() -> int:
 def _apply_match_target(total_bots: int) -> None:
     target = _get_target_matches()
     cap = br_engine.apply_match_target(total_bots, target)
+    try:
+        br_engine.reset_burst()          # every start begins with the fast burst until the target is reached
+    except Exception:
+        pass
     squads = max(1, (total_bots + TEAM_SIZE - 1) // TEAM_SIZE)
     bot_state.log(
         f"[MATCH TARGET] {total_bots} bot(s) = {squads} squad(s) -> {cap} live matches per squad "
