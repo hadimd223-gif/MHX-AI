@@ -94,7 +94,10 @@ DEVICES_FILE = os.path.join(CURRENT_DIR, "devices.json")
 CLAN_STATE_FILE = os.path.join(CURRENT_DIR, "clan_state.json")
 GLORY_FILE = os.path.join(CURRENT_DIR, "glory.json")
 TEAMS_DIR = os.path.join(CURRENT_DIR, "teams")
-TOKEN_CACHE_TTL = 1200
+# প্রতি ৫ মিনিট পর পর টোকেন রিফ্রেশ করার সেটিংস
+TOKEN_CACHE_TTL = 300          # ৫ মিনিট (৩০০ সেকেন্ড)
+TOKEN_REFRESH_INTERVAL = 300   # ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর রিফ্রেশ
+TOKEN_RETRY_DELAY = 15         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
 
 START_MATCH_INTERVAL    = 1.5
 NEW_MATCH_DELAY         = 1.5
@@ -4879,6 +4882,96 @@ def load_accounts():
         accounts.append({"uid": FALLBACK_UID, "password": FALLBACK_PASSWORD})
     return accounts
 
+# =========================== TOKEN AUTO-REFRESH ===========================
+_token_refresh_lock = asyncio.Lock()
+
+
+async def force_refresh_single_account(uid: str, password: str = "", region_hint: str = "BD"):
+    """পুরনো ক্যাশ ক্লিয়ার করে একদম নতুন টোকেন ও সেশন ডেটা নিয়ে আসে।"""
+    async with _token_refresh_lock:
+        uid_s = str(uid).strip()
+        existing_cred = bot_state.account_credentials.get(uid_s) or {}
+        pwd = (
+            str(password).strip()
+            or str(existing_cred.get("auth_password") or existing_cred.get("password") or "").strip()
+        )
+        reg = str(
+            region_hint
+            or existing_cred.get("region")
+            or "BD"
+        ).upper()
+
+        # accounts.json থেকে পাসওয়ার্ড না পেলে খুঁজে নেওয়া
+        if not pwd and os.path.exists(ACCOUNTS_FILE):
+            try:
+                with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
+                    accs = json.load(f)
+                    if isinstance(accs, list):
+                        for a in accs:
+                            if str(a.get("uid")) == uid_s:
+                                pwd = str(a.get("password") or a.get("pass") or "").strip()
+                                reg = str(a.get("region") or reg).upper()
+                                break
+            except Exception:
+                pass
+
+        if not pwd:
+            print_warning(f"[TOKEN-REFRESH] {uid_s} এর password পাওয়া যায়নি")
+            return None
+
+        # পুরনো ক্যাশ ইনভ্যালিডেট করে ফ্রেশ লগইন
+        cache_invalidate(uid_s)
+        acc_id_mapped = bot_state.auth_to_game_id.get(uid_s)
+        if acc_id_mapped:
+            cache_invalidate(str(acc_id_mapped))
+
+        ad = await process_account_uid_pass(uid_s, pwd, region_hint=reg)
+        if isinstance(ad, dict) and ad.get("token"):
+            cache_set(uid_s, ad)
+            if ad.get("account_id"):
+                cache_set(str(ad["account_id"]), ad)
+            _register_credentials(ad)
+            print_success(f"🔄 [TOKEN-REFRESH] {uid_s} (ID: {ad.get('account_id')}) এর নতুন টোকেন আপডেট হয়েছে")
+            return ad
+
+        print_warning(f"⚠️ [TOKEN-REFRESH] {uid_s} টোকেন রিফ্রেশ ব্যর্থ, {TOKEN_RETRY_DELAY}s পর আবার চেষ্টা হবে")
+        return None
+
+
+async def background_token_refresher(accounts_list: list):
+    """ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর সব অ্যাকাউন্টের টোকেন রিফ্রেশ করে।"""
+    while True:
+        try:
+            await asyncio.sleep(TOKEN_REFRESH_INTERVAL)
+            current_accs = load_accounts() or accounts_list or []
+            if not current_accs:
+                continue
+
+            print_info(f"🔄 [TOKEN-REFRESH] {len(current_accs)}টি অ্যাকাউন্টের টোকেন রিফ্রেশ শুরু হচ্ছে...")
+            for acc in current_accs:
+                if not isinstance(acc, dict):
+                    continue
+                uid = str(acc.get("uid") or "").strip()
+                pwd = str(acc.get("password") or acc.get("pass") or "").strip()
+                reg = str(acc.get("region") or "BD").upper()
+                if not uid or not pwd:
+                    continue
+                try:
+                    refreshed = await force_refresh_single_account(uid, pwd, region_hint=reg)
+                    if isinstance(refreshed, dict) and refreshed.get("token"):
+                        cb = bot_state.refresh_callbacks.get("on_token_refreshed")
+                        if cb:
+                            await cb(uid, refreshed)
+                except Exception as e:
+                    print_error(f"[TOKEN-REFRESH] {uid} error: {e}")
+                await asyncio.sleep(1.0)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            print_error(f"[TOKEN-REFRESH] Loop error: {e}")
+            await asyncio.sleep(TOKEN_RETRY_DELAY)
+
+
 # =========================== MAIN ===========================
 async def main():
     global TEAM_SIZE, TEAM_BOTS, USER_GAME_UID, CLAN_ID, AUTO_JOIN_CLAN, GEN_NAME_PREFIX
@@ -4965,10 +5058,13 @@ async def main():
             t = asyncio.create_task(account_loop_guest(u, acc["password"], group_id=_gid))
             bot_state.account_workers[u] = t
 
+    _refresher_task = asyncio.create_task(background_token_refresher(_accs))
+
     try:
         while True: await asyncio.sleep(1)
     except (KeyboardInterrupt, asyncio.CancelledError):
         print_warning("Shutting down...")
+        _refresher_task.cancel()
         for t in list(bot_state.account_workers.values()): t.cancel()
         await asyncio.gather(*bot_state.account_workers.values(), return_exceptions=True)
         print_success("Closed.")

@@ -72,7 +72,8 @@ TEAMS_DIR = os.path.join(CURRENT_DIR, "teams")
 os.makedirs(TEAMS_DIR, exist_ok=True)
 fast_creator.OUT_JSON = ACCOUNTS_FILE
 
-TOKEN_CACHE_TTL = 3600
+TOKEN_CACHE_TTL = 300
+TOKEN_REFRESH_INTERVAL = 300
 
 # Battle Royale Configuration (Strictly BR Mode)
 BR_MODE_ID = 1
@@ -3088,6 +3089,42 @@ async def _post_create_setup(accounts: list, region: str, clan_id: Optional[str]
     return failed_join_uids
 
 
+# =========================== WORKER SUPERVISOR ===========================
+async def ensure_workers_alive(accounts: list, team_bots: int):
+    """কোনো বট ওয়ার্কার বন্ধ বা ক্র্যাশ করলে সেটিকে ব্যাকগ্রাউন্ডে আবার চালু করে।"""
+    while True:
+        try:
+            await asyncio.sleep(10)
+            for idx, acc in enumerate(accounts):
+                if not isinstance(acc, dict):
+                    continue
+                uid = str(acc.get("uid") or "").strip()
+                pwd = str(acc.get("password") or acc.get("pass") or "").strip()
+                if not uid or not pwd:
+                    continue
+                if bot_state.is_paused(uid):
+                    continue
+                gid = f"squad_{(idx // max(1, team_bots)) + 1}"
+                existing_task = bot_state.account_workers.get(uid)
+                if existing_task is None or existing_task.done():
+                    br_engine.cache_invalidate(uid)
+                    new_task = asyncio.create_task(
+                        br_engine.account_loop_guest(
+                            uid,
+                            pwd,
+                            region_override=acc.get("region") or "BD",
+                            group_id=gid,
+                        )
+                    )
+                    bot_state.account_workers[uid] = new_task
+                    bot_state.log(f"♻️ Worker restarted in background for UID {uid}", "warning")
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            bot_state.log(f"Supervisor error: {e}", "error")
+            await asyncio.sleep(10)
+
+
 async def main():
     if "--autoload" in sys.argv:
         _mini_banner()
@@ -3157,6 +3194,15 @@ async def main():
             bot_state.account_workers[uid] = task
             await asyncio.sleep(0.35)
 
+    # ব্যাকগ্রাউন্ড টোকেন রিফ্রেশ + ওয়ার্কার সুপারভাইজার চালু
+    _accs = br_engine.load_accounts() or [
+        {"uid": c.get("uid"), "password": c.get("password"), "region": c.get("region")}
+        for c in bot_state.account_credentials.values()
+        if isinstance(c, dict) and c.get("uid") and c.get("password")
+    ]
+    refresh_task = asyncio.create_task(br_engine.background_token_refresher(_accs))
+    supervisor_task = asyncio.create_task(ensure_workers_alive(_accs, TEAM_BOTS))
+
     print_rule(" ⚡ BR RANK GLORY · All Systems Online ⚡ ", color=_NEO.VIOLET)
     last_active_ts = time.time()
     last_match_cnt = bot_state.matches_started + bot_state.total_matches
@@ -3214,6 +3260,8 @@ async def main():
                     last_active_ts = time.time()
     except (KeyboardInterrupt, asyncio.CancelledError):
         print_warning("Shutting down all bots...")
+        refresh_task.cancel()
+        supervisor_task.cancel()
         for t in list(bot_state.account_workers.values()):
             t.cancel()
         await asyncio.gather(*bot_state.account_workers.values(), return_exceptions=True)
