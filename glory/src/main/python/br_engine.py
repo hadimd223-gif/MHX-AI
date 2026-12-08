@@ -100,9 +100,9 @@ TOKEN_REFRESH_INTERVAL = 300   # ব্যাকগ্রাউন্ডে প�
 TOKEN_RETRY_DELAY = 15         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
 
 START_MATCH_INTERVAL    = 1.5
-NEW_MATCH_DELAY         = 1.5
-MAX_CONCURRENT_MATCHES  = 0
-MAX_MATCH_DURATION      = 1500    # 25m max safety cap per UDP match
+NEW_MATCH_DELAY         = 0.5
+MAX_CONCURRENT_MATCHES  = 0       # 0 = unlimited, no match cap
+MAX_MATCH_DURATION      = 3600    # 60m max safety cap per UDP match
 MATCH_IDLE_TIMEOUT      = 120.0
 EXP_REFRESH_INTERVAL    = 30.0
 EXP_REFRESH_AFTER_MATCH_DELAY = 4.0
@@ -3749,7 +3749,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         elif (time.time() - incomplete_since) >= 8.0:
                             await _trigger_squad_restart(ts, f"Member dropped ({_tcnt}/{TEAM_SIZE}) -> auto-rebuilding team")
                             break
-                        await asyncio.sleep(2.0)
+                        await asyncio.sleep(1.0)
                         continue
                     incomplete_since = None
 
@@ -4216,7 +4216,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 reconnects += 1
                 if reconnects > max_reconnects:
                     reconnects = 0
-                    await asyncio.sleep(3)
+                    await asyncio.sleep(1)
                     continue
                 await asyncio.sleep(bypass_human_reconnect_delay(reconnects))
             finally:
@@ -4842,8 +4842,8 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
                     auth_uid=str(uid),
                 )
             await run_account_worker(ad, uid, group_id=group_id, clan_override=clan_override)
-            print_warning(f"Session end {uid}, reconnect 3s")
-            await asyncio.sleep(3)
+            print_warning(f"Session end {uid}, reconnect 1s")
+            await asyncio.sleep(1)
         except asyncio.CancelledError:
             print_warning(f"Worker {uid} stopped")
             try: bot_state.update_status(str(uid), "OFFLINE")
@@ -4863,7 +4863,7 @@ async def account_loop_token(token):
                 await asyncio.sleep(15); continue
             acc_id = str(ad['account_id'])
             await run_account_worker(ad, acc_id)
-            await asyncio.sleep(3)
+            await asyncio.sleep(1)
         except asyncio.CancelledError:
             print_warning(f"Token {label} stopped"); break
         except Exception as e:

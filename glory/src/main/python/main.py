@@ -83,8 +83,8 @@ TEAM_MODE = True
 TEAM_SIZE = 4
 TEAM_BOTS = 4
 START_MATCH_INTERVAL = 1.5
-NEW_MATCH_DELAY = 1.5
-MAX_MATCH_DURATION = 1500
+NEW_MATCH_DELAY = 0.5
+MAX_MATCH_DURATION = 3600
 MATCH_IDLE_TIMEOUT = 30.0
 
 TEAM_PEER_WAIT_TIMEOUT = 25.0
@@ -415,6 +415,8 @@ import br_engine
 br_engine.set_bot_state(bot_state)
 br_engine.TEAM_SIZE = TEAM_SIZE
 br_engine.TEAM_BOTS = TEAM_BOTS
+br_engine.MAX_CONCURRENT_MATCHES = 0   # 0 = কোনো লিমিট নেই, একটার পর একটা ম্যাচ চলতেই থাকবে
+NO_MATCH_RESTART_AFTER = 300.0         # এতক্ষণ কোনো নতুন ম্যাচ না হলে সব বট রিস্টার্ট হবে
 
 
 # ==================== GLORY PERSISTENCE ====================
@@ -1879,7 +1881,7 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
 
             # Loop sending ready and match start
             while not bot_state.is_paused(uid_str):
-                await asyncio.sleep(3.0)
+                await asyncio.sleep(1.0)
                 try:
                     rdy = ready_for_game(int(account_id), key, iv, region=region)
                     if not writer.is_closing():
@@ -1945,7 +1947,7 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
 
         async def _keepalive_loop():
             while not bot_state.is_paused(uid_str):
-                await asyncio.sleep(3.0)
+                await asyncio.sleep(1.0)
                 try:
                     if writer and not writer.is_closing():
                         ka_pkt = await send_keep_alive(region)
@@ -2110,7 +2112,7 @@ async def account_loop_guest(uid: str, password: str, region_override: Optional[
 
             bot_state.log(f"✨ [AUTHENTICATED] {uid_str} ({ad.get('nickname')}) | Group: {group_id}", "success")
             await run_account_worker(ad, uid_str, region_override, clan_override, group_id=group_id)
-            await asyncio.sleep(3)
+            await asyncio.sleep(1)
 
         except asyncio.CancelledError:
             bot_state.update_status(uid_str, "OFFLINE")
@@ -3104,7 +3106,10 @@ async def ensure_workers_alive(accounts: list, team_bots: int):
                     continue
                 if bot_state.is_paused(uid):
                     continue
-                gid = f"squad_{(idx // max(1, team_bots)) + 1}"
+                _cred = bot_state.account_credentials.get(uid)
+                if not (isinstance(_cred, dict) and _cred.get("group_id")):
+                    continue   # main() এ লঞ্চ করা হয়নি এমন অ্যাকাউন্ট ছোঁয়া হবে না
+                gid = _cred.get("group_id") or f"squad_{(idx // max(1, team_bots)) + 1}"
                 existing_task = bot_state.account_workers.get(uid)
                 if existing_task is None or existing_task.done():
                     br_engine.cache_invalidate(uid)
@@ -3112,12 +3117,13 @@ async def ensure_workers_alive(accounts: list, team_bots: int):
                         br_engine.account_loop_guest(
                             uid,
                             pwd,
-                            region_override=acc.get("region") or "BD",
+                            region_override=_cred.get("region") or acc.get("region") or "BD",
+                            clan_override=_cred.get("clan"),
                             group_id=gid,
                         )
                     )
                     bot_state.account_workers[uid] = new_task
-                    bot_state.log(f"♻️ Worker restarted in background for UID {uid}", "warning")
+                    print_warning(f"♻️ Worker restarted in background for UID {uid}")
         except asyncio.CancelledError:
             break
         except Exception as e:
@@ -3206,9 +3212,11 @@ async def main():
     print_rule(" ⚡ BR RANK GLORY · All Systems Online ⚡ ", color=_NEO.VIOLET)
     last_active_ts = time.time()
     last_match_cnt = bot_state.matches_started + bot_state.total_matches
+    _flow_cnt = last_match_cnt
+    _flow_ts = time.time()
     try:
         while True:
-            await asyncio.sleep(3)
+            await asyncio.sleep(1)
 
             for uid, task in list(bot_state.account_workers.items()):
                 if task.done() and not task.cancelled() and not bot_state.is_paused(uid):
@@ -3232,16 +3240,45 @@ async def main():
                         )
 
             cur_match_cnt = bot_state.matches_started + bot_state.total_matches
+
+            # ===== CONTINUOUS MATCH FLOW GUARD =====
+            # নির্দিষ্ট সময় কোনো নতুন ম্যাচ স্টার্ট না হলে (যে অবস্থাতেই থাকুক) সব বট রিস্টার্ট করে আবার ম্যাচ চালু করে।
+            if cur_match_cnt != _flow_cnt:
+                _flow_cnt = cur_match_cnt
+                _flow_ts = time.time()
+            elif bot_state.account_workers and (time.time() - _flow_ts) > NO_MATCH_RESTART_AFTER:
+                if any(not bot_state.is_paused(u) for u in bot_state.account_workers):
+                    print_warning(f"[FLOW] {int(NO_MATCH_RESTART_AFTER)}s কোনো নতুন ম্যাচ নেই — সব বট রিস্টার্ট হচ্ছে...")
+                    _uids = list(bot_state.account_workers.keys())
+                    for _u in _uids:
+                        _t = bot_state.account_workers.get(_u)
+                        if _t and not _t.done() and not bot_state.is_paused(_u):
+                            _t.cancel()
+                    await asyncio.sleep(1.0)
+                    for _u in _uids:
+                        _c = bot_state.account_credentials.get(_u)
+                        if bot_state.is_paused(_u) or not isinstance(_c, dict) or not _c.get("password"):
+                            continue
+                        bot_state.account_workers[_u] = asyncio.create_task(
+                            br_engine.account_loop_guest(
+                                _c.get("uid") or _u,
+                                _c["password"],
+                                region_override=_c.get("region") or "BD",
+                                clan_override=_c.get("clan"),
+                                group_id=_c.get("group_id") or "default",
+                            )
+                        )
+                _flow_ts = time.time()
             any_progress = cur_match_cnt > last_match_cnt or any(
-                acc.get("status") in ("IN_TEAM", "SEARCHING", "IN_MATCH")
+                str(acc.get("status") or "").startswith(("IN_TEAM", "JOINING", "SEARCHING", "IN_MATCH"))
                 for acc in bot_state.accounts.values()
             )
             if any_progress:
                 last_active_ts = time.time()
                 last_match_cnt = cur_match_cnt
-            elif bot_state.account_workers and (time.time() - last_active_ts > 45.0):
+            elif bot_state.account_workers and (time.time() - last_active_ts > 90.0):
                 if any(not bot_state.is_paused(u) for u in bot_state.account_workers):
-                    bot_state.log("[WATCHDOG] Squad stalled at ONLINE >45s — reconnecting bots...", "warning")
+                    print_warning("[WATCHDOG] Squad stalled >90s without match/search — reconnecting bots...")
                     for uid, t in list(bot_state.account_workers.items()):
                         if not bot_state.is_paused(uid) and not t.done():
                             t.cancel()
