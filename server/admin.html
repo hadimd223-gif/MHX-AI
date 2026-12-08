@@ -240,8 +240,9 @@ code{color:#7a3b00}
   <div class="row"><input id="gdv" type="number" min="0.01" step="any" value="1" style="width:110px"><select id="gdu"><option value="d">দিন</option><option value="h">ঘণ্টা</option></select></div>
   <div class="f2">
     <div><span class="lbl">পাসওয়ার্ড / Key (ঐচ্ছিক)</span><input id="gpw" placeholder="যেমন: RAHIM2026 (খালি = অটো)" maxlength="32" style="width:100%" autocomplete="off"></div>
-    <div><span class="lbl">কতজন ব্যবহার করতে পারবে</span><input id="gus" type="number" min="1" max="10000" value="1" style="width:100%"></div>
+    <div id="gusw"><span class="lbl">কতজন ব্যবহার করতে পারবে</span><input id="gus" type="number" min="1" max="10000" value="1" style="width:100%"></div>
   </div>
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="gpub"> 🌐 পাবলিক ফ্রি পাসওয়ার্ড — যেকোনো ইউজার ব্যবহার করতে পারবে (প্রতি ফোনে মাত্র একবার; মেয়াদ শেষ হলে ওই ফোনে এই পাসওয়ার্ড আর কখনো চলবে না)</label>
   <div style="margin-top:14px"><button class="btn g" id="gmk"></button></div>
   <div class="res" id="gres"></div></div>
 <div class="card"><h2 id="hg2"></h2><p class="hint">কেউ গিল্ড UID পাঠালেই এই নাম ও বায়ো দিয়ে গেস্ট অ্যাকাউন্ট তৈরি হবে (নামের শেষে ৫টা সংখ্যা বসে)।</p>
@@ -394,18 +395,19 @@ $('#hb').onclick=openMenu;$('#mclose').onclick=()=>openPg(sessionStorage.pg||'da
 $('#hg1').innerHTML=ic('key')+' নতুন Key / পাসওয়ার্ড';$('#hg2').innerHTML=ic('user')+' গেস্ট অ্যাকাউন্টের নাম ও বায়ো';$('#hg3').innerHTML=ic('list')+' শর্টনার লিংক (Get Key)';$('#hg4').innerHTML=ic('list')+' Key তালিকা';
 $('#gmk').innerHTML=ic('plus')+' Key তৈরি';$('#gcs').innerHTML=ic('ok')+' সেভ';$('#gls').innerHTML=ic('ok')+' সেভ';
 let GT=0;
+$('#gpub').onchange=()=>{$('#gusw').style.display=$('#gpub').checked?'none':''};
 $('#gtype').onclick=e=>{const b=e.target.closest('button');if(!b)return;GT=+b.dataset.v;$('#gtype').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b))};
 $('#gpre').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#gdv').value=b.dataset.d;$('#gdu').value='d';$('#gpre').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b))};
 const fmtS=t=>t>=86400&&t%86400==0?bn(t/86400)+' দিন':t>=86400?bn(+(t/86400).toFixed(1))+' দিন':bn(+(t/3600).toFixed(1))+' ঘণ্টা';
 $('#gmk').onclick=async()=>{const v=parseFloat($('#gdv').value);if(!(v>0))return toast('মেয়াদ লিখুন');
-  try{const j=await api('glory/key',{vip:!!GT,days:$('#gdu').value=='d'?v:0,hours:$('#gdu').value=='h'?v:0,key:$('#gpw').value,uses:+$('#gus').value||1});
-    const r=$('#gres');r.innerHTML=`<div><span>${j.vip?'VIP Key':'Access Key'}</span><code data-c="${esc(j.key)}">${esc(j.key)}</code></div><div><span>মেয়াদ</span><b>${fmtS(j.secs)}</b></div><div><span>ব্যবহারকারী</span><b>${bn(j.uses)} জন</b></div>`;r.classList.add('on');
+  try{const j=await api('glory/key',{vip:!!GT,days:$('#gdu').value=='d'?v:0,hours:$('#gdu').value=='h'?v:0,key:$('#gpw').value,uses:+$('#gus').value||1,public:$('#gpub').checked});
+    const r=$('#gres');r.innerHTML=`<div><span>${j.vip?'VIP Key':'Access Key'}</span><code data-c="${esc(j.key)}">${esc(j.key)}</code></div><div><span>মেয়াদ</span><b>${fmtS(j.secs)}</b></div><div><span>ব্যবহারকারী</span><b>${j.public?'সবাই (প্রতি ফোনে ১ বার)':bn(j.uses)+' জন'}</b></div>`;r.classList.add('on');
     cp(j.key,'Key কপি হয়েছে');$('#gpw').value='';loadGlory()}catch(e){toast(e)}};
 async function loadGlory(){const j=await api('glory/get');const c=j.cfg||{};$('#gcn').value=c.name||'';$('#gcb').value=c.bio||'';$('#gcr').value=c.region||'BD';drawGk(j.keys||[]);
   const s=await api('short/get');$('#sg').value=s.glory_link||'';$('#sgv').value=s.gloryvip_link||'';$('#sgd').textContent=$('#sgd').dataset.c=s.glory_done||'';$('#sgvd').textContent=$('#sgvd').dataset.c=s.gloryvip_done||''}
 function drawGk(K){const now=Date.now()/1000;$('#gkt').innerHTML='<tr><th>Key</th><th>ধরন</th><th>মেয়াদ</th><th>ব্যবহার</th><th>অবস্থা</th><th></th></tr>'+(K.map(k=>{
-  const full=k.used>=k.uses;const st=k.dead?'<span class="bd no">শেষ</span>':full?'<span class="bd mu">ব্যবহৃত</span>':'<span class="bd ok">চালু</span>';
-  return `<tr><td><code data-c="${esc(k.key)}">${esc(k.key)}</code></td><td>${k.vip?'<span class="bd g">VIP</span>':'<span class="bd mu">সাধারণ</span>'}</td><td>${fmtS(k.secs)}</td><td>${bn(k.used)} / ${bn(k.uses)}</td><td>${st}</td>
+  const full=!k.public&&k.used>=k.uses;const st=k.dead?'<span class="bd no">শেষ</span>':full?'<span class="bd mu">ব্যবহৃত</span>':'<span class="bd ok">চালু</span>';
+  return `<tr><td><code data-c="${esc(k.key)}">${esc(k.key)}</code></td><td>${k.vip?'<span class="bd g">VIP</span>':'<span class="bd mu">সাধারণ</span>'}${k.public?' <span class="bd ok">🌐 পাবলিক</span>':''}</td><td>${fmtS(k.secs)}</td><td>${k.public?bn(k.devices)+' ফোন':bn(k.used)+' / '+bn(k.uses)}</td><td>${st}</td>
   <td style="white-space:nowrap"><button class="ic" data-c="${esc(k.key)}" title="কপি">${ic('copy')}</button><button class="ic d" data-gd="${esc(k.key)}" title="মুছুন (ইউজারও বের হবে)">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="6" class="emp">কোনো Key নেই</td></tr>')}
 document.addEventListener('click',async e=>{const d=e.target.closest('[data-gd]');if(!d)return;if(!confirm('এই Key মুছবেন? যারা এটা দিয়ে ঢুকেছে তারাও বের হয়ে যাবে।'))return;
   try{await api('glory/del',{key:d.dataset.gd});toast('মুছে ফেলা হয়েছে');loadGlory()}catch(x){toast(x)}});

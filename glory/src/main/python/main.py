@@ -2233,6 +2233,52 @@ async def _load_and_start_existing_bots() -> int:
     return started
 
 
+# ==================== MATCH TARGET (70-80 continuous matches) ====================
+DEFAULT_TARGET_MATCHES = 75
+
+
+def _get_target_matches() -> int:
+    """--matches N on the command line, else env GLORY_MATCHES, else 75."""
+    try:
+        if "--matches" in sys.argv:
+            return max(1, int(sys.argv[sys.argv.index("--matches") + 1]))
+    except Exception:
+        pass
+    try:
+        return max(1, int(os.environ.get("GLORY_MATCHES", DEFAULT_TARGET_MATCHES)))
+    except Exception:
+        return DEFAULT_TARGET_MATCHES
+
+
+def _apply_match_target(total_bots: int) -> None:
+    target = _get_target_matches()
+    cap = br_engine.apply_match_target(total_bots, target)
+    squads = max(1, (total_bots + TEAM_SIZE - 1) // TEAM_SIZE)
+    bot_state.log(
+        f"[MATCH TARGET] {total_bots} bot(s) = {squads} squad(s) -> {cap} live matches per squad "
+        f"= ~{cap * squads} matches running continuously (target {target})",
+        "success",
+    )
+
+
+def _count_saved_bots() -> int:
+    """How many bots --autoload is going to start (teams/ files first, else accounts.json)."""
+    try:
+        teams = load_all_team_files()
+        n = sum(len(t.get("accounts", [])) for t in teams)
+        if n:
+            return n
+    except Exception:
+        pass
+    try:
+        with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
+            raw = json.load(f) or []
+        return sum(1 for a in raw if isinstance(a, dict)
+                   and str(a.get("uid", "")).strip() and str(a.get("password", "")).strip())
+    except Exception:
+        return 0
+
+
 # ==================== NEON CYBER TERMINAL WIZARD (main3.py style) ====================
 def _mini_clear():
     os.system("clear" if os.name == "posix" else "cls")
@@ -3091,6 +3137,7 @@ async def _post_create_setup(accounts: list, region: str, clan_id: Optional[str]
 async def main():
     if "--autoload" in sys.argv:
         _mini_banner()
+        _apply_match_target(_count_saved_bots())
         cnt = await _load_and_start_existing_bots()
         if cnt == 0:
             print_warning("No existing accounts found to autoload.")
@@ -3128,6 +3175,7 @@ async def main():
                 for a in created_accounts
             ]
 
+        _apply_match_target(len(launch_list))
         total_squads = max(1, (len(launch_list) + TEAM_SIZE - 1) // TEAM_SIZE)
         _print_mini_box(
             "SQUAD BOOT",

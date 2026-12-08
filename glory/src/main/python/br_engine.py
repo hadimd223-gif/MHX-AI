@@ -98,7 +98,25 @@ TOKEN_CACHE_TTL = 1200
 
 START_MATCH_INTERVAL    = 1.5
 NEW_MATCH_DELAY         = 1.5
-MAX_CONCURRENT_MATCHES  = 0
+MAX_CONCURRENT_MATCHES  = 0       # per-bot live-match cap (0 = unlimited). Set automatically by apply_match_target()
+TARGET_MATCHES          = 75      # total live matches to keep running in the background (70-80)
+
+
+def apply_match_target(total_bots: int, target: int = None) -> int:
+    """Turn the TOTAL match target into the per-bot cap used by the squad gates.
+
+    Every squad (TEAM_SIZE bots) plays the same matches together, so
+    cap_per_bot == matches_per_squad and total_live == squads * cap.
+    Squads start matches back-to-back until each one reaches the cap, then hold;
+    whenever a match ends a slot frees up and a new match is started immediately,
+    so the total stays near the target (default 75).
+    """
+    global MAX_CONCURRENT_MATCHES, TARGET_MATCHES
+    if target is not None:
+        TARGET_MATCHES = max(1, int(target))
+    squads = max(1, (int(total_bots) + TEAM_SIZE - 1) // TEAM_SIZE)
+    MAX_CONCURRENT_MATCHES = max(1, round(TARGET_MATCHES / squads))
+    return MAX_CONCURRENT_MATCHES
 MAX_MATCH_DURATION      = 1500    # 25m max safety cap per UDP match
 MATCH_IDLE_TIMEOUT      = 120.0
 EXP_REFRESH_INTERVAL    = 30.0

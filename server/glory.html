@@ -126,6 +126,7 @@ try{ACC=JSON.parse(localStorage.mhxgAcc||'[]')}catch(e){}
 try{COUNT=+localStorage.mhxgCount||4}catch(e){}
 
 /* ---------- access / vip ---------- */
+function devId(){try{return String((B&&B.getDeviceId&&B.getDeviceId())||'')}catch(e){return ''}}
 function applyMe(j){ME=j;CFG=j.cfg||CFG;$('#gate').classList.remove('show');
   $('#vipBtn').classList.toggle('act',!!j.vip);$('#vipBtn').textContent=j.vip?'VIP ✓':'VIP';
   if(!j.vip&&COUNT>4)COUNT=4;drawBots()}
@@ -139,7 +140,7 @@ async function boot(){
 async function activate(vip){
   const key=(vip?$('#vk'):$('#gk')).value.trim(),er=vip?$('#ve'):$('#ge');er.textContent='';
   if(!key){er.textContent='Key লিখুন';return}
-  const isV=vip||/^GVIP-/i.test(key);const j=await api('activate',{key,vip:isV},vip?undefined:'');
+  const isV=vip||/^GVIP-/i.test(key);const j=await api('activate',{key,vip:isV,cid:devId()},vip?undefined:'');
   if(j.cheater){er.textContent='⚠ Cheater Detected';return}
   if(!j._ok){er.textContent=j.error||'Error';return}
   localStorage.mhxgTok=j.token;applyMe(j);if(isV){$('#vipOv').classList.remove('show');toast('👑 VIP চালু হয়েছে — ২৪ ঘণ্টা')}
