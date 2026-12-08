@@ -60,6 +60,14 @@ class GloryService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         running = true
         try { Py.init(this) } catch (_: Exception) {}
+        try {
+            val cm = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val req = android.net.NetworkRequest.Builder().addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED).build()
+            cm.registerNetworkCallback(req, object : android.net.ConnectivityManager.NetworkCallback() {   // keep the process on a working network
+                override fun onAvailable(n: android.net.Network) { try { cm.bindProcessToNetwork(n) } catch (_: Throwable) {} }
+            })
+        } catch (_: Throwable) {}
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mhxglory:run").apply { setReferenceCounted(false); acquire() }
         if (Build.VERSION.SDK_INT >= 26) {
@@ -68,8 +76,9 @@ class GloryService : Service() {
         }
         try {
             val w = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-            @Suppress("DEPRECATION")
-            wifi = w.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "mhxglory:wifi").apply { setReferenceCounted(false); acquire() }
+            // Android 10+: LOW_LATENCY keeps the Wi-Fi radio awake and fast while the screen is off / another game is open
+            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            wifi = w.createWifiLock(mode, "mhxglory:wifi").apply { setReferenceCounted(false); acquire() }
         } catch (_: Exception) {}
         try { goForeground("Ready") } catch (_: Throwable) { try { startForeground(7, buildNote("Ready")) } catch (_: Throwable) {} }
         pollThread = HandlerThread("glory-poll").also { it.start() }

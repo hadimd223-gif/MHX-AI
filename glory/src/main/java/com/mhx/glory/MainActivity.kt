@@ -80,6 +80,12 @@ class MainActivity : Activity() {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
         } catch (_: Exception) { "" }
+        /** Phone model / Android version / app version: shown to the admin next to the hardware id. */
+        @JavascriptInterface fun getDeviceInfo(): String = try {
+            val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
+            org.json.JSONObject().put("model", (Build.MANUFACTURER + " " + Build.MODEL).trim())
+                .put("android", Build.VERSION.RELEASE ?: "").put("app", v ?: "").toString()
+        } catch (_: Exception) { "{}" }
         @JavascriptInterface fun getDeviceId(): String {
             val aid = try { Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) } catch (_: Exception) { null }
             return if (!aid.isNullOrBlank()) "and:$aid" else "gen:" + prefs().getString("dev", null).let { it ?: java.util.UUID.randomUUID().toString().replace("-", "").also { v -> prefs().edit().putString("dev", v).apply() } }

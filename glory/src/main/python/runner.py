@@ -76,12 +76,52 @@ def init(data_dir):
     os.makedirs(data_dir, exist_ok=True)
     os.environ["GLORY_DATA_DIR"] = data_dir
     os.environ["PYTHONUNBUFFERED"] = "1"
+    _speed_boost()
     sys.stdout = _Out()
     sys.stderr = _Out()
     if data_dir not in sys.path:
         sys.path.insert(0, data_dir)
     _ready = True
     prompt()
+
+
+def _speed_boost():
+    """Many bots = many sockets. Raise the open-file limit, shrink the GC pauses and make DNS lookups quick,
+    so that every ID can keep its own connection busy at full speed."""
+    try:
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        want = hard if hard != resource.RLIM_INFINITY else 65536
+        resource.setrlimit(resource.RLIMIT_NOFILE, (min(want, 65536), hard))
+    except Exception:
+        pass
+    try:
+        import gc
+        gc.set_threshold(50000, 20, 20)     # far fewer collections while thousands of packets are handled
+    except Exception:
+        pass
+    try:
+        import socket, functools
+        if not getattr(socket, "_mhx_dns_cache", False):
+            _orig = socket.getaddrinfo
+            _cache = {}
+
+            @functools.wraps(_orig)
+            def _fast(host, port, *a, **k):          # same host is looked up once for 60 s
+                key = (host, port, a, tuple(sorted(k.items())))
+                hit = _cache.get(key)
+                now = time.time()
+                if hit and now - hit[0] < 60:
+                    return hit[1]
+                r = _orig(host, port, *a, **k)
+                if len(_cache) > 512:
+                    _cache.clear()
+                _cache[key] = (now, r)
+                return r
+            socket.getaddrinfo = _fast
+            socket._mhx_dns_cache = True
+    except Exception:
+        pass
 
 
 def prompt():
@@ -192,7 +232,7 @@ def start(guild=None):
 
 def _purge():
     for m in ("main", "br_engine", "tricks", "homor_rudp", "message_ids", "zx_reg",
-              "ZXFF_pb2", "ZXTeam_pb2", "thunderFF_pb2", "reqClan_pb2", "infoClan_pb2"):
+              "ZXFF_pb2", "ZXTeam_pb2", "thunderFF_pb2", "reqClan_pb2", "infoClan_pb2", "jwt_token_manager"):
         sys.modules.pop(m, None)
 
 
@@ -208,7 +248,7 @@ def _worker():
         zx = m.fast_creator
         zx.BASE_NAME = cfg["name"]
         zx.NAME_LEN = len(cfg["name"]) + 5
-        zx.THREADS_COUNT = 4
+        zx.THREADS_COUNT = max(4, min(8, count))     # more IDs created in parallel
         m._MINI_AUTO_BIO = cfg["bio"]
         own = list(_accounts[:count]) if len(_accounts) >= count else []
 
@@ -317,7 +357,7 @@ def clear_accounts():
     except Exception:
         pass
     for f in ("accounts.json", "accounts.json.tmp", "token_cache.json", "token_cache.json.tmp",
-              "devices.json", "devices.json.tmp"):
+              "devices.json", "devices.json.tmp", "jwt_cache.json", "jwt_cache.json.tmp"):
         try:
             os.remove(os.path.join(_data_dir, f))
         except OSError:

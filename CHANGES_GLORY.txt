@@ -1,0 +1,10 @@
+GLORY UPDATE
+1) glory/src/main/python: br_engine.py, main.py, jwt_token_manager.py (new) replaced from MHX__GLORY.zip.
+   Kept: GLORY_DATA_DIR patch (writable folder on Android) in main.py + br_engine.py, runner.py hooks.
+   Not copied (phone-only / data / shell files): accounts.json, token_cache.json, devices.json, clan_state.json, glory.json,
+   batch_glory_runner.py, *.sh, requirements.txt (pip list is already in glory/build.gradle).
+2) SPEED: runner.py (open-file limit, DNS cache, fewer GC pauses, up to 8 account-creation threads),
+   GloryService.kt (Wi-Fi LOW_LATENCY lock on Android 10+, process bound to the working network).
+3) USERS (hardware id): glory.html sends the phone id + model every 45 s; server.py keeps one row per phone (db["gdevs"]);
+   admin.html Dashboard -> "Glory Bot ইউজার" card (total / online / VIP / public / today / banned, ban + delete).
+DEPLOY: upload server/server.py (assets already embedded) AND build the new APK (version number up, else phones will not update).

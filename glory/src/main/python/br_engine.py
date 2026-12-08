@@ -3,7 +3,7 @@
 #  BR RANK GLORY BOT (Create  Invite  Accept  PK  In-Game)
 # ===================================================================
 import sys, asyncio, httpx, random, json, socket, struct, time, os, uuid
-import itertools, secrets, traceback, base64, collections, math
+import itertools, secrets, traceback, base64, collections, math, gc
 import requests, hmac, string, hashlib
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple, Any
@@ -94,35 +94,20 @@ DEVICES_FILE = os.path.join(CURRENT_DIR, "devices.json")
 CLAN_STATE_FILE = os.path.join(CURRENT_DIR, "clan_state.json")
 GLORY_FILE = os.path.join(CURRENT_DIR, "glory.json")
 TEAMS_DIR = os.path.join(CURRENT_DIR, "teams")
-TOKEN_CACHE_TTL = 1200
+# প্রতি ৫ মিনিট পর পর টোকেন রিফ্রেশ করার সেটিংস
+TOKEN_CACHE_TTL = 300          # ৫ মিনিট (৩০০ সেকেন্ড)
+TOKEN_REFRESH_INTERVAL = 300   # ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর রিফ্রেশ
+TOKEN_RETRY_DELAY = 15         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
 
-START_MATCH_INTERVAL    = 0.8
-NEW_MATCH_DELAY         = 0.8
-MAX_CONCURRENT_MATCHES  = 0       # per-bot live-match cap (0 = unlimited). Set automatically by apply_match_target()
-TARGET_MATCHES          = 72      # total live matches: all started back-to-back at the very start, then kept running together
-
-
-def apply_match_target(total_bots: int, target: int = None) -> int:
-    """Turn the TOTAL match target into the per-bot cap used by the squad gates.
-
-    Every squad (TEAM_SIZE bots) plays the same matches together, so
-    cap_per_bot == matches_per_squad and total_live == squads * cap.
-    Squads start matches back-to-back until each one reaches the cap, then hold;
-    whenever a match ends a slot frees up and a new match is started immediately,
-    so the total stays at the target (default 60).
-    """
-    global MAX_CONCURRENT_MATCHES, TARGET_MATCHES
-    if target is not None:
-        TARGET_MATCHES = max(1, int(target))
-    squads = max(1, (int(total_bots) + TEAM_SIZE - 1) // TEAM_SIZE)
-    MAX_CONCURRENT_MATCHES = max(1, round(TARGET_MATCHES / squads))
-    return MAX_CONCURRENT_MATCHES
-MAX_MATCH_DURATION      = 1500    # 25m max safety cap per UDP match
+START_MATCH_INTERVAL    = 1.5
+NEW_MATCH_DELAY         = 0.5
+MAX_CONCURRENT_MATCHES  = 0       # 0 = unlimited, no match cap
+MAX_MATCH_DURATION      = 3600    # 60m max safety cap per UDP match
 MATCH_IDLE_TIMEOUT      = 120.0
 EXP_REFRESH_INTERVAL    = 30.0
 EXP_REFRESH_AFTER_MATCH_DELAY = 4.0
 MAX_CONSECUTIVE_PARSE_FAILURES = 5
-NON_MATCH_RECONNECT_DELAY      = 0.8
+NON_MATCH_RECONNECT_DELAY      = 1.5
 
 #  Only Battle Royale
 BR_MODE_ID             = 1
@@ -743,63 +728,6 @@ async def _get_total_match_count():
     async with _match_counter_lock:
         return sum(_match_counters.values())
 
-
-# ==================== BURST START (fast ramp-up to the match target) ====================
-# At the very start the squads start matches with much shorter waits until ~TARGET_MATCHES are live,
-# then they switch back to the normal timings and everything keeps running in the background.
-BURST_ENABLED        = True
-BURST_INTERVAL       = 0.2     # start-search interval while ramping up (normal: START_MATCH_INTERVAL)
-BURST_NEW_DELAY      = 0.2     # offline delay after a match is found while ramping up (normal: NEW_MATCH_DELAY)
-BURST_SYNC_WAIT      = 0.4     # wait for squad peers while ramping up (normal: 4.0s)
-BURST_MAX_SECONDS    = 2400.0  # safety: burst mode ends after this long even if the target was not reached
-_burst = {"t0": None, "done": False}
-
-
-def _live_matches_now() -> int:
-    """Approx. matches running right now (every squad member counts the same match once)."""
-    try:
-        return int(sum(_match_counters.values()) // max(1, TEAM_SIZE))
-    except Exception:
-        return 0
-
-
-def burst_active() -> bool:
-    if not BURST_ENABLED or _burst["done"]:
-        return False
-    now = time.time()
-    if _burst["t0"] is None:
-        _burst["t0"] = now
-    if _live_matches_now() >= max(1, int(TARGET_MATCHES)) or (now - _burst["t0"]) > BURST_MAX_SECONDS:
-        _burst["done"] = True
-        try:
-            print_success(f"🚀 [BURST] 100% — {_live_matches_now()} matches started in {int(now - _burst['t0'])}s and running together in the background")
-        except Exception:
-            pass
-        return False
-    return True
-
-
-def cur_interval() -> float:
-    return BURST_INTERVAL if burst_active() else START_MATCH_INTERVAL
-
-
-def cur_new_delay() -> float:
-    return BURST_NEW_DELAY if burst_active() else NEW_MATCH_DELAY
-
-
-def cur_sync_wait() -> float:
-    return BURST_SYNC_WAIT if burst_active() else 4.0
-
-
-def bsc(x: float) -> float:
-    """Team-forming waits are cut to ~35% while the burst is running."""
-    return max(0.15, x * 0.35) if burst_active() else x
-
-
-def reset_burst() -> None:
-    _burst["t0"] = None
-    _burst["done"] = False
-
 # =========================== SQUAD STATE ===========================
 def _new_team_state():
     return {
@@ -815,6 +743,12 @@ def _new_team_state():
         "members": set(),
         "confirmed_members": set(),
         "last_accept": {},
+        # --- 12-match fix ---
+        "fix_events": None,          # লেজি asyncio.Queue: ম্যাচ পাওয়া / না-পাওয়া ইভেন্ট
+        "fix_hold_until": 0.0,       # এই সময় পর্যন্ত নতুন টিম/সার্চ শুরু হবে না
+        "fix_last_reset_at": 0.0,
+        "fix_last_fail_at": 0.0,
+        "last_restart_at": 0.0,
         "members_lock": asyncio.Lock(),
         "lock": asyncio.Lock(),
     }
@@ -822,6 +756,7 @@ def _new_team_state():
 async def _trigger_squad_restart(ts: dict, reason: str = "Squad restart"):
     async with ts["lock"]:
         ts["epoch"] = int(ts.get("epoch", 0)) + 1
+        ts["last_restart_at"] = time.time()
         ts["searching"] = False
         ts["search_started_at"] = None
         ts["team_code"] = None
@@ -931,6 +866,8 @@ def _save_token_cache(cache):
     except Exception as e: print_error(f"Cache save: {e}")
 
 def cache_get(uid):
+    if str(uid) in _FORCE_FRESH:
+        return None
     cache = _load_token_cache()
     e = cache.get(str(uid))
     if e and not e.get("token"):
@@ -1043,6 +980,7 @@ def cache_get(uid):
     return e
 
 def cache_set(uid, data):
+    _FORCE_FRESH.discard(str(uid))
     cache = _load_token_cache()
     e = dict(data)
     jitter = random.uniform(-TOKEN_CACHE_TTL * 0.20, TOKEN_CACHE_TTL * 0.20)
@@ -1054,6 +992,28 @@ def cache_invalidate(uid):
     cache = _load_token_cache()
     if str(uid) in cache:
         del cache[str(uid)]; _save_token_cache(cache)
+
+# ---- Auto token-fix ----
+# লগইন/সেশন ফেইল করলে ওই অ্যাকাউন্টের পুরনো ক্যাশ টোকেন (token_cache.json, accounts.json ও teams/*.json
+# ফallback সহ) বাতিল করা হয় এবং পরের লগইনে সরাসরি নতুন টোকেন বানানো হয়।
+_FORCE_FRESH: set = set()
+
+def _purge_account_cache(uid, ad=None):
+    ids = {str(uid)}
+    try:
+        m = getattr(bot_state, "auth_to_game_id", {}).get(str(uid))
+        if m: ids.add(str(m))
+    except Exception: pass
+    if isinstance(ad, dict):
+        for k in ("account_id", "auth_uid"):
+            if ad.get(k): ids.add(str(ad[k]))
+        try:
+            if ad.get("auth_token"): cache_invalidate(f"tok_{str(ad['auth_token'])[:20]}")
+        except Exception: pass
+    for i in ids:
+        try: cache_invalidate(i)
+        except Exception: pass
+    _FORCE_FRESH.add(str(uid))
 
 def _update_cache_profile(data, level, exp):
     try:
@@ -3004,6 +2964,58 @@ async def auto_move_loop(sock, ip, port, key_bytes, mask, state, stop_event, lab
             return
 
 
+# ---- Background match registry ----
+# সব UDP ম্যাচ এখানে ধরে রাখা হয়; ওয়ার্কার রিস্টার্ট/রিকানেক্ট/টোকেন রিফ্রেশে ম্যাচ বন্ধ হয় না,
+# ব্যাকগ্রাউন্ডে চলতেই থাকে। শুধু Stop করলে (পুরো লুপ cancel হলে) বন্ধ হয়।
+_BG_MATCHES: set = set()
+
+def spawn_bg_match(coro) -> "asyncio.Task":
+    t = asyncio.create_task(coro)
+    _BG_MATCHES.add(t)
+    t.add_done_callback(_BG_MATCHES.discard)
+    return t
+
+# ---- Resource safety (দীর্ঘ সময় চলার জন্য) ----
+MAX_LIVE_UDP_MATCHES = 80   # একসাথে সর্বোচ্চ কতগুলো ব্যাকগ্রাউন্ড ম্যাচ (সকেট/মেমোরি সুরক্ষা)
+_FD_SOFT_LIMIT = 0
+
+def _raise_fd_limit():
+    """open-file limit বাড়ায়, যাতে অনেক ম্যাচের UDP সকেট খুললে 'Too many open files' না হয়।"""
+    global _FD_SOFT_LIMIT
+    try:
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        target = hard if hard != resource.RLIM_INFINITY else 65535
+        target = min(target, 65535)
+        if soft < target:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
+        _FD_SOFT_LIMIT = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+    except Exception:
+        _FD_SOFT_LIMIT = 0
+
+def _fd_count() -> int:
+    try: return len(os.listdir("/proc/self/fd"))
+    except Exception: return -1
+
+def resources_ok() -> bool:
+    """নতুন ম্যাচ খোলার মতো জায়গা (সকেট/সংখ্যা) আছে কি না।"""
+    if len(_BG_MATCHES) >= MAX_LIVE_UDP_MATCHES: return False
+    n = _fd_count()
+    if _FD_SOFT_LIMIT > 0 and n > 0 and n > int(_FD_SOFT_LIMIT * 0.85): return False
+    return True
+
+def health_snapshot() -> str:
+    try: tasks = len(asyncio.all_tasks())
+    except Exception: tasks = -1
+    return f"live_matches={len(_BG_MATCHES)} open_fds={_fd_count()}/{_FD_SOFT_LIMIT or '?'} asyncio_tasks={tasks}"
+
+_raise_fd_limit()
+
+def cancel_all_bg_matches():
+    for t in list(_BG_MATCHES):
+        if not t.done():
+            t.cancel()
+
 async def play_game(server_ip_port, thunder, sharma, udp_key, match_code,
                     account_id, player_region, client_version, key, iv,
                     match_index, on_match_complete=None, bot_uid=None, group_id=None):
@@ -3196,7 +3208,7 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code,
             try: bot_state.increment_match(stat_uid)
             except Exception: pass
             if on_match_complete:
-                try: asyncio.create_task(on_match_complete())
+                try: spawn_bg_match(on_match_complete())
                 except Exception: pass
         anti_stop.set(); move_stop.set()
         for t in (anti_task, move_task, tick_task):
@@ -3646,6 +3658,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
     # =========== LEADER: create  invite-loop  ready  start (with auto-recovery, 4/4 full squad) ===========
     async def _team_coordinator(my_epoch: int):
         try:
+            await _fix_wait_hold(ts, my_epoch)
             # Wait strictly until ALL 4 bots (TEAM_BOTS) are connected in ts["peers"] before forming a team!
             wait_log_at = time.time()
             while _team_active["flag"]:
@@ -3677,12 +3690,12 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 async with ts["lock"]:
                     is_leader = (ts["leader_uid"] == uid_str)
                 if not is_leader:
-                    await asyncio.sleep(0.5)
+                    await asyncio.sleep(1.5)
                     continue
                 _am = await _get_match_count(uid_str)
                 if _am < MAX_CONCURRENT_MATCHES:
                     # Wait briefly (up to 4s) so squad peers finishing the same match also drop < MAX
-                    sync_wait_end = time.time() + cur_sync_wait()
+                    sync_wait_end = time.time() + 4.0
                     while _team_active["flag"] and ts.get("epoch") == my_epoch and time.time() < sync_wait_end:
                         async with ts["lock"]:
                             peer_ids = [p for p in ts["peers"].keys() if p != uid_str]
@@ -3700,7 +3713,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 if not hold_logged:
                     print_info(f"⏸️ [SQUAD] {uid_str} holding at {_am}/{MAX_CONCURRENT_MATCHES} live matches")
                     hold_logged = True
-                await asyncio.sleep(0.8)
+                await asyncio.sleep(2.0)
 
             if not _team_active["flag"] or ts.get("epoch") != my_epoch:
                 return
@@ -3709,7 +3722,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 if ts["leader_uid"] != uid_str or n < TEAM_BOTS:
                     return
 
-            await asyncio.sleep(bsc(TEAM_READY_DELAY))
+            await asyncio.sleep(TEAM_READY_DELAY)
             print_info(f"👑 [SQUAD] Forming team ({n}/{TEAM_BOTS} online) · Leader: {uid_str}")
 
             async with ts["lock"]:
@@ -3734,7 +3747,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
             except Exception as e:
                 print_error(f"[SQUAD] create_team error: {e}")
 
-            await asyncio.sleep(bsc(TEAM_CREATE_WAIT))
+            await asyncio.sleep(TEAM_CREATE_WAIT)
 
             heartbeat_stop = asyncio.Event()
             async def heartbeat_loop():
@@ -3788,7 +3801,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     await asyncio.sleep(0.2)
                 if sent_any and (cycle == 1 or cycle % 4 == 0):
                     print_info(f"📨 [SQUAD] Sent invites -> {cnt}/{TEAM_SIZE} joined (cycle #{cycle})")
-                try: await asyncio.wait_for(heartbeat_stop.wait(), timeout=bsc(TEAM_INVITE_CYCLE_WAIT))
+                try: await asyncio.wait_for(heartbeat_stop.wait(), timeout=TEAM_INVITE_CYCLE_WAIT)
                 except asyncio.TimeoutError: pass
 
             final_cnt = await _team_member_count(ts=ts)
@@ -3801,7 +3814,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     await _trigger_squad_restart(ts, f"Incomplete squad ({final_cnt}/{TEAM_SIZE}) -> auto-rebuilding team")
                 return
 
-            await asyncio.sleep(bsc(TEAM_FINAL_WAIT))
+            await asyncio.sleep(TEAM_FINAL_WAIT)
             search_logged = False
             incomplete_since = None
             while _team_active["flag"] and ts.get("epoch") == my_epoch:
@@ -3810,7 +3823,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     if MAX_CONCURRENT_MATCHES > 0 and await _get_match_count(uid_str) >= MAX_CONCURRENT_MATCHES:
                         _search_started_at["t"] = None
                         search_logged = False
-                        await asyncio.sleep(0.8)
+                        await asyncio.sleep(2.5)
                         continue
                     async with ts["lock"]:
                         if ts["leader_uid"] != uid_str: break
@@ -3821,7 +3834,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         elif (time.time() - incomplete_since) >= 8.0:
                             await _trigger_squad_restart(ts, f"Member dropped ({_tcnt}/{TEAM_SIZE}) -> auto-rebuilding team")
                             break
-                        await asyncio.sleep(0.8)
+                        await asyncio.sleep(1.0)
                         continue
                     incomplete_since = None
 
@@ -3832,7 +3845,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                             _writer_ref["w"].write(rdy); await _writer_ref["w"].drain()
                     except Exception as e:
                         if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] ready err: {e}")
-                    await asyncio.sleep(bsc(0.6))
+                    await asyncio.sleep(0.6)
                     # Re-check 4/4 right before sending start_match_team
                     if await _team_member_count(ts=ts) < TEAM_SIZE:
                         continue
@@ -3857,7 +3870,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         except Exception: pass
                 except Exception as e:
                     if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] start err: {e}")
-                try: await asyncio.wait_for(asyncio.sleep(cur_interval()), timeout=cur_interval() + 0.5)
+                try: await asyncio.wait_for(asyncio.sleep(START_MATCH_INTERVAL), timeout=START_MATCH_INTERVAL + 0.5)
                 except asyncio.TimeoutError: pass
         except asyncio.CancelledError: raise
         except Exception as e:
@@ -3865,14 +3878,15 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
 
     async def _member_match_trigger(my_epoch: int):
         try:
-            await asyncio.sleep(bsc(TEAM_READY_DELAY + TEAM_MEMBER_START_DELAY))
+            await _fix_wait_hold(ts, my_epoch)
+            await asyncio.sleep(TEAM_READY_DELAY + TEAM_MEMBER_START_DELAY)
             while _team_active["flag"] and ts.get("epoch") == my_epoch:
                 async with ts["lock"]:
                     is_ldr = (ts["leader_uid"] == uid_str)
                 _am = await _get_match_count(uid_str)
                 if not is_ldr and (MAX_CONCURRENT_MATCHES <= 0 or _am < MAX_CONCURRENT_MATCHES):
                     break
-                await asyncio.sleep(0.5 if is_ldr else 0.7)
+                await asyncio.sleep(1.5 if is_ldr else 2.0)
             if not _team_active["flag"] or ts.get("epoch") != my_epoch: return
             my_id = current_account_data.get('account_id', uid_str) if current_account_data else uid_str
             while _team_active["flag"] and ts.get("epoch") == my_epoch:
@@ -3880,11 +3894,11 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     if bot_state.is_paused(uid_str): break
                     async with ts["lock"]:
                         if ts["leader_uid"] == uid_str:
-                            await asyncio.sleep(0.5)
+                            await asyncio.sleep(1.5)
                             continue
                     if MAX_CONCURRENT_MATCHES > 0 and await _get_match_count(uid_str) >= MAX_CONCURRENT_MATCHES:
                         _search_started_at["t"] = None
-                        await asyncio.sleep(0.8)
+                        await asyncio.sleep(2.0)
                         continue
                     if await _team_member_count(ts=ts) < TEAM_SIZE:
                         await asyncio.sleep(0.35)
@@ -3900,7 +3914,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         except Exception as e:
                             if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] member ready err: {e}")
                 except Exception: pass
-                try: await asyncio.wait_for(asyncio.sleep(cur_interval()), timeout=cur_interval() + 0.5)
+                try: await asyncio.wait_for(asyncio.sleep(START_MATCH_INTERVAL), timeout=START_MATCH_INTERVAL + 0.5)
                 except asyncio.TimeoutError: pass
         except asyncio.CancelledError: raise
         except Exception: pass
@@ -4093,6 +4107,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         no_response_count = 0
                         if (now - connection_start_time) >= (MATCH_SEARCH_TIMEOUT + 30.0):
                             await _trigger_squad_restart(ts, f"Team wait >{int(MATCH_SEARCH_TIMEOUT+30)}s -> restarting squad")
+                            _fix_emit_match_fail(ts, uid_str, f"lobby stalled: team wait >{int(MATCH_SEARCH_TIMEOUT+30)}s without search")
                             raise ConnectionError("Team wait restart")
                     elif now - last_watchdog_check >= MATCH_WATCHDOG_CHECK:
                         last_watchdog_check = now
@@ -4102,6 +4117,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                             print_info(f"⏳ [SEARCH] Still searching {int(sd)}s / {int(MATCH_SEARCH_TIMEOUT)}s...")
                         if sd >= MATCH_SEARCH_TIMEOUT or search_attempts >= MAX_SEARCH_ATTEMPTS:
                             await _trigger_squad_restart(ts, f"No match in {int(MATCH_SEARCH_TIMEOUT)}s -> restarting search")
+                            _fix_emit_match_fail(ts, uid_str, f"match not found: no match in {int(sd)}s (search timeout)")
                             raise ConnectionError("Search timeout 90s - restart")
 
                     try:
@@ -4207,19 +4223,25 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                 except Exception: pass
                                 total = await _get_total_match_count()
 
-                                new_match = asyncio.create_task(play_game(
+                                _waited = 0
+                                while not resources_ok() and _waited < 120:
+                                    if _waited == 0:
+                                        print_warning(f"[RESOURCE] {health_snapshot()} — পুরনো ম্যাচ শেষ হওয়া পর্যন্ত নতুন ম্যাচ অপেক্ষায়")
+                                    await asyncio.sleep(1.0); _waited += 1
+                                new_match = spawn_bg_match(play_game(
                                     server_ip_port, thunder, sharma, udp_key, match_code,
                                     effective, current_search_region, client_version,
                                     current_key, current_iv,
                                     match_index=match_index, on_match_complete=trigger_post_match_refresh,
                                     bot_uid=uid_str, group_id=group_id))
                                 play_matches.append(new_match)
+                                _fix_emit_match_ok(ts, uid_str, str(match_code))
                                 consecutive_parse_failures = 0
                                 active_now = await _get_match_count(uid_str)
                                 try: bot_state.update_status(uid_str, "IN_MATCH", active_now)
                                 except Exception: pass
                                 _mcap = f"{active_now}/{MAX_CONCURRENT_MATCHES}" if MAX_CONCURRENT_MATCHES > 0 else f"{active_now} live"
-                                print_success(f"🎯 [MATCH FOUND] {uid_str} ({current_search_region}) -> {server_ip_port} | Match #{match_index} ({_mcap}) · Offline {cur_new_delay():.1f}s -> reload token")
+                                print_success(f"🎯 [MATCH FOUND] {uid_str} ({current_search_region}) -> {server_ip_port} | Match #{match_index} ({_mcap}) · Offline {NEW_MATCH_DELAY:.1f}s -> reload token")
 
                                 async with ts["lock"]:
                                     ts["peers"].pop(uid_str, None)
@@ -4228,7 +4250,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                     writer.close()
                                     await asyncio.wait_for(writer.wait_closed(), timeout=0.3)
                                 except Exception: pass
-                                await asyncio.sleep(cur_new_delay())
+                                await asyncio.sleep(NEW_MATCH_DELAY)
                                 reconnects = 0
                                 reconnect_count_total += 1
                                 break
@@ -4252,11 +4274,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     if 30 <= pl <= 40: continue
 
             except asyncio.CancelledError:
-                print_warning(f"[FUNC] Cancelled — cancel {len(play_matches)} UDP")
-                for m in play_matches:
-                    if not m.done(): m.cancel()
-                if play_matches:
-                    await asyncio.gather(*play_matches, return_exceptions=True)
+                print_warning(f"[FUNC] Worker restart — {len(play_matches)} ম্যাচ ব্যাকগ্রাউন্ডে চলতে থাকবে")
                 play_matches.clear()
                 if gateway_ping_task: gateway_ping_task.cancel()
                 async with ts["lock"]:
@@ -4286,9 +4304,17 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     continue
                 reconnect_count_total += 1
                 reconnects += 1
+                if reconnects >= 3:
+                    print_warning(f"[AUTO-FIX] {uid_str}: {reconnects} বার রিকানেক্ট ফেইল -> ক্যাশ টোকেন মুছে নতুন টোকেন দিয়ে চালু হচ্ছে")
+                    _purge_account_cache(current_account_data.get('auth_uid') or uid_str if isinstance(current_account_data, dict) else uid_str, current_account_data)
+                    try:
+                        _JWT_REFRESH_REQUESTS[str((current_account_data.get('auth_uid') if isinstance(current_account_data, dict) else None) or uid_str)] = f"{uid_str}: repeated reconnect failures"
+                    except Exception: pass
+                    reconnects = 0
+                    break
                 if reconnects > max_reconnects:
                     reconnects = 0
-                    await asyncio.sleep(3)
+                    await asyncio.sleep(1)
                     continue
                 await asyncio.sleep(bypass_human_reconnect_delay(reconnects))
             finally:
@@ -4311,10 +4337,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 await _team_member_leave(uid_str, ts=ts)
                 _team_active["flag"] = True
     except asyncio.CancelledError:
-        for m in play_matches:
-            if not m.done(): m.cancel()
-        if play_matches: await asyncio.gather(*play_matches, return_exceptions=True)
-        play_matches.clear()
+        play_matches.clear()   # ম্যাচ টাস্কগুলো _BG_MATCHES এ আছে, ব্যাকগ্রাউন্ডে চলবে
         raise
 
 # =========================== INFORMATIONAL ===========================
@@ -4884,6 +4907,7 @@ async def run_account_worker(ad, label, group_id=None, clan_override=None):
                 except Exception: pass
 
 async def account_loop_guest(uid, password, region_override=None, clan_override=None, group_id=None):
+    _login_fails = 0
     while True:
         try:
             print_info(f"[LOGIN] Guest {uid}...")
@@ -4896,10 +4920,14 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
                 except Exception: pass
                 break
             if not ad:
-                print_error(f"Login failed {uid}, retry 15s")
-                try: bot_state.update_status(str(uid), "ERROR")
+                _login_fails += 1
+                print_warning(f"[AUTO-FIX] Login failed {uid} (#{_login_fails}) -> পুরনো ক্যাশ টোকেন মুছে নতুন টোকেন বানানো হচ্ছে...")
+                try: bot_state.update_status(str(uid), "CONNECTING")
                 except Exception: pass
-                await asyncio.sleep(15); continue
+                _purge_account_cache(uid)
+                await refresh_all_jwt(f"login failed for {uid}")
+                await asyncio.sleep(min(0.5 * (2 ** min(_login_fails - 1, 6)), 30.0)); continue
+            _login_fails = 0
             if region_override:
                 ad['region'] = region_override
             if ad.get('account_id'):
@@ -4913,9 +4941,17 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
                     token=ad.get('token'),
                     auth_uid=str(uid),
                 )
+            _t_sess = time.time()
             await run_account_worker(ad, uid, group_id=group_id, clan_override=clan_override)
-            print_warning(f"Session end {uid}, reconnect 3s")
-            await asyncio.sleep(3)
+            _jwt_req = _JWT_REFRESH_REQUESTS.pop(str(uid), None)
+            _quick_end = (time.time() - _t_sess) < 20.0
+            if _quick_end:
+                print_warning(f"[AUTO-FIX] Session {uid} খুব তাড়াতাড়ি শেষ -> ক্যাশ টোকেন মুছে নতুন লগইন")
+                _purge_account_cache(uid, ad)
+            if _jwt_req or _quick_end:
+                await refresh_all_jwt(_jwt_req or f"session of {uid} ended early")
+            print_warning(f"Session end {uid}, reconnect 1s")
+            await asyncio.sleep(1)
         except asyncio.CancelledError:
             print_warning(f"Worker {uid} stopped")
             try: bot_state.update_status(str(uid), "OFFLINE")
@@ -4935,7 +4971,7 @@ async def account_loop_token(token):
                 await asyncio.sleep(15); continue
             acc_id = str(ad['account_id'])
             await run_account_worker(ad, acc_id)
-            await asyncio.sleep(3)
+            await asyncio.sleep(1)
         except asyncio.CancelledError:
             print_warning(f"Token {label} stopped"); break
         except Exception as e:
@@ -4953,6 +4989,471 @@ def load_accounts():
     if not accounts and FALLBACK_UID and FALLBACK_PASSWORD:
         accounts.append({"uid": FALLBACK_UID, "password": FALLBACK_PASSWORD})
     return accounts
+
+# =========================== JWT TOKEN MANAGER ===========================
+# সব অ্যাকাউন্টের JWT টোকেন একসাথে ম্যানেজ করে (jwt_token_manager.py)।
+# কোনো আইডির লগইন ফেইল / সেশন সমস্যা / ম্যাচ স্টার্ট না হলে সবগুলো আইডির JWT একসাথে রিফ্রেশ হয়।
+try:
+    from jwt_token_manager import JWTTokenManager
+except Exception as _jwt_imp_err:
+    JWTTokenManager = None
+    print(f"[JWT-GLOBAL] jwt_token_manager লোড হয়নি: {_jwt_imp_err}")
+
+jwt_manager = None
+_JWT_REFRESH_REQUESTS: dict = {}          # auth_uid -> কারণ (run_account_worker থেকে account_loop_guest এ জানানোর জন্য)
+JWT_CACHE_FILE = os.path.join(CURRENT_DIR, "jwt_cache.json")
+
+
+async def _jwt_login_for_account(acc):
+    """একটি অ্যাকাউন্টের জন্য একদম নতুন লগইন করে JWT ফেরত দেয় (পুরো সেশন ডেটা টোকেন ক্যাশেও সেভ হয়)।"""
+    uid = str(acc.get("uid") or "").strip()
+    pwd = str(acc.get("password") or acc.get("pass") or "").strip()
+    reg = str(acc.get("region") or "BD").upper()
+    if not uid or not pwd:
+        return None
+    _purge_account_cache(uid)
+    ad = await process_account_uid_pass(uid, pwd, region_hint=reg)
+    if isinstance(ad, dict) and ad.get("token"):
+        cache_set(uid, ad)
+        if ad.get("account_id"):
+            cache_set(str(ad["account_id"]), ad)
+        try: _register_credentials(ad)
+        except Exception: pass
+        return str(ad["token"])
+    return None
+
+
+def init_jwt_manager(accounts):
+    """JWT ম্যানেজার চালু করে (বা অ্যাকাউন্ট তালিকা আপডেট করে)। টোকেন ক্যাশে থাকা JWT দিয়ে সিড করা হয়।"""
+    global jwt_manager
+    if JWTTokenManager is None:
+        return None
+    accs = []
+    seen = set()
+    for a in accounts or []:
+        if not isinstance(a, dict):
+            continue
+        u = str(a.get("uid") or "").strip()
+        p = str(a.get("password") or a.get("pass") or "").strip()
+        if not u or not p or u in seen:
+            continue
+        seen.add(u)
+        accs.append({"uid": u, "password": p, "region": str(a.get("region") or "BD").upper()})
+    if jwt_manager is None:
+        jwt_manager = JWTTokenManager(
+            accs, _jwt_login_for_account,
+            cache_file=JWT_CACHE_FILE,
+            min_refresh_interval=10.0, per_account_delay=0.8, token_ttl_sec=1800.0,
+        )
+    else:
+        jwt_manager.accounts = accs
+    try:
+        tc = _load_token_cache()
+        for a in accs:
+            u = a["uid"]
+            if jwt_manager.get_jwt(u):
+                continue
+            e = tc.get(u)
+            if isinstance(e, dict) and e.get("token") and e.get("cached_at"):
+                jwt_manager._tokens[u] = {"jwt": str(e["token"]), "updated_at": float(e["cached_at"]), "status": "cached"}
+    except Exception:
+        pass
+    return jwt_manager
+
+
+def jwt_record(uid, token):
+    """অন্য কোনো পথে (যেমন শিডিউলড রিফ্রেশ) নতুন টোকেন এলে ম্যানেজারেও আপডেট রাখে।"""
+    if jwt_manager is None or not token:
+        return
+    try:
+        jwt_manager._tokens[str(uid)] = {"jwt": str(token), "updated_at": time.time(), "status": "ok"}
+        jwt_manager._save_cache()
+    except Exception:
+        pass
+
+
+async def jwt_ensure_all():
+    if jwt_manager is None:
+        return {}
+    return await jwt_manager.ensure_all_tokens()
+
+
+async def refresh_all_jwt(reason, force=False):
+    """সবগুলো আইডির JWT একসাথে রিফ্রেশ করে।"""
+    if jwt_manager is None:
+        return {}
+    try:
+        return await jwt_manager.refresh_all_jwts(reason=reason, force=force)
+    except Exception as e:
+        print_error(f"[JWT-GLOBAL] refresh error: {e}")
+        return {}
+
+
+# =========================== TOKEN AUTO-REFRESH ===========================
+_token_refresh_lock = asyncio.Lock()
+
+
+async def force_refresh_single_account(uid: str, password: str = "", region_hint: str = "BD"):
+    """পুরনো ক্যাশ ক্লিয়ার করে একদম নতুন টোকেন ও সেশন ডেটা নিয়ে আসে।"""
+    async with _token_refresh_lock:
+        uid_s = str(uid).strip()
+        existing_cred = bot_state.account_credentials.get(uid_s) or {}
+        pwd = (
+            str(password).strip()
+            or str(existing_cred.get("auth_password") or existing_cred.get("password") or "").strip()
+        )
+        reg = str(
+            region_hint
+            or existing_cred.get("region")
+            or "BD"
+        ).upper()
+
+        # accounts.json থেকে পাসওয়ার্ড না পেলে খুঁজে নেওয়া
+        if not pwd and os.path.exists(ACCOUNTS_FILE):
+            try:
+                with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
+                    accs = json.load(f)
+                    if isinstance(accs, list):
+                        for a in accs:
+                            if str(a.get("uid")) == uid_s:
+                                pwd = str(a.get("password") or a.get("pass") or "").strip()
+                                reg = str(a.get("region") or reg).upper()
+                                break
+            except Exception:
+                pass
+
+        if not pwd:
+            print_warning(f"[TOKEN-REFRESH] {uid_s} এর password পাওয়া যায়নি")
+            return None
+
+        # পুরনো ক্যাশ ইনভ্যালিডেট করে ফ্রেশ লগইন
+        cache_invalidate(uid_s)
+        acc_id_mapped = bot_state.auth_to_game_id.get(uid_s)
+        if acc_id_mapped:
+            cache_invalidate(str(acc_id_mapped))
+
+        ad = await process_account_uid_pass(uid_s, pwd, region_hint=reg)
+        if isinstance(ad, dict) and ad.get("token"):
+            cache_set(uid_s, ad)
+            if ad.get("account_id"):
+                cache_set(str(ad["account_id"]), ad)
+            _register_credentials(ad)
+            jwt_record(uid_s, ad.get("token"))
+            print_success(f"🔄 [TOKEN-REFRESH] {uid_s} (ID: {ad.get('account_id')}) এর নতুন টোকেন আপডেট হয়েছে")
+            return ad
+
+        print_warning(f"⚠️ [TOKEN-REFRESH] {uid_s} টোকেন রিফ্রেশ ব্যর্থ, {TOKEN_RETRY_DELAY}s পর আবার চেষ্টা হবে")
+        return None
+
+
+async def background_token_refresher(accounts_list: list):
+    """ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর সব অ্যাকাউন্টের টোকেন রিফ্রেশ করে।"""
+    while True:
+        try:
+            await asyncio.sleep(TOKEN_REFRESH_INTERVAL)
+            if jwt_manager is not None and jwt_manager._refresh_lock.locked():
+                continue   # গ্লোবাল JWT রিফ্রেশ চলছে, এই চক্র বাদ
+            current_accs = load_accounts() or accounts_list or []
+            if not current_accs:
+                continue
+
+            print_info(f"🔄 [TOKEN-REFRESH] {len(current_accs)}টি অ্যাকাউন্টের টোকেন রিফ্রেশ শুরু হচ্ছে...")
+            for acc in current_accs:
+                if not isinstance(acc, dict):
+                    continue
+                uid = str(acc.get("uid") or "").strip()
+                pwd = str(acc.get("password") or acc.get("pass") or "").strip()
+                reg = str(acc.get("region") or "BD").upper()
+                if not uid or not pwd:
+                    continue
+                try:
+                    refreshed = await force_refresh_single_account(uid, pwd, region_hint=reg)
+                    if isinstance(refreshed, dict) and refreshed.get("token"):
+                        cb = bot_state.refresh_callbacks.get("on_token_refreshed")
+                        if cb:
+                            await cb(uid, refreshed)
+                except Exception as e:
+                    print_error(f"[TOKEN-REFRESH] {uid} error: {e}")
+                await asyncio.sleep(1.0)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            print_error(f"[TOKEN-REFRESH] Loop error: {e}")
+            await asyncio.sleep(TOKEN_RETRY_DELAY)
+
+
+# =========================== 12-MATCH FIX ===========================
+# ১২–১৩ ম্যাচ পর "ম্যাচ পাওয়া যায়নি / Match Not Found" এ আটকে যাওয়া ঠেকাতে:
+#   • প্রতি FIX_RESET_EVERY_N_MATCHES (১০) ম্যাচে Deep State Reset
+#     (লবি/স্কোয়াড রিসেট + সকেট ক্লিন + gc.collect())
+#   • "ম্যাচ পাওয়া যায়নি" এলে আটকে না থেকে লবি রিসেট করে রিট্রাই;
+#     পরপর ৩ বার হলে JWT রিফ্রেশ + ২৬s বিরতি
+# প্রতিটি স্কোয়াডের (group_id) জন্য একটি করে রানার চলে -> start_match_fix_for_squad()
+
+FIX_RESET_EVERY_N_MATCHES = 10
+FIX_MAX_NOT_FOUND_RETRIES = 3
+FIX_EVENT_WAIT        = 240.0   # এতক্ষণ স্কোয়াড থেকে কোনো ম্যাচ-রেজাল্ট না এলে "ম্যাচ পাওয়া যায়নি" ধরা হয়
+FIX_SETTLE_SECONDS    = 4.0     # রিসেটের পর নতুন টিম/সার্চ শুরুর আগে অপেক্ষা
+FIX_RESTART_DEBOUNCE  = 10.0    # ওয়ার্কার এইমাত্র স্কোয়াড রিস্টার্ট করে থাকলে দ্বিতীয়বার করা হবে না
+FIX_LONG_PAUSE        = 26.0    # run_match_with_12_match_fix এর ২৬s বিরতির সাথে মেলানো (JWT রিফ্রেশের পর)
+FIX_JWT_DEBOUNCE      = 20.0
+
+MATCH_NOT_FOUND_KEYWORDS = (
+    "match not found",
+    "match_not_found",
+    "no match",
+    "ম্যাচ পাওয়া যায়নি",
+    "ম্যাচ খুঁজে পাওয়া যায়নি",
+    "কোনো ম্যাচ পাইতেছে না",
+    "room not found",
+    "matchmaking failed",
+)
+
+
+def is_match_not_found_error(err_text: str) -> bool:
+    if not err_text:
+        return False
+    low = str(err_text).lower()
+    return any(k in low for k in MATCH_NOT_FOUND_KEYWORDS)
+
+
+async def run_match_with_12_match_fix(
+    start_match_fn,
+    reset_lobby_state_fn,
+    cleanup_sockets_fn=None,
+    refresh_jwt_fn=None,
+    max_not_found_retries: int = FIX_MAX_NOT_FOUND_RETRIES,
+    reset_every_n_matches: int = FIX_RESET_EVERY_N_MATCHES,
+    label: str = "",
+):
+    tag = f"[{label}]" if label else ""
+    matches_done_in_streak = 0
+    not_found_streak = 0
+
+    while True:
+        if matches_done_in_streak >= reset_every_n_matches:
+            print(f"[FIX]{tag} {matches_done_in_streak} ম্যাচ পূর্ণ — Deep State Reset চলছে...")
+            await reset_lobby_state_fn()
+            if cleanup_sockets_fn:
+                await cleanup_sockets_fn()
+            gc.collect()
+            matches_done_in_streak = 0
+            await asyncio.sleep(15)
+
+        try:
+            result = await start_match_fn()
+            ok = bool(result.get("ok")) if isinstance(result, dict) else bool(result)
+            err_msg = str(result.get("error", "")) if isinstance(result, dict) else ""
+
+            if ok:
+                matches_done_in_streak += 1
+                not_found_streak = 0
+                await asyncio.sleep(3)
+                continue
+
+            if is_match_not_found_error(err_msg):
+                not_found_streak += 1
+                print(
+                    f"[FIX]{tag} ম্যাচ পাওয়া যায়নি (#{not_found_streak}) -> "
+                    f"লবি স্টেট রিসেট করে আবার চেষ্টা করা হচ্ছে..."
+                )
+                await reset_lobby_state_fn()
+                if cleanup_sockets_fn:
+                    await cleanup_sockets_fn()
+
+                if not_found_streak >= max_not_found_retries:
+                    print(f"[FIX]{tag} বারবার ম্যাচ পাওয়া যায়নি — ২৬s বিরতি ও স্টেট ফ্রেশ করা হচ্ছে...")
+                    if refresh_jwt_fn:
+                        await refresh_jwt_fn()
+                    not_found_streak = 0
+                    matches_done_in_streak = 0
+                    await asyncio.sleep(26)
+                else:
+                    await asyncio.sleep(8 * not_found_streak)
+            else:
+                await reset_lobby_state_fn()
+                await asyncio.sleep(6)
+
+        except Exception as e:
+            if is_match_not_found_error(str(e)):
+                not_found_streak += 1
+                await reset_lobby_state_fn()
+                await asyncio.sleep(8)
+            else:
+                await reset_lobby_state_fn()
+                await asyncio.sleep(6)
+
+
+# ---------- ওয়ার্কার -> রানার ইভেন্ট ----------
+def _fix_queue(ts: dict) -> "asyncio.Queue":
+    q = ts.get("fix_events")
+    if q is None:
+        q = asyncio.Queue(maxsize=128)
+        ts["fix_events"] = q
+    return q
+
+
+def _fix_push(ts: dict, ev: dict) -> None:
+    try:
+        q = _fix_queue(ts)
+        while q.full():
+            try: q.get_nowait()
+            except Exception: break
+        q.put_nowait(ev)
+    except Exception:
+        pass
+
+
+def _fix_emit_match_ok(ts: dict, uid, match_code: str = "") -> None:
+    """ম্যাচ পাওয়া গেলে ডাকা হয়। একই ম্যাচের জন্য স্কোয়াডের সব বট প্যাকেট পায়,
+    তাই শুধু লিডারের ইভেন্টটাই গোনা হয় (নইলে ১ ম্যাচ = ৪ গোনা হতো)।"""
+    ldr = ts.get("leader_uid")
+    if ldr is not None and str(ldr) != str(uid):
+        return
+    _fix_push(ts, {"ok": True, "error": "", "uid": str(uid), "at": time.time(), "match": match_code})
+
+
+def _fix_emit_match_fail(ts: dict, uid, error: str) -> None:
+    now = time.time()
+    if now - float(ts.get("fix_last_fail_at", 0.0)) < 5.0:   # ৪ বট একসাথে টাইমআউট হলে একবারই
+        return
+    ts["fix_last_fail_at"] = now
+    _fix_push(ts, {"ok": False, "error": str(error), "uid": str(uid), "at": now})
+
+
+async def _fix_wait_hold(ts: dict, my_epoch: Optional[int] = None) -> None:
+    """রিসেটের পর হোল্ড চলাকালে নতুন টিম/সার্চ শুরু না করে অপেক্ষা করে।"""
+    while True:
+        left = float(ts.get("fix_hold_until", 0.0)) - time.time()
+        if left <= 0:
+            return
+        if my_epoch is not None and ts.get("epoch") != my_epoch:
+            return
+        await asyncio.sleep(min(0.5, left))
+
+
+# ---------- বিদ্যমান ফাংশনের সাথে কানেকশন ----------
+async def fix_reset_lobby_state(group_id, reason: str = "reset") -> None:
+    """লবি/স্কোয়াড রিসেট: বিদ্যমান _trigger_squad_restart (epoch বাড়ায় -> সব ওয়ার্কার রিকানেক্ট
+    করে টিম নতুন করে বানায়) + পুরনো লবি স্টেট ও স্কোয়াড-নেভ স্টেট পরিষ্কার।"""
+    gid = str(group_id or "default")
+    ts = _get_team_state(gid)
+    if (time.time() - float(ts.get("last_restart_at", 0.0))) >= FIX_RESTART_DEBOUNCE:
+        await _trigger_squad_restart(ts, f"[FIX] লবি/স্কোয়াড রিসেট ({reason})")
+    async with ts["lock"]:
+        ts["searching"] = False
+        ts["search_started_at"] = None
+        ts["team_code"] = None
+        ts["pk_code"] = None
+        ts["last_accept"] = {}
+        now = time.time()
+        ts["fix_last_reset_at"] = now
+        ts["fix_hold_until"] = now + FIX_SETTLE_SECONDS
+    _SQUAD_NAV_STATES.pop(gid, None)   # আগের ম্যাচের leader_pos / damage / homer স্টেট ঝেড়ে ফেলা
+
+
+async def fix_cleanup_sockets(group_id) -> None:
+    """সকেট ক্লিন: স্কোয়াডের TCP লবি সকেট বন্ধ (ওয়ার্কার নিজে নতুন সকেটে রিকানেক্ট করবে),
+    DNS ক্যাশ ও ০-কাউন্টের পুরনো এন্ট্রি পরিষ্কার। চলমান UDP ম্যাচ ছোঁয়া হয় না।"""
+    gid = str(group_id or "default")
+    ts = _get_team_state(gid)
+    async with ts["lock"]:
+        peers = list(ts["peers"].items())
+    for puid, info in peers:
+        w = info.get("writer") if isinstance(info, dict) else None
+        if w is not None:
+            try:
+                if not w.is_closing():
+                    w.close()
+            except Exception:
+                pass
+        try: bot_state.close_writers_for_account(puid)
+        except Exception: pass
+    _DNS_CACHE.clear()
+    async with _match_counter_lock:
+        for k in [k for k, v in _match_counters.items() if v <= 0]:
+            _match_counters.pop(k, None)
+
+
+_fix_last_jwt_at = 0.0
+
+
+async def fix_refresh_jwt(group_id, reason: str = "match not found") -> None:
+    """বিদ্যমান refresh_all_jwt (সব আইডির JWT একসাথে) + রানারের ২৬s বিরতিতে ওয়ার্কারদেরও হোল্ড।"""
+    global _fix_last_jwt_at
+    if (time.time() - _fix_last_jwt_at) >= FIX_JWT_DEBOUNCE:
+        _fix_last_jwt_at = time.time()
+        await refresh_all_jwt(f"[FIX] {reason} [{group_id}]", force=True)
+    ts = _get_team_state(group_id)
+    ts["fix_hold_until"] = max(float(ts.get("fix_hold_until", 0.0)), time.time() + FIX_LONG_PAUSE)
+
+
+# ---------- স্কোয়াডভিত্তিক রানার ----------
+_FIX_TASKS: Dict[str, "asyncio.Task"] = {}
+
+
+def start_match_fix_for_squad(group_id) -> "asyncio.Task":
+    """একটি স্কোয়াডের জন্য run_match_with_12_match_fix চালু করে (আগে থেকে চললে সেটাই ফেরত দেয়)।"""
+    gid = str(group_id or "default")
+    old = _FIX_TASKS.get(gid)
+    if old is not None and not old.done():
+        return old
+    ts = _get_team_state(gid)
+
+    async def _start_match_fn():
+        # স্কোয়াডের পরবর্তী ম্যাচ-রেজাল্টের জন্য অপেক্ষা: {"ok": True} = ম্যাচ পাওয়া গেছে,
+        # {"ok": False, "error": ...} = পাওয়া যায়নি / লবি আটকে গেছে।
+        q = _fix_queue(ts)
+        deadline = time.time() + FIX_EVENT_WAIT
+        while True:
+            uids = list(ts.get("known_uids", ()))
+            if uids and all(bot_state.is_paused(u) for u in uids):
+                deadline = time.time() + FIX_EVENT_WAIT      # সব বট Pause থাকলে ঘড়ি থামানো
+            left = deadline - time.time()
+            if left <= 0:
+                return {"ok": False,
+                        "error": f"match not found: {int(FIX_EVENT_WAIT)}s কোনো ম্যাচ রেজাল্ট আসেনি"}
+            try:
+                ev = await asyncio.wait_for(q.get(), timeout=min(left, 5.0))
+            except asyncio.TimeoutError:
+                continue
+            if float(ev.get("at", 0.0)) < float(ts.get("fix_last_reset_at", 0.0)):
+                continue    # রিসেটের আগের পুরনো ইভেন্ট
+            return ev
+
+    async def _reset():
+        await fix_reset_lobby_state(gid)
+
+    async def _cleanup():
+        await fix_cleanup_sockets(gid)
+
+    async def _jwt():
+        await fix_refresh_jwt(gid)
+
+    async def _runner():
+        while True:
+            try:
+                await run_match_with_12_match_fix(
+                    _start_match_fn, _reset, _cleanup, _jwt, label=gid,
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                print_error(f"[FIX][{gid}] রানার ক্র্যাশ ({e}) — ৫s পর আবার চালু")
+                await asyncio.sleep(5)
+
+    t = asyncio.create_task(_runner())
+    _FIX_TASKS[gid] = t
+    print_success(f"[FIX] 12-match fix চালু -> স্কোয়াড {gid} (প্রতি {FIX_RESET_EVERY_N_MATCHES} ম্যাচে Deep Reset)")
+    return t
+
+
+def stop_all_match_fix() -> None:
+    for t in list(_FIX_TASKS.values()):
+        if not t.done():
+            t.cancel()
+    _FIX_TASKS.clear()
+
 
 # =========================== MAIN ===========================
 async def main():
@@ -5040,10 +5541,16 @@ async def main():
             t = asyncio.create_task(account_loop_guest(u, acc["password"], group_id=_gid))
             bot_state.account_workers[u] = t
 
+    _refresher_task = asyncio.create_task(background_token_refresher(_accs))
+    for _gi in range(max(1, (len(_accs) + TEAM_BOTS - 1) // TEAM_BOTS)):
+        start_match_fix_for_squad(f"squad_{_gi + 1}")     # 12-match fix (প্রতি স্কোয়াডে একটি)
+
     try:
         while True: await asyncio.sleep(1)
     except (KeyboardInterrupt, asyncio.CancelledError):
         print_warning("Shutting down...")
+        stop_all_match_fix()
+        _refresher_task.cancel()
         for t in list(bot_state.account_workers.values()): t.cancel()
         await asyncio.gather(*bot_state.account_workers.values(), return_exceptions=True)
         print_success("Closed.")

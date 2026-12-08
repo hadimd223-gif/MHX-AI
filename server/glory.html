@@ -139,20 +139,21 @@ try{COUNT=+localStorage.mhxgCount||4}catch(e){}
 
 /* ---------- access / vip ---------- */
 function devId(){try{return String((B&&B.getDeviceId&&B.getDeviceId())||'')}catch(e){return ''}}
+function devInfo(){try{return JSON.parse((B&&B.getDeviceInfo&&B.getDeviceInfo())||'{}')}catch(e){return {}}}
 function applyMe(j){ME=j;CFG=j.cfg||CFG;$('#gate').classList.remove('show');
   $('#vipBtn').classList.toggle('act',!!j.vip);$('#vipBtn').textContent=j.vip?'VIP ✓':'VIP';
   if(!j.vip&&COUNT>4)COUNT=4;drawBots()}
 async function boot(){
   if(!B){document.body.insertAdjacentHTML('beforeend','<div class="ov show"><div class="card box"><h2>MHX GLORY BOT</h2><p>এই পেজ শুধু MHX GLORY BOT অ্যাপের ভেতরে কাজ করে।</p></div></div>');return}
   B.init();drawAcc();drawBots();
-  if(localStorage.mhxgTok){const j=await api('me');if(j._ok)applyMe(j);else if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}else{$('#gate').classList.add('show');$('#ge').textContent='সার্ভারে কানেক্ট হচ্ছে না'}}
+  if(localStorage.mhxgTok){const j=await api('me',{cid:devId(),dev:devInfo()});if(j._ok)applyMe(j);else if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}else{$('#gate').classList.add('show');$('#ge').textContent='সার্ভারে কানেক্ট হচ্ছে না'}}
   setInterval(poll,700);poll();
-  setInterval(async()=>{if(!localStorage.mhxgTok)return;const j=await api('me');if(j._ok){const was=ME&&ME.vip;ME=j;if(was&&!j.vip){COUNT=4;drawBots();$('#vipBtn').classList.remove('act');$('#vipBtn').textContent='VIP'}}else if(j._s==401){B.command('stop');localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}},60000)
+  setInterval(async()=>{if(!localStorage.mhxgTok)return;const j=await api('me',{cid:devId(),dev:devInfo()});if(j._ok){const was=ME&&ME.vip;ME=j;if(was&&!j.vip){COUNT=4;drawBots();$('#vipBtn').classList.remove('act');$('#vipBtn').textContent='VIP'}}else if(j._s==401){B.command('stop');localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}},45000)
 }
 async function activate(vip){
   const key=(vip?$('#vk'):$('#gk')).value.trim(),er=vip?$('#ve'):$('#ge');er.textContent='';
   if(!key){er.textContent='Key লিখুন';return}
-  const isV=vip||/^GVIP-/i.test(key);const j=await api('activate',{key,vip:isV,cid:devId()},vip?undefined:'');
+  const isV=vip||/^GVIP-/i.test(key);const j=await api('activate',{key,vip:isV,cid:devId(),dev:devInfo()},vip?undefined:'');
   if(j.cheater){er.textContent='⚠ Cheater Detected';return}
   if(!j._ok){er.textContent=j.error||'Error';return}
   localStorage.mhxgTok=j.token;applyMe(j);if(isV){$('#vipOv').classList.remove('show');toast('👑 VIP চালু হয়েছে — ২৪ ঘণ্টা')}
@@ -199,7 +200,7 @@ function poll(){let j;try{j=JSON.parse(B.logs(LAST))}catch(e){return}
 
 /* every start first asks the server: the plan decides 4 / 8 / 12 */
 async function prep(){
-  const j=await api('check',{count:COUNT});
+  const j=await api('check',{count:COUNT,cid:devId()});
   if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show');return false}
   if(!j._ok){toast(j.error||'Error');return false}
   CFG=j.cfg||CFG;B.configure(JSON.stringify(ACC),COUNT,JSON.stringify(CFG));return true}

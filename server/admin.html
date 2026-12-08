@@ -140,7 +140,11 @@ code{color:#7a3b00}
   </div>
   <div id="main">
     <div class="ptop"><button class="hb" id="hb" aria-label="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="pt"><h1 id="ptt">Dashboard</h1><small id="pts">Overview of your platform</small></div><button class="btn gh sm" id="rf"></button><div class="av">A</div></div>
-    <section class="pg" id="pg-dash" data-t="Dashboard" data-s="Overview of your platform" hidden><div class="st" id="st"></div></section><section class="pg" id="pg-uid" data-t="User ID" data-s="নতুন ইউজার আইডি তৈরি" hidden><div class="card"><h2 id="h1"></h2><p class="hint">মেয়াদ ইউজারের প্রথম লগইন থেকে শুরু হয়।</p>
+    <section class="pg" id="pg-dash" data-t="Dashboard" data-s="Overview of your platform" hidden><div class="st" id="st"></div>
+<div class="card" id="gucard" style="margin-top:14px"><div class="hd"><h2>📱 Glory Bot ইউজার (হার্ডওয়্যার আইডি)</h2><input id="q3" placeholder="আইডি, মডেল বা IP খুঁজুন…"><button class="btn gh sm" id="gur" type="button">↻ রিফ্রেশ</button></div>
+<p class="hint">যারা MHX GLORY BOT অ্যাপে ঢুকেছে — সাধারণ Key, VIP Key বা পাবলিক পাসওয়ার্ড, সবাই এখানে আসবে। প্রতিটি ফোনের নিজস্ব হার্ডওয়্যার আইডি আছে, তাই একই ফোন দুইবার গোনা হয় না। <span id="gunote"></span></p>
+<div class="st" id="gust"></div>
+<div class="tbl" style="margin-top:12px"><table id="gut" style="min-width:860px"></table></div></div></section><section class="pg" id="pg-uid" data-t="User ID" data-s="নতুন ইউজার আইডি তৈরি" hidden><div class="card"><h2 id="h1"></h2><p class="hint">মেয়াদ ইউজারের প্রথম লগইন থেকে শুরু হয়।</p>
       <span class="lbl">মেয়াদ (দিন)</span>
       <div class="pre" data-t="ud"><button data-d="7">৭</button><button data-d="30" class="on">৩০</button><button data-d="90">৯০</button><button data-d="180">১৮০</button><button data-d="365">৩৬৫</button></div>
       <input id="ud" type="number" min="1" value="30" style="width:120px">
@@ -282,7 +286,7 @@ document.querySelectorAll('.pre').forEach(g=>g.onclick=e=>{const b=e.target.clos
 ['ud','vd'].forEach(i=>$('#'+i).oninput=e=>document.querySelector(`[data-t=${i}]`).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.d==e.target.value)));
 const cp=(t,m)=>navigator.clipboard.writeText(t).then(()=>toast(m||'কপি হয়েছে'));
 document.addEventListener('click',e=>{const c=e.target.closest('[data-c]');if(c)cp(c.dataset.c)});
-async function load(){D=await api('list');draw();try{await loadApks();await loadGh();await loadShort();await loadPre();await loadShared()}catch(e){}}
+async function load(){D=await api('list');draw();try{await loadApks();await loadGh();await loadShort();await loadPre();await loadShared()}catch(e){}loadGU()}
 function draw(){const now=Date.now(),U=Object.entries(D.users||{}),V=Object.entries(D.vip||{});
   const act=U.filter(([,u])=>!u.expires||u.expires*1000>now).length,vip=U.filter(([,u])=>u.vip_until*1000>now).length,free=V.filter(([,v])=>!v.used_by).length;
   $('#st').innerHTML=[['মোট ইউজার',U.length,'#7c5cff'],['সক্রিয় ইউজার',act,'#7be0a4'],['VIP ইউজার',vip,'#ffc08f'],['অব্যবহৃত Key',free,'#ff9aa8']].map(([l,n,c])=>`<div class="s" style="--c:${c}"><b>${bn(n)}</b><span>${l}</span></div>`).join('');
@@ -413,4 +417,24 @@ document.addEventListener('click',async e=>{const d=e.target.closest('[data-gd]'
   try{await api('glory/del',{key:d.dataset.gd});toast('মুছে ফেলা হয়েছে');loadGlory()}catch(x){toast(x)}});
 $('#gcs').onclick=async()=>{try{await api('glory/cfg',{name:$('#gcn').value,bio:$('#gcb').value,region:$('#gcr').value});$('#gcst').textContent='✓ সেভ হয়েছে';toast('সেভ হয়েছে');loadGlory()}catch(e){$('#gcst').textContent=e}};
 $('#gls').onclick=async()=>{try{await api('short/save',{glory_link:$('#sg').value,gloryvip_link:$('#sgv').value});$('#glst').textContent='✓ সেভ হয়েছে';toast('শর্টনার সেভ হয়েছে')}catch(e){$('#glst').textContent=e}};
+
+/* ===== GLORY BOT users (hardware ids) on the dashboard ===== */
+let GU={summary:{},users:[]};
+const ago=t=>{if(!t)return '—';const s=Math.max(0,Date.now()/1000-t);return s<60?'এইমাত্র':s<3600?bn(Math.floor(s/60))+' মি আগে':s<86400?bn(Math.floor(s/3600))+' ঘ আগে':bn(Math.floor(s/86400))+' দিন আগে'};
+async function loadGU(){try{GU=await api('glory/users');drawGU()}catch(e){$('#gunote').textContent='(লোড হয়নি: '+e+')'}}
+function drawGU(){const S=GU.summary||{};
+  $('#gust').innerHTML=[['মোট ফোন (হার্ডওয়্যার আইডি)',S.total||0,'#7c5cff'],['এখন অনলাইন',S.online||0,'#12a150'],['মেয়াদ চালু',S.active||0,'#7be0a4'],['VIP',S.vip||0,'#ffc08f'],['পাবলিক পাসওয়ার্ডে',S.public||0,'#6ab7ff'],['আজ নতুন',S.today||0,'#ff9aa8'],['ব্লকড',S.banned||0,'#e11d48']].map(([l,n,c])=>`<div class="s" style="--c:${c}"><b>${bn(n)}</b><span>${l}</span></div>`).join('');
+  const q=($('#q3').value||'').trim().toLowerCase();
+  const rows=(GU.users||[]).filter(u=>!q||[u.cid,u.model,u.ip,u.key].some(x=>String(x||'').toLowerCase().includes(q)));
+  $('#gut').innerHTML='<tr><th>অবস্থা</th><th>হার্ডওয়্যার আইডি</th><th>ফোন</th><th>ধরন</th><th>মেয়াদ শেষ</th><th>লগইন / রান</th><th>প্রথম / শেষ দেখা</th><th>IP</th><th></th></tr>'+
+  (rows.map(u=>{const st=u.banned?'<span class="bd no">ব্লকড</span>':u.online?'<span class="bd ok">● অনলাইন</span>':u.active?'<span class="bd mu">অফলাইন</span>':'<span class="bd mu">মেয়াদ শেষ</span>';
+    const kind=(u.vip?'<span class="bd g">VIP</span> ':'')+(u.kind=='public'?'🌐 পাবলিক':'🔑 Key');
+    return `<tr><td>${st}</td><td><code data-c="${esc(u.cid)}" title="কপি">${esc(u.cid)}</code></td><td>${esc(u.model||'—')}<br><small style="color:var(--mu)">Android ${esc(u.android||'?')} · v${esc(u.app||'?')}</small></td><td>${kind}<br><small style="color:var(--mu)">${esc(u.key||'')}</small></td><td>${u.until?f(u.until):'—'}</td><td>${bn(u.logins)} / ${bn(u.runs)}${u.bots?' · '+bn(u.bots)+' বট':''}</td><td>${ago(u.first)}<br><small style="color:var(--mu)">${ago(u.last)}</small></td><td><small>${esc(u.ip||'')}</small></td>
+    <td style="white-space:nowrap"><button class="ic" data-gu="${u.banned?'unban':'ban'}" data-cid="${esc(u.cid)}" title="${u.banned?'আনব্লক':'ব্লক'}">${u.banned?'✔':'🚫'}</button><button class="ic d" data-gu="del" data-cid="${esc(u.cid)}" title="তালিকা থেকে মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="9" class="emp">এখনো কেউ লগইন করেনি</td></tr>');
+  $('#gunote').textContent='(প্রতি ৩০ সেকেন্ডে নিজে থেকে আপডেট হয়)'}
+$('#q3').oninput=drawGU;$('#gur').onclick=()=>loadGU().then(()=>toast('রিফ্রেশ হয়েছে'));
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-gu]');if(!b)return;const act=b.dataset.gu,cid=b.dataset.cid;
+  if(act=='del'&&!confirm('এই ফোন তালিকা থেকে মুছবেন?'))return;if(act=='ban'&&!confirm('এই ফোন ব্লক করবেন? সে লগআউট হবে এবং আর ঢুকতে পারবে না।'))return;
+  try{await api('glory/ucmd',{cid,act});await loadGU();toast('সম্পন্ন')}catch(x){toast(x)}});
+setInterval(()=>{if(!document.hidden&&!$('#app').hidden)loadGU()},30000);
 </script></body></html>
