@@ -859,6 +859,8 @@ def _save_token_cache(cache):
     except Exception as e: print_error(f"Cache save: {e}")
 
 def cache_get(uid):
+    if str(uid) in _FORCE_FRESH:
+        return None
     cache = _load_token_cache()
     e = cache.get(str(uid))
     if e and not e.get("token"):
@@ -971,6 +973,7 @@ def cache_get(uid):
     return e
 
 def cache_set(uid, data):
+    _FORCE_FRESH.discard(str(uid))
     cache = _load_token_cache()
     e = dict(data)
     jitter = random.uniform(-TOKEN_CACHE_TTL * 0.20, TOKEN_CACHE_TTL * 0.20)
@@ -982,6 +985,28 @@ def cache_invalidate(uid):
     cache = _load_token_cache()
     if str(uid) in cache:
         del cache[str(uid)]; _save_token_cache(cache)
+
+# ---- Auto token-fix ----
+# লগইন/সেশন ফেইল করলে ওই অ্যাকাউন্টের পুরনো ক্যাশ টোকেন (token_cache.json, accounts.json ও teams/*.json
+# ফallback সহ) বাতিল করা হয় এবং পরের লগইনে সরাসরি নতুন টোকেন বানানো হয়।
+_FORCE_FRESH: set = set()
+
+def _purge_account_cache(uid, ad=None):
+    ids = {str(uid)}
+    try:
+        m = getattr(bot_state, "auth_to_game_id", {}).get(str(uid))
+        if m: ids.add(str(m))
+    except Exception: pass
+    if isinstance(ad, dict):
+        for k in ("account_id", "auth_uid"):
+            if ad.get(k): ids.add(str(ad[k]))
+        try:
+            if ad.get("auth_token"): cache_invalidate(f"tok_{str(ad['auth_token'])[:20]}")
+        except Exception: pass
+    for i in ids:
+        try: cache_invalidate(i)
+        except Exception: pass
+    _FORCE_FRESH.add(str(uid))
 
 def _update_cache_profile(data, level, exp):
     try:
@@ -4226,6 +4251,11 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     continue
                 reconnect_count_total += 1
                 reconnects += 1
+                if reconnects >= 3:
+                    print_warning(f"[AUTO-FIX] {uid_str}: {reconnects} বার রিকানেক্ট ফেইল -> ক্যাশ টোকেন মুছে নতুন টোকেন দিয়ে চালু হচ্ছে")
+                    _purge_account_cache(current_account_data.get('auth_uid') or uid_str if isinstance(current_account_data, dict) else uid_str, current_account_data)
+                    reconnects = 0
+                    break
                 if reconnects > max_reconnects:
                     reconnects = 0
                     await asyncio.sleep(1)
@@ -4821,6 +4851,7 @@ async def run_account_worker(ad, label, group_id=None, clan_override=None):
                 except Exception: pass
 
 async def account_loop_guest(uid, password, region_override=None, clan_override=None, group_id=None):
+    _login_fails = 0
     while True:
         try:
             print_info(f"[LOGIN] Guest {uid}...")
@@ -4833,10 +4864,13 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
                 except Exception: pass
                 break
             if not ad:
-                print_error(f"Login failed {uid}, retry 15s")
-                try: bot_state.update_status(str(uid), "ERROR")
+                _login_fails += 1
+                print_warning(f"[AUTO-FIX] Login failed {uid} (#{_login_fails}) -> পুরনো ক্যাশ টোকেন মুছে নতুন টোকেন বানানো হচ্ছে...")
+                try: bot_state.update_status(str(uid), "CONNECTING")
                 except Exception: pass
-                await asyncio.sleep(15); continue
+                _purge_account_cache(uid)
+                await asyncio.sleep(min(0.5 * _login_fails, 4.0)); continue
+            _login_fails = 0
             if region_override:
                 ad['region'] = region_override
             if ad.get('account_id'):
@@ -4850,7 +4884,11 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
                     token=ad.get('token'),
                     auth_uid=str(uid),
                 )
+            _t_sess = time.time()
             await run_account_worker(ad, uid, group_id=group_id, clan_override=clan_override)
+            if time.time() - _t_sess < 20.0:
+                print_warning(f"[AUTO-FIX] Session {uid} খুব তাড়াতাড়ি শেষ -> ক্যাশ টোকেন মুছে নতুন লগইন")
+                _purge_account_cache(uid, ad)
             print_warning(f"Session end {uid}, reconnect 1s")
             await asyncio.sleep(1)
         except asyncio.CancelledError:
