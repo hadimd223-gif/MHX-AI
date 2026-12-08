@@ -53,6 +53,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun configure(accountsJson: String, count: Int, cfg: String) { Py.configure(accountsJson, count, cfg) }
         @JavascriptInterface fun command(text: String) { GloryService.ensure(this@MainActivity); if (text.trim().all { it.isDigit() }) runOnUiThread { needBattery() }; Py.command(text) }
         @JavascriptInterface fun start() { GloryService.ensure(this@MainActivity); runOnUiThread { needBattery() }; Py.start() }
+        @JavascriptInterface fun clearAccounts(): String = Py.clearAccounts()
         @JavascriptInterface fun isBatteryOk(): Boolean = batteryOk()
         @JavascriptInterface fun logs(since: Int): String = Py.logs(since)
         @JavascriptInterface fun status(): String = Py.status()

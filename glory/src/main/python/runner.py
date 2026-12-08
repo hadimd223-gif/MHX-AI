@@ -301,3 +301,34 @@ def restart():
         start(g)
     else:
         prompt()
+
+
+def clear_accounts():
+    """Red button: deletes every saved account (generated guest accounts, own accounts, token/device caches, squad files).
+    The next Guild UID creates brand-new accounts. Refused while the bots are running."""
+    global _accounts
+    if _state in ("RUNNING", "STOPPING"):
+        return "busy"
+    import shutil
+    n = 0
+    try:
+        for a in json.load(open(os.path.join(_data_dir, "accounts.json"), encoding="utf-8")) or []:
+            n += 1
+    except Exception:
+        pass
+    for f in ("accounts.json", "accounts.json.tmp", "token_cache.json", "token_cache.json.tmp",
+              "devices.json", "devices.json.tmp"):
+        try:
+            os.remove(os.path.join(_data_dir, f))
+        except OSError:
+            pass
+    td = os.path.join(_data_dir, "teams")
+    try:
+        if os.path.isdir(td):
+            shutil.rmtree(td, ignore_errors=True)
+        os.makedirs(td, exist_ok=True)
+    except Exception:
+        pass
+    _accounts = []
+    sys_msg("All saved accounts deleted (%d). New accounts will be generated when you send a Guild UID." % n)
+    return "ok:%d" % n

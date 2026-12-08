@@ -38,6 +38,15 @@ object Py {
         worker.execute { try { runner().callAttr("command", text) } catch (_: Exception) {} }
     }
 
+    /** Red button: wipes every saved account (files + remembered list). Returns "ok:<n>" or "busy". */
+    fun clearAccounts(): String {
+        return try {
+            val r = runner().callAttr("clear_accounts").toString()
+            if (r.startsWith("ok")) { try { sp().edit().remove("acc").putBoolean("resume", false).apply() } catch (_: Exception) {} }
+            r
+        } catch (e: Exception) { "error" }
+    }
+
     fun start() { worker.execute { try { runner().callAttr("start") } catch (_: Exception) {} } }
 
     /** While the bots run we remember it, so that if Android kills the process the service brings them back by itself. */
