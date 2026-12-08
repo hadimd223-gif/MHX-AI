@@ -33,7 +33,16 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "MHXAndroid")    // same helpers the shortener pages already use (copy, device id)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         web.loadUrl(getString(R.string.server_url))
-        Update.check(this, getString(R.string.server_url))
+        checkUpdate()
+    }
+
+    /** Old/blocked version: bots are stopped and the page is hidden behind the non-cancelable update dialog. */
+    private fun checkUpdate() {
+        Update.check(this, getString(R.string.server_url)) {
+            try { Py.command("stop") } catch (_: Throwable) {}
+            try { GloryService.ensure(this, GloryService.ACT_FLOAT_OFF) } catch (_: Throwable) {}
+            try { web.visibility = android.view.View.INVISIBLE } catch (_: Throwable) {}
+        }
     }
 
     private fun prefs() = getSharedPreferences("glory", 0)
@@ -96,7 +105,7 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); try { Update.check(this, getString(R.string.server_url)) } catch (_: Throwable) {} }
+    override fun onResume() { super.onResume(); try { checkUpdate() } catch (_: Throwable) {} }
 
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
 

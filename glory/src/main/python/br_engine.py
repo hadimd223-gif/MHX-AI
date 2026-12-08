@@ -94,15 +94,12 @@ DEVICES_FILE = os.path.join(CURRENT_DIR, "devices.json")
 CLAN_STATE_FILE = os.path.join(CURRENT_DIR, "clan_state.json")
 GLORY_FILE = os.path.join(CURRENT_DIR, "glory.json")
 TEAMS_DIR = os.path.join(CURRENT_DIR, "teams")
-# প্রতি ৫ মিনিট পর পর টোকেন রিফ্রেশ করার সেটিংস
-TOKEN_CACHE_TTL = 300          # ৫ মিনিট (৩০০ সেকেন্ড)
-TOKEN_REFRESH_INTERVAL = 300   # ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর রিফ্রেশ
-TOKEN_RETRY_DELAY = 15         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
+TOKEN_CACHE_TTL = 1200
 
 START_MATCH_INTERVAL    = 1.5
-NEW_MATCH_DELAY         = 0.5
-MAX_CONCURRENT_MATCHES  = 0       # 0 = unlimited, no match cap
-MAX_MATCH_DURATION      = 3600    # 60m max safety cap per UDP match
+NEW_MATCH_DELAY         = 1.5
+MAX_CONCURRENT_MATCHES  = 0
+MAX_MATCH_DURATION      = 1500    # 25m max safety cap per UDP match
 MATCH_IDLE_TIMEOUT      = 120.0
 EXP_REFRESH_INTERVAL    = 30.0
 EXP_REFRESH_AFTER_MATCH_DELAY = 4.0
@@ -859,8 +856,6 @@ def _save_token_cache(cache):
     except Exception as e: print_error(f"Cache save: {e}")
 
 def cache_get(uid):
-    if str(uid) in _FORCE_FRESH:
-        return None
     cache = _load_token_cache()
     e = cache.get(str(uid))
     if e and not e.get("token"):
@@ -973,7 +968,6 @@ def cache_get(uid):
     return e
 
 def cache_set(uid, data):
-    _FORCE_FRESH.discard(str(uid))
     cache = _load_token_cache()
     e = dict(data)
     jitter = random.uniform(-TOKEN_CACHE_TTL * 0.20, TOKEN_CACHE_TTL * 0.20)
@@ -985,28 +979,6 @@ def cache_invalidate(uid):
     cache = _load_token_cache()
     if str(uid) in cache:
         del cache[str(uid)]; _save_token_cache(cache)
-
-# ---- Auto token-fix ----
-# লগইন/সেশন ফেইল করলে ওই অ্যাকাউন্টের পুরনো ক্যাশ টোকেন (token_cache.json, accounts.json ও teams/*.json
-# ফallback সহ) বাতিল করা হয় এবং পরের লগইনে সরাসরি নতুন টোকেন বানানো হয়।
-_FORCE_FRESH: set = set()
-
-def _purge_account_cache(uid, ad=None):
-    ids = {str(uid)}
-    try:
-        m = getattr(bot_state, "auth_to_game_id", {}).get(str(uid))
-        if m: ids.add(str(m))
-    except Exception: pass
-    if isinstance(ad, dict):
-        for k in ("account_id", "auth_uid"):
-            if ad.get(k): ids.add(str(ad[k]))
-        try:
-            if ad.get("auth_token"): cache_invalidate(f"tok_{str(ad['auth_token'])[:20]}")
-        except Exception: pass
-    for i in ids:
-        try: cache_invalidate(i)
-        except Exception: pass
-    _FORCE_FRESH.add(str(uid))
 
 def _update_cache_profile(data, level, exp):
     try:
@@ -2957,22 +2929,6 @@ async def auto_move_loop(sock, ip, port, key_bytes, mask, state, stop_event, lab
             return
 
 
-# ---- Background match registry ----
-# সব UDP ম্যাচ এখানে ধরে রাখা হয়; ওয়ার্কার রিস্টার্ট/রিকানেক্ট/টোকেন রিফ্রেশে ম্যাচ বন্ধ হয় না,
-# ব্যাকগ্রাউন্ডে চলতেই থাকে। শুধু Stop করলে (পুরো লুপ cancel হলে) বন্ধ হয়।
-_BG_MATCHES: set = set()
-
-def spawn_bg_match(coro) -> "asyncio.Task":
-    t = asyncio.create_task(coro)
-    _BG_MATCHES.add(t)
-    t.add_done_callback(_BG_MATCHES.discard)
-    return t
-
-def cancel_all_bg_matches():
-    for t in list(_BG_MATCHES):
-        if not t.done():
-            t.cancel()
-
 async def play_game(server_ip_port, thunder, sharma, udp_key, match_code,
                     account_id, player_region, client_version, key, iv,
                     match_index, on_match_complete=None, bot_uid=None, group_id=None):
@@ -3790,7 +3746,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         elif (time.time() - incomplete_since) >= 8.0:
                             await _trigger_squad_restart(ts, f"Member dropped ({_tcnt}/{TEAM_SIZE}) -> auto-rebuilding team")
                             break
-                        await asyncio.sleep(1.0)
+                        await asyncio.sleep(2.0)
                         continue
                     incomplete_since = None
 
@@ -4176,7 +4132,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                 except Exception: pass
                                 total = await _get_total_match_count()
 
-                                new_match = spawn_bg_match(play_game(
+                                new_match = asyncio.create_task(play_game(
                                     server_ip_port, thunder, sharma, udp_key, match_code,
                                     effective, current_search_region, client_version,
                                     current_key, current_iv,
@@ -4221,7 +4177,11 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     if 30 <= pl <= 40: continue
 
             except asyncio.CancelledError:
-                print_warning(f"[FUNC] Worker restart — {len(play_matches)} ম্যাচ ব্যাকগ্রাউন্ডে চলতে থাকবে")
+                print_warning(f"[FUNC] Cancelled — cancel {len(play_matches)} UDP")
+                for m in play_matches:
+                    if not m.done(): m.cancel()
+                if play_matches:
+                    await asyncio.gather(*play_matches, return_exceptions=True)
                 play_matches.clear()
                 if gateway_ping_task: gateway_ping_task.cancel()
                 async with ts["lock"]:
@@ -4251,14 +4211,9 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     continue
                 reconnect_count_total += 1
                 reconnects += 1
-                if reconnects >= 3:
-                    print_warning(f"[AUTO-FIX] {uid_str}: {reconnects} বার রিকানেক্ট ফেইল -> ক্যাশ টোকেন মুছে নতুন টোকেন দিয়ে চালু হচ্ছে")
-                    _purge_account_cache(current_account_data.get('auth_uid') or uid_str if isinstance(current_account_data, dict) else uid_str, current_account_data)
-                    reconnects = 0
-                    break
                 if reconnects > max_reconnects:
                     reconnects = 0
-                    await asyncio.sleep(1)
+                    await asyncio.sleep(3)
                     continue
                 await asyncio.sleep(bypass_human_reconnect_delay(reconnects))
             finally:
@@ -4281,7 +4236,10 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 await _team_member_leave(uid_str, ts=ts)
                 _team_active["flag"] = True
     except asyncio.CancelledError:
-        play_matches.clear()   # ম্যাচ টাস্কগুলো _BG_MATCHES এ আছে, ব্যাকগ্রাউন্ডে চলবে
+        for m in play_matches:
+            if not m.done(): m.cancel()
+        if play_matches: await asyncio.gather(*play_matches, return_exceptions=True)
+        play_matches.clear()
         raise
 
 # =========================== INFORMATIONAL ===========================
@@ -4851,7 +4809,6 @@ async def run_account_worker(ad, label, group_id=None, clan_override=None):
                 except Exception: pass
 
 async def account_loop_guest(uid, password, region_override=None, clan_override=None, group_id=None):
-    _login_fails = 0
     while True:
         try:
             print_info(f"[LOGIN] Guest {uid}...")
@@ -4864,13 +4821,10 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
                 except Exception: pass
                 break
             if not ad:
-                _login_fails += 1
-                print_warning(f"[AUTO-FIX] Login failed {uid} (#{_login_fails}) -> পুরনো ক্যাশ টোকেন মুছে নতুন টোকেন বানানো হচ্ছে...")
-                try: bot_state.update_status(str(uid), "CONNECTING")
+                print_error(f"Login failed {uid}, retry 15s")
+                try: bot_state.update_status(str(uid), "ERROR")
                 except Exception: pass
-                _purge_account_cache(uid)
-                await asyncio.sleep(min(0.5 * _login_fails, 4.0)); continue
-            _login_fails = 0
+                await asyncio.sleep(15); continue
             if region_override:
                 ad['region'] = region_override
             if ad.get('account_id'):
@@ -4884,13 +4838,9 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
                     token=ad.get('token'),
                     auth_uid=str(uid),
                 )
-            _t_sess = time.time()
             await run_account_worker(ad, uid, group_id=group_id, clan_override=clan_override)
-            if time.time() - _t_sess < 20.0:
-                print_warning(f"[AUTO-FIX] Session {uid} খুব তাড়াতাড়ি শেষ -> ক্যাশ টোকেন মুছে নতুন লগইন")
-                _purge_account_cache(uid, ad)
-            print_warning(f"Session end {uid}, reconnect 1s")
-            await asyncio.sleep(1)
+            print_warning(f"Session end {uid}, reconnect 3s")
+            await asyncio.sleep(3)
         except asyncio.CancelledError:
             print_warning(f"Worker {uid} stopped")
             try: bot_state.update_status(str(uid), "OFFLINE")
@@ -4910,7 +4860,7 @@ async def account_loop_token(token):
                 await asyncio.sleep(15); continue
             acc_id = str(ad['account_id'])
             await run_account_worker(ad, acc_id)
-            await asyncio.sleep(1)
+            await asyncio.sleep(3)
         except asyncio.CancelledError:
             print_warning(f"Token {label} stopped"); break
         except Exception as e:
@@ -4928,96 +4878,6 @@ def load_accounts():
     if not accounts and FALLBACK_UID and FALLBACK_PASSWORD:
         accounts.append({"uid": FALLBACK_UID, "password": FALLBACK_PASSWORD})
     return accounts
-
-# =========================== TOKEN AUTO-REFRESH ===========================
-_token_refresh_lock = asyncio.Lock()
-
-
-async def force_refresh_single_account(uid: str, password: str = "", region_hint: str = "BD"):
-    """পুরনো ক্যাশ ক্লিয়ার করে একদম নতুন টোকেন ও সেশন ডেটা নিয়ে আসে।"""
-    async with _token_refresh_lock:
-        uid_s = str(uid).strip()
-        existing_cred = bot_state.account_credentials.get(uid_s) or {}
-        pwd = (
-            str(password).strip()
-            or str(existing_cred.get("auth_password") or existing_cred.get("password") or "").strip()
-        )
-        reg = str(
-            region_hint
-            or existing_cred.get("region")
-            or "BD"
-        ).upper()
-
-        # accounts.json থেকে পাসওয়ার্ড না পেলে খুঁজে নেওয়া
-        if not pwd and os.path.exists(ACCOUNTS_FILE):
-            try:
-                with open(ACCOUNTS_FILE, "r", encoding="utf-8") as f:
-                    accs = json.load(f)
-                    if isinstance(accs, list):
-                        for a in accs:
-                            if str(a.get("uid")) == uid_s:
-                                pwd = str(a.get("password") or a.get("pass") or "").strip()
-                                reg = str(a.get("region") or reg).upper()
-                                break
-            except Exception:
-                pass
-
-        if not pwd:
-            print_warning(f"[TOKEN-REFRESH] {uid_s} এর password পাওয়া যায়নি")
-            return None
-
-        # পুরনো ক্যাশ ইনভ্যালিডেট করে ফ্রেশ লগইন
-        cache_invalidate(uid_s)
-        acc_id_mapped = bot_state.auth_to_game_id.get(uid_s)
-        if acc_id_mapped:
-            cache_invalidate(str(acc_id_mapped))
-
-        ad = await process_account_uid_pass(uid_s, pwd, region_hint=reg)
-        if isinstance(ad, dict) and ad.get("token"):
-            cache_set(uid_s, ad)
-            if ad.get("account_id"):
-                cache_set(str(ad["account_id"]), ad)
-            _register_credentials(ad)
-            print_success(f"🔄 [TOKEN-REFRESH] {uid_s} (ID: {ad.get('account_id')}) এর নতুন টোকেন আপডেট হয়েছে")
-            return ad
-
-        print_warning(f"⚠️ [TOKEN-REFRESH] {uid_s} টোকেন রিফ্রেশ ব্যর্থ, {TOKEN_RETRY_DELAY}s পর আবার চেষ্টা হবে")
-        return None
-
-
-async def background_token_refresher(accounts_list: list):
-    """ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর সব অ্যাকাউন্টের টোকেন রিফ্রেশ করে।"""
-    while True:
-        try:
-            await asyncio.sleep(TOKEN_REFRESH_INTERVAL)
-            current_accs = load_accounts() or accounts_list or []
-            if not current_accs:
-                continue
-
-            print_info(f"🔄 [TOKEN-REFRESH] {len(current_accs)}টি অ্যাকাউন্টের টোকেন রিফ্রেশ শুরু হচ্ছে...")
-            for acc in current_accs:
-                if not isinstance(acc, dict):
-                    continue
-                uid = str(acc.get("uid") or "").strip()
-                pwd = str(acc.get("password") or acc.get("pass") or "").strip()
-                reg = str(acc.get("region") or "BD").upper()
-                if not uid or not pwd:
-                    continue
-                try:
-                    refreshed = await force_refresh_single_account(uid, pwd, region_hint=reg)
-                    if isinstance(refreshed, dict) and refreshed.get("token"):
-                        cb = bot_state.refresh_callbacks.get("on_token_refreshed")
-                        if cb:
-                            await cb(uid, refreshed)
-                except Exception as e:
-                    print_error(f"[TOKEN-REFRESH] {uid} error: {e}")
-                await asyncio.sleep(1.0)
-        except asyncio.CancelledError:
-            break
-        except Exception as e:
-            print_error(f"[TOKEN-REFRESH] Loop error: {e}")
-            await asyncio.sleep(TOKEN_RETRY_DELAY)
-
 
 # =========================== MAIN ===========================
 async def main():
@@ -5105,13 +4965,10 @@ async def main():
             t = asyncio.create_task(account_loop_guest(u, acc["password"], group_id=_gid))
             bot_state.account_workers[u] = t
 
-    _refresher_task = asyncio.create_task(background_token_refresher(_accs))
-
     try:
         while True: await asyncio.sleep(1)
     except (KeyboardInterrupt, asyncio.CancelledError):
         print_warning("Shutting down...")
-        _refresher_task.cancel()
         for t in list(bot_state.account_workers.values()): t.cancel()
         await asyncio.gather(*bot_state.account_workers.values(), return_exceptions=True)
         print_success("Closed.")

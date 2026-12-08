@@ -9,8 +9,8 @@ android {
         applicationId "com.mhx.glory"
         minSdk 24
         targetSdk 34
-        versionCode 22000000
-        versionName "22"
+        versionCode 23000000
+        versionName "23"
         // Python (Chaquopy) is bundled for these CPUs -> one APK for 32-bit and 64-bit phones
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
         python {
