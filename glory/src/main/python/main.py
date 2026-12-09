@@ -82,20 +82,20 @@ BR_MAP_ID = 1
 TEAM_MODE = True
 TEAM_SIZE = 4
 TEAM_BOTS = 4
-START_MATCH_INTERVAL = 0.5
+START_MATCH_INTERVAL = 1.5
 NEW_MATCH_DELAY = 0.5
 MAX_MATCH_DURATION = 3600
 MATCH_IDLE_TIMEOUT = 30.0
 
 TEAM_PEER_WAIT_TIMEOUT = 25.0
-TEAM_CREATE_WAIT = 0.25
-TEAM_INVITE_CYCLE_WAIT = 0.25
+TEAM_CREATE_WAIT = 1.0
+TEAM_INVITE_CYCLE_WAIT = 1.0
 TEAM_INVITE_MAX_TIME = 45.0
 TEAM_HEARTBEAT_INTERVAL = 2.0
 TEAM_IDLE_ITERS_TEAM = 120
-TEAM_MEMBER_START_DELAY = 0.25
-TEAM_FINAL_WAIT = 0.2
-TEAM_READY_DELAY = 0.2
+TEAM_MEMBER_START_DELAY = 2.0
+TEAM_FINAL_WAIT = 1.0
+TEAM_READY_DELAY = 1.0
 
 # AES & Keystreams
 AES_KEY = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94, 56])
@@ -1846,7 +1846,7 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
                     n = len(team_state["peers"])
                 if n >= TEAM_BOTS or bot_state.is_paused(uid_str):
                     break
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(0.5)
 
             async with team_state["lock"]:
                 is_leader = (team_state["leader_uid"] == uid_str)
@@ -1877,17 +1877,17 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
                     bot_state.log(f"📨 [TEAM {group_id}] Invited bot UID {tuid}", "info")
                 except Exception:
                     pass
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(0.3)
 
             # Loop sending ready and match start
             while not bot_state.is_paused(uid_str):
-                await asyncio.sleep(0.25)
+                await asyncio.sleep(1.0)
                 try:
                     rdy = ready_for_game(int(account_id), key, iv, region=region)
                     if not writer.is_closing():
                         writer.write(rdy)
                         await writer.drain()
-                    await asyncio.sleep(0.25)
+                    await asyncio.sleep(1.0)
                     # Start BR Match
                     sm = ZX_start_match(int(account_id), key, iv, region=region)
                     if not writer.is_closing():

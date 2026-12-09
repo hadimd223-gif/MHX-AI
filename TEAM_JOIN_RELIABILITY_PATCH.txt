@@ -1,0 +1,27 @@
+MHX V29 GLORY BOT — TEAM JOIN RELIABILITY PATCH
+================================================
+
+This archive contains Android Studio source files, not a compiled APK.
+
+What changed:
+- Restored the previous, more conservative team-create and invite pacing.
+- Restored time for invite acceptance and server roster confirmation.
+- Restored the previous ready/start and clean-reconnect waits so the client
+  does not race ahead of the game server's team state.
+- Kept the existing server-roster parsing and team-code detection/acceptance
+  paths intact; no unverified packet format or alternate join protocol added.
+
+Why:
+The earlier 0.1–0.25 second invite/handshake timings can be too aggressive
+for an asynchronous server flow. Sending another invite/start request before
+the server has acknowledged the prior state can leave clients out of sync.
+
+Limits:
+- This does not guarantee a fix if the game service is applying matchmaking,
+  invite, or account rate limits after repeated matches. It does not bypass
+  those limits.
+- A target such as 50 match starts in 3 minutes cannot be guaranteed by client
+  timers: matchmaking, match completion, server response, and reconnect are
+  controlled partly by the game service and network.
+- No APK was present in the supplied archive. The source has not been built
+  or tested against a live game server; test with a small number of accounts.
