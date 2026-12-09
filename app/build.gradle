@@ -10,8 +10,8 @@ android {
         applicationId "com.mhx.ai"
         minSdk 21          // Android 5.0+
         targetSdk 34
-        versionCode 29000000
-        versionName "29"
+        versionCode 29001000
+        versionName "29.1"
         // No native libraries -> ONE universal APK runs on 32-bit (armeabi-v7a, x86) and 64-bit (arm64-v8a, x86_64)
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

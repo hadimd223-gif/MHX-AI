@@ -1,0 +1,23 @@
+"MHX GLORY BOT - conservative performance update
+=================================================
+
+This archive is an updated Android Studio source project, not a prebuilt APK.
+
+Change made:
+- GloryService now updates its foreground notification only when its displayed
+  status text changes. Previously it rebuilt and reposted an identical
+  notification every 1-second polling cycle. This reduces unnecessary Android
+  notification work while the bot is running.
+
+Kept unchanged intentionally:
+- Bot protocol, account/session logic, matchmaking timings, server endpoints,
+  and automation behavior. Changing these without profiling or live testing
+  could cause disconnects, rate limiting, or unstable sessions.
+
+Important:
+- A 20x-30x speed increase cannot be guaranteed from source edits. Actual bot
+  speed depends on network latency, game/server response, device CPU/RAM, and
+  the existing Python engine.
+- No .apk/.aab was present in the uploaded ZIP, so this archive cannot contain
+  a rebuilt installable APK. Build the Glory variant from Android Studio/Gradle
+  after testing on the target phone.

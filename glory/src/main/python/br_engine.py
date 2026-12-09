@@ -99,7 +99,7 @@ TOKEN_CACHE_TTL = 300          # ৫ মিনিট (৩০০ সেকেন�
 TOKEN_REFRESH_INTERVAL = 300   # ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর রিফ্রেশ
 TOKEN_RETRY_DELAY = 15         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
 
-START_MATCH_INTERVAL    = 1.5
+START_MATCH_INTERVAL    = 0.5   # faster search retry; keep server-friendly pacing
 NEW_MATCH_DELAY         = 0.5
 MAX_CONCURRENT_MATCHES  = 0       # 0 = unlimited, no match cap
 MAX_MATCH_DURATION      = 3600    # 60m max safety cap per UDP match
@@ -107,7 +107,7 @@ MATCH_IDLE_TIMEOUT      = 120.0
 EXP_REFRESH_INTERVAL    = 30.0
 EXP_REFRESH_AFTER_MATCH_DELAY = 4.0
 MAX_CONSECUTIVE_PARSE_FAILURES = 5
-NON_MATCH_RECONNECT_DELAY      = 1.5
+NON_MATCH_RECONNECT_DELAY      = 0.5
 
 #  Only Battle Royale
 BR_MODE_ID             = 1
@@ -160,14 +160,14 @@ USER_GAME_UID           = ""         #  menu se set (option 1)
 CLAN_ID                 = ""         #  menu se clan UID
 AUTO_JOIN_CLAN          = False
 TEAM_PEER_WAIT_TIMEOUT  = 15.0
-TEAM_CREATE_WAIT        = 0.8
-TEAM_INVITE_CYCLE_WAIT  = 0.8
+TEAM_CREATE_WAIT        = 0.25
+TEAM_INVITE_CYCLE_WAIT  = 0.25
 TEAM_INVITE_MAX_TIME    = 25.0
 TEAM_HEARTBEAT_INTERVAL = 2.0
 TEAM_IDLE_ITERS_TEAM    = 340
-TEAM_MEMBER_START_DELAY = 0.8
-TEAM_FINAL_WAIT         = 0.6
-TEAM_READY_DELAY        = 0.6
+TEAM_MEMBER_START_DELAY = 0.25
+TEAM_FINAL_WAIT         = 0.2
+TEAM_READY_DELAY        = 0.2
 _accept_friend_request = True
 DEBUG_TEAM_PACKETS      = False      #  debug kam
 
@@ -190,7 +190,7 @@ def bypass_ka_jitter(base=3.0):
 
 def bypass_human_reconnect_delay(attempt):
     if not (SAFE_PLAY_MODE and BYPASS_TIMING_JITTER): return min(attempt * 0.5, 2.0)
-    return max(0.05, min(attempt * 0.5, 2.0) + random.uniform(-0.4, 0.7))
+    return max(0.15, min(attempt * 0.5, 2.0) + random.uniform(-0.2, 0.3))
 
 # =========================== GUEST GEN (ZX_) ===========================
 GEN_uVer = "2018.4.12f1"
@@ -3677,7 +3677,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 elif is_leader and (time.time() - wait_log_at) >= 15.0:
                     print_info(f"⏳ [SQUAD] Waiting for full squad ({n}/{TEAM_BOTS} online) before creating team...")
                     wait_log_at = time.time()
-                await asyncio.sleep(0.4 if is_leader else 1.0)
+                await asyncio.sleep(0.1 if is_leader else 0.25)
 
             if not _team_active["flag"] or ts.get("epoch") != my_epoch:
                 return
@@ -3798,7 +3798,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                             sent_any = True
                     except Exception as e:
                         if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] invite err: {e}")
-                    await asyncio.sleep(0.2)
+                    await asyncio.sleep(0.1)
                 if sent_any and (cycle == 1 or cycle % 4 == 0):
                     print_info(f"📨 [SQUAD] Sent invites -> {cnt}/{TEAM_SIZE} joined (cycle #{cycle})")
                 try: await asyncio.wait_for(heartbeat_stop.wait(), timeout=TEAM_INVITE_CYCLE_WAIT)
@@ -3845,7 +3845,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                             _writer_ref["w"].write(rdy); await _writer_ref["w"].drain()
                     except Exception as e:
                         if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] ready err: {e}")
-                    await asyncio.sleep(0.6)
+                    await asyncio.sleep(0.25)
                     # Re-check 4/4 right before sending start_match_team
                     if await _team_member_count(ts=ts) < TEAM_SIZE:
                         continue
@@ -4300,7 +4300,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     break
                 if is_clean_restart:
                     reconnects = 0
-                    await asyncio.sleep(0.7)
+                    await asyncio.sleep(0.25)
                     continue
                 reconnect_count_total += 1
                 reconnects += 1

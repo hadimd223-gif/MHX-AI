@@ -1,0 +1,23 @@
+MHX V29 GLORY BOT — MATCH FLOW TIMING UPDATE
+============================================
+
+This is an updated Android Studio source archive, not a prebuilt APK.
+
+Changes:
+- Reduced squad formation, ready, invite-cycle and pre-start waits.
+- Reduced the client-side match-search retry interval from 1.5s to 0.5s.
+- Reduced non-match reconnect wait from 1.5s to 0.5s.
+- Reduced clean-restart wait and shortened client-side peer polling.
+- Applied equivalent squad-flow adjustments in the legacy main.py entrypoint.
+
+Important limits:
+- The requested 0.01 second (10ms) setting was NOT applied to every timer.
+  Sending ready/start/invite packets every 10ms can flood the game gateway,
+  trigger rate limits or anti-abuse systems, and make reconnects less reliable.
+- Server-side matchmaking, game loading, and actual match duration are not
+  controlled by these client timers. The bot still has to wait for server
+  responses and the match itself to finish.
+- Authentication retry/backoff, heartbeat/keepalive, and in-match safety
+  timing were deliberately kept conservative.
+- No APK was included in the supplied archive; this source has not been
+  compiled or tested against a live game server. Build and test before use.

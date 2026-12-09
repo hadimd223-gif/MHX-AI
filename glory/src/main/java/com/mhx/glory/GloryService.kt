@@ -34,6 +34,8 @@ class GloryService : Service() {
     private lateinit var bp: WindowManager.LayoutParams
     private lateinit var pp: WindowManager.LayoutParams
     @Volatile private var last = 0
+    // Avoid rebuilding and reposting an identical foreground notification every polling tick.
+    private var lastNotificationText: String? = null
     private val lines = ArrayDeque<Pair<String, Int>>()
     private var idleTicks = 0
     private var wifi: WifiManager.WifiLock? = null
@@ -116,7 +118,10 @@ class GloryService : Service() {
                 val st = j.optString("state")
                 if (st == "RUNNING") Py.setResume(true, j.optString("guild"))
                 val txt = when (st) { "RUNNING" -> "Running · ${j.optInt("up") / 60}m · guild ${j.optString("guild")}"; "STOPPING" -> "Stopping…"; else -> "Waiting for Guild UID" }
-                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(7, buildNote(txt))
+                if (txt != lastNotificationText) {
+                    (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(7, buildNote(txt))
+                    lastNotificationText = txt
+                }
                 h.post {
                     if (j.optInt("last") < last) lines.clear()
                     last = j.optInt("last")
