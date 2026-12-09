@@ -254,6 +254,7 @@ code{color:#7a3b00}
     <div><span class="lbl">অ্যাকাউন্টের নাম (সর্বোচ্চ ৭ অক্ষর)</span><input id="gcn" maxlength="7" placeholder="MHX" style="width:100%" autocomplete="off"></div>
     <div><span class="lbl">সার্ভার / Region</span><select id="gcr" style="width:100%"><option>BD</option><option>IND</option></select></div>
   </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px"><div><span class="lbl">সাধারণ ইউজার: বট চলার সময় (মিনিট)</span><input id="gmn" type="number" min="1" max="1440" placeholder="35" style="width:100%"></div><div><span class="lbl">VIP ইউজার: বট চলার সময় (মিনিট)</span><input id="gmv" type="number" min="1" max="1440" placeholder="35" style="width:100%"></div></div>
   <span class="lbl">বায়ো (Bio)</span><input id="gcb" maxlength="120" placeholder="[b][c][00ffff]MY WEB MHX TOOLS" style="width:100%" autocomplete="off">
   <div class="row" style="margin-top:14px"><button class="btn g" id="gcs"></button><span id="gcst" class="fn"></span></div></div>
 <div class="card"><h2 id="hg3"></h2><p class="hint">কেউ Get Key চাপলে এই লিংক খুলবে। শেষ করলে ২৪ ঘণ্টার Key পাবে এবং Key নিজে থেকে কপি হয়ে যাবে।</p>
@@ -407,7 +408,7 @@ $('#gmk').onclick=async()=>{const v=parseFloat($('#gdv').value);if(!(v>0))return
   try{const j=await api('glory/key',{vip:!!GT,days:$('#gdu').value=='d'?v:0,hours:$('#gdu').value=='h'?v:0,key:$('#gpw').value,uses:+$('#gus').value||1,public:$('#gpub').checked});
     const r=$('#gres');r.innerHTML=`<div><span>${j.vip?'VIP Key':'Access Key'}</span><code data-c="${esc(j.key)}">${esc(j.key)}</code></div><div><span>মেয়াদ</span><b>${fmtS(j.secs)}</b></div><div><span>ব্যবহারকারী</span><b>${j.public?'সবাই (প্রতি ফোনে ১ বার)':bn(j.uses)+' জন'}</b></div>`;r.classList.add('on');
     cp(j.key,'Key কপি হয়েছে');$('#gpw').value='';loadGlory()}catch(e){toast(e)}};
-async function loadGlory(){const j=await api('glory/get');const c=j.cfg||{};$('#gcn').value=c.name||'';$('#gcb').value=c.bio||'';$('#gcr').value=c.region||'BD';drawGk(j.keys||[]);
+async function loadGlory(){const j=await api('glory/get');const c=j.cfg||{};$('#gcn').value=c.name||'';$('#gcb').value=c.bio||'';$('#gcr').value=c.region||'BD';$('#gmn').value=c.min_normal||35;$('#gmv').value=c.min_vip||35;drawGk(j.keys||[]);
   const s=await api('short/get');$('#sg').value=s.glory_link||'';$('#sgv').value=s.gloryvip_link||'';$('#sgd').textContent=$('#sgd').dataset.c=s.glory_done||'';$('#sgvd').textContent=$('#sgvd').dataset.c=s.gloryvip_done||''}
 function drawGk(K){const now=Date.now()/1000;$('#gkt').innerHTML='<tr><th>Key</th><th>ধরন</th><th>মেয়াদ</th><th>ব্যবহার</th><th>অবস্থা</th><th></th></tr>'+(K.map(k=>{
   const full=!k.public&&k.used>=k.uses;const st=k.dead?'<span class="bd no">শেষ</span>':full?'<span class="bd mu">ব্যবহৃত</span>':'<span class="bd ok">চালু</span>';
@@ -415,7 +416,7 @@ function drawGk(K){const now=Date.now()/1000;$('#gkt').innerHTML='<tr><th>Key</t
   <td style="white-space:nowrap"><button class="ic" data-c="${esc(k.key)}" title="কপি">${ic('copy')}</button><button class="ic d" data-gd="${esc(k.key)}" title="মুছুন (ইউজারও বের হবে)">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="6" class="emp">কোনো Key নেই</td></tr>')}
 document.addEventListener('click',async e=>{const d=e.target.closest('[data-gd]');if(!d)return;if(!confirm('এই Key মুছবেন? যারা এটা দিয়ে ঢুকেছে তারাও বের হয়ে যাবে।'))return;
   try{await api('glory/del',{key:d.dataset.gd});toast('মুছে ফেলা হয়েছে');loadGlory()}catch(x){toast(x)}});
-$('#gcs').onclick=async()=>{try{await api('glory/cfg',{name:$('#gcn').value,bio:$('#gcb').value,region:$('#gcr').value});$('#gcst').textContent='✓ সেভ হয়েছে';toast('সেভ হয়েছে');loadGlory()}catch(e){$('#gcst').textContent=e}};
+$('#gcs').onclick=async()=>{try{await api('glory/cfg',{name:$('#gcn').value,bio:$('#gcb').value,region:$('#gcr').value,min_normal:+$('#gmn').value||35,min_vip:+$('#gmv').value||35});$('#gcst').textContent='✓ সেভ হয়েছে';toast('সেভ হয়েছে');loadGlory()}catch(e){$('#gcst').textContent=e}};
 $('#gls').onclick=async()=>{try{await api('short/save',{glory_link:$('#sg').value,gloryvip_link:$('#sgv').value});$('#glst').textContent='✓ সেভ হয়েছে';toast('শর্টনার সেভ হয়েছে')}catch(e){$('#glst').textContent=e}};
 
 /* ===== GLORY BOT users (hardware ids) on the dashboard ===== */

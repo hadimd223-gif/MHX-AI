@@ -293,7 +293,7 @@ $('#aAdd').onclick=()=>{const u=$('#au').value.trim(),p=$('#ap').value.trim(),e=
   ACC.push({uid:u,password:p,region:$('#ar').value});$('#au').value=$('#ap').value='';saveAcc()};
 
 /* ---------- region + guild panel ---------- */
-let REGION=localStorage.mhxgRegion||'',LASTMSG='';
+let REGION=localStorage.mhxgRegion||'',LASTMSG='',EXP=false;
 const RN={BD:'Bangladesh',IND:'India'};
 const FLAGS={BD:document.querySelector('.opt[data-r=BD] .flag').innerHTML,IND:document.querySelector('.opt[data-r=IND] .flag').innerHTML};
 function drawRegion(){const has=!!RN[REGION];
@@ -332,7 +332,11 @@ function poll(){let j;try{j=JSON.parse(B.logs(LAST))}catch(e){return}
   $('#cfBtn').disabled=run||STATE=='STOPPING';$('#cfBtn').textContent=run?'RUNNING…':'CONFIRM';
   $('#bStop').disabled=!run;$('#bRe').disabled=STATE=='STOPPING';
   const st=j.stats||{};$('#sM').textContent=st.matches||0;$('#sL').textContent=run?(st.live||0):0;$('#sD').textContent=st.done||0;
-  const lf=j.left||0;$('#sT').textContent=run?String(Math.floor(lf/60)).padStart(2,'0')+':'+String(lf%60).padStart(2,'0'):'--:--';
+  /* the timer also runs from this page (server-controlled), so it works even with an older APK */
+  const lim=((CFG&&+CFG.session_min)||35)*60;
+  if(run&&j.up>=lim&&!EXP){EXP=true;B.command('stop');toast('সময় শেষ — বট বন্ধ হচ্ছে')}
+  if(EXP&&!run&&STATE!='STOPPING'){EXP=false;try{B.clearAccounts()}catch(e){}LASTMSG='সময় শেষ — আবার Guild ID দিলে নতুন বট তৈরি হবে'}
+  const lf=Math.max(0,lim-j.up);$('#sT').textContent=run?String(Math.floor(lf/60)).padStart(2,'0')+':'+String(lf%60).padStart(2,'0'):'--:--';
   drawGuild(j.ginfo,run||j.guild?j.guild:'')}
 
 /* every start first asks the server: the plan decides 4 / 8 / 12 */

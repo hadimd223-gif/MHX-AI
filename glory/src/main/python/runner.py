@@ -16,7 +16,7 @@ _seq = 0
 _state = "IDLE"          # IDLE | WAIT_GUILD | RUNNING | STOPPING
 _accounts = []           # [{"uid","password","region"}]
 _count = 4
-_cfg = {"name": "MHX", "bio": "[b][c][00ffff]MY WEB MHX TOOLS", "region": "BD"}
+_cfg = {"name": "MHX", "bio": "[b][c][00ffff]MY WEB MHX TOOLS", "region": "BD", "session_min": 35}
 _guild = ""
 _ginfo = {"ok": False}     # guild name / glory shown on the page (looked up with one of the bot accounts)
 _ginfo_run = 0
@@ -140,7 +140,7 @@ def prompt():
 def configure(accounts_json, count, cfg_json="{}"):
     """accounts_json: optional own accounts [{uid,password,region}]; count: 4 / 8 / 12 (already checked by the server);
     cfg_json: {"name","bio","region"} set by the admin (used for the generated guest accounts)."""
-    global _accounts, _count, _cfg
+    global _accounts, _count, _cfg, SESSION_SECS
     try:
         lst = json.loads(accounts_json) if accounts_json else []
     except Exception:
@@ -157,7 +157,12 @@ def configure(accounts_json, count, cfg_json="{}"):
         name = re.sub(r"[\s\x00-\x1f]", "", str(c.get("name") or ""))[:7] or _cfg["name"]
         bio = str(c.get("bio") or "")[:120] or _cfg["bio"]
         reg = str(c.get("region") or "BD").upper()
-        _cfg = {"name": name, "bio": bio, "region": reg if reg in ("BD", "IND") else "BD"}
+        try:
+            sm = max(1, min(1440, int(c.get("session_min") or 35)))
+        except Exception:
+            sm = 35
+        SESSION_SECS = sm * 60                      # set per user type (normal / VIP) in the admin panel
+        _cfg = {"name": name, "bio": bio, "region": reg if reg in ("BD", "IND") else "BD", "session_min": sm}
     except Exception:
         pass
     try:
@@ -276,7 +281,7 @@ def _session_timer(token):
     while token == _session_token and _state == "RUNNING":
         if time.time() - _started_at >= SESSION_SECS:
             _force_new, _timed_out = True, True
-            sys_msg("35 মিনিট শেষ — বট বন্ধ হচ্ছে। আবার Guild ID দিলে নতুন ৪টা বট তৈরি হয়ে ম্যাচ খেলবে।")
+            sys_msg("সময় (%d মিনিট) শেষ — বট বন্ধ হচ্ছে। আবার Guild ID দিলে নতুন ৪টা বট তৈরি হয়ে ম্যাচ খেলবে।" % (SESSION_SECS // 60))
             stop()
             return
         time.sleep(2)
