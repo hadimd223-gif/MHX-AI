@@ -202,7 +202,7 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
 
 <!-- VIP -->
 <div class="ov" id="vipOv"><div class="card box">
-  <h2 style="color:var(--gold)">👑 VIP</h2><p id="vipInfo">VIP Key বসান — ২৪ ঘণ্টার জন্য ৪ / ৮ / ১২ বট চালাতে পারবেন</p>
+  <h2 style="color:var(--gold)">👑 VIP</h2><p id="vipInfo">VIP Key বসান — ২৪ ঘণ্টার জন্য ৪ বট চালাতে পারবেন</p>
   <input class="in" id="vk" placeholder="GVIP-XXXXXXXX" autocomplete="off" autocapitalize="characters">
   <div class="er" id="ve"></div>
   <button class="bt" id="vOk">Confirm</button>
@@ -246,7 +246,7 @@ const api=async(p,b,tok)=>{const r=await fetch('/api/glory/'+p,{method:'POST',he
 const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)};
 let ME=null,CFG={},COUNT=4,ACC=[],STATE='IDLE',LAST=0,stick=true;
 try{ACC=JSON.parse(localStorage.mhxgAcc||'[]')}catch(e){}
-try{COUNT=+localStorage.mhxgCount||4}catch(e){}
+try{COUNT=4}catch(e){}
 
 /* ---------- access / vip ---------- */
 function devId(){try{return String((B&&B.getDeviceId&&B.getDeviceId())||'')}catch(e){return ''}}
@@ -274,11 +274,11 @@ function fromClip(){try{if(!B||!B.getClipboard)return;const c=(B.getClipboard()|
   if(/^GVIP-[A-Z0-9]{4,}$/.test(c)){if(!$('#vk').value)$('#vk').value=c;if(!ME&&!$('#gk').value)$('#gk').value=c}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)fromClip()});window.addEventListener('focus',fromClip);setTimeout(fromClip,400);
 $('#gOk').onclick=()=>activate(false);$('#vOk').onclick=()=>activate(true);
-$('#vipBtn').onclick=()=>{$('#vipInfo').textContent=ME&&ME.vip?'VIP চালু আছে — শেষ হবে: '+new Date(ME.vip_until*1000).toLocaleString():'VIP Key বসান — ২৪ ঘণ্টার জন্য ৪ / ৮ / ১২ বট চালাতে পারবেন';$('#vipOv').classList.add('show')};
+$('#vipBtn').onclick=()=>{$('#vipInfo').textContent=ME&&ME.vip?'VIP চালু আছে — শেষ হবে: '+new Date(ME.vip_until*1000).toLocaleString():'VIP Key বসান — ২৪ ঘণ্টার জন্য ৪ বট চালাতে পারবেন';$('#vipOv').classList.add('show')};
 $('#vX').onclick=()=>$('#vipOv').classList.remove('show');
 
 /* ---------- bots 4 / 8 / 12 ---------- */
-function drawBots(){const vip=ME&&ME.vip;$('#bots').innerHTML=[4,8,12].map(n=>{const lk=n>4&&!vip;return `<button data-n="${n}" class="${COUNT==n?'sel':''} ${lk?'lock':''}">${lk?'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>':''}${n} BOT</button>`}).join('');
+function drawBots(){const vip=ME&&ME.vip;$('#bots').innerHTML=[4].map(n=>{const lk=n>4&&!vip;return `<button data-n="${n}" class="${COUNT==n?'sel':''} ${lk?'lock':''}">${lk?'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>':''}${n} BOT</button>`}).join('');
   document.querySelectorAll('#bots button').forEach(b=>b.onclick=()=>{const n=+b.dataset.n;if(n>4&&!(ME&&ME.vip)){toast('🔒 '+n+' বট শুধু VIP ইউজারদের জন্য');$('#vipBtn').click();return}
     if(STATE=='RUNNING'){toast('আগে STOP করুন');return}COUNT=n;localStorage.mhxgCount=n;drawBots()})}
 

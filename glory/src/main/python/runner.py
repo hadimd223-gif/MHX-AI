@@ -363,6 +363,15 @@ def _purge():
 
 def _worker():
     global _loop, _state, _started_at, _force_new
+    try:        # the engine thread gets a better CPU priority and quicker thread switching -> constant match speed
+        from java import jclass
+        jclass("android.os.Process").setThreadPriority(-8)
+    except Exception:
+        pass
+    try:
+        sys.setswitchinterval(0.002)
+    except Exception:
+        pass
     try:
         _purge()
         sys_msg("Loading engine ...")

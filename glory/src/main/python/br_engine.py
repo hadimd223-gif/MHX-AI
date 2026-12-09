@@ -95,11 +95,11 @@ CLAN_STATE_FILE = os.path.join(CURRENT_DIR, "clan_state.json")
 GLORY_FILE = os.path.join(CURRENT_DIR, "glory.json")
 TEAMS_DIR = os.path.join(CURRENT_DIR, "teams")
 # প্রতি ৫ মিনিট পর পর টোকেন রিফ্রেশ করার সেটিংস
-TOKEN_CACHE_TTL = 300          # ৫ মিনিট (৩০০ সেকেন্ড)
-TOKEN_REFRESH_INTERVAL = 300   # ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর রিফ্রেশ
-TOKEN_RETRY_DELAY = 15         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
+TOKEN_CACHE_TTL = 900          # ৫ মিনিট (৩০০ সেকেন্ড)
+TOKEN_REFRESH_INTERVAL = 900   # ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর রিফ্রেশ
+TOKEN_RETRY_DELAY = 1         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
 
-START_MATCH_INTERVAL    = 1.5
+START_MATCH_INTERVAL    = 0.5
 NEW_MATCH_DELAY         = 0.5
 MAX_CONCURRENT_MATCHES  = 0       # 0 = unlimited, no match cap
 MAX_MATCH_DURATION      = 3600    # 60m max safety cap per UDP match
@@ -107,7 +107,7 @@ MATCH_IDLE_TIMEOUT      = 120.0
 EXP_REFRESH_INTERVAL    = 30.0
 EXP_REFRESH_AFTER_MATCH_DELAY = 4.0
 MAX_CONSECUTIVE_PARSE_FAILURES = 5
-NON_MATCH_RECONNECT_DELAY      = 1.5
+NON_MATCH_RECONNECT_DELAY      = 1
 
 #  Only Battle Royale
 BR_MODE_ID             = 1
@@ -117,7 +117,7 @@ ANTI_AFK_MIN_INTERVAL  = 1.8
 ANTI_AFK_MAX_INTERVAL  = 3.5
 
 MATCH_SEARCH_TIMEOUT   = 45.0
-MATCH_WATCHDOG_CHECK   = 15.0
+MATCH_WATCHDOG_CHECK   = 5.0
 REGION_ROTATION_LIST   = ["ID", "SG", "TH", "MY", "VN", "PH"]
 REGION_ROTATE_EVERY_N  = 2
 MAX_SEARCH_ATTEMPTS    = 12
@@ -159,15 +159,15 @@ TEAM_BOTS               = 4          # 4 bots per team
 USER_GAME_UID           = ""         #  menu se set (option 1)
 CLAN_ID                 = ""         #  menu se clan UID
 AUTO_JOIN_CLAN          = False
-TEAM_PEER_WAIT_TIMEOUT  = 15.0
-TEAM_CREATE_WAIT        = 0.8
-TEAM_INVITE_CYCLE_WAIT  = 0.8
-TEAM_INVITE_MAX_TIME    = 25.0
-TEAM_HEARTBEAT_INTERVAL = 2.0
+TEAM_PEER_WAIT_TIMEOUT  = 5.0
+TEAM_CREATE_WAIT        = 0.5
+TEAM_INVITE_CYCLE_WAIT  = 0.5
+TEAM_INVITE_MAX_TIME    = 5.0
+TEAM_HEARTBEAT_INTERVAL = 1.0
 TEAM_IDLE_ITERS_TEAM    = 340
-TEAM_MEMBER_START_DELAY = 0.8
-TEAM_FINAL_WAIT         = 0.6
-TEAM_READY_DELAY        = 0.6
+TEAM_MEMBER_START_DELAY = 0.5
+TEAM_FINAL_WAIT         = 0.5
+TEAM_READY_DELAY        = 0.5
 _accept_friend_request = True
 DEBUG_TEAM_PACKETS      = False      #  debug kam
 
@@ -2993,7 +2993,7 @@ def spawn_bg_match(coro) -> "asyncio.Task":
     return t
 
 # ---- Resource safety (দীর্ঘ সময় চলার জন্য) ----
-MAX_LIVE_UDP_MATCHES = 80   # একসাথে সর্বোচ্চ কতগুলো ব্যাকগ্রাউন্ড ম্যাচ (সকেট/মেমোরি সুরক্ষা)
+MAX_LIVE_UDP_MATCHES = 400   # একসাথে সর্বোচ্চ কতগুলো ব্যাকগ্রাউন্ড ম্যাচ (সকেট/মেমোরি সুরক্ষা)
 _FD_SOFT_LIMIT = 0
 
 def _raise_fd_limit():
@@ -3051,6 +3051,9 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code,
         rip = await resolve_host_cloudflare(ip)
         loop = asyncio.get_event_loop()
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 262144); sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 262144)
+        except Exception: pass
         try: sock.bind(('0.0.0.0', 0))
         except Exception: pass
         optimize_udp_socket(sock); sock.setblocking(False)
@@ -5215,7 +5218,7 @@ async def background_token_refresher(accounts_list: list):
 FIX_RESET_EVERY_N_MATCHES = 10
 FIX_MAX_NOT_FOUND_RETRIES = 3
 FIX_EVENT_WAIT        = 240.0   # এতক্ষণ স্কোয়াড থেকে কোনো ম্যাচ-রেজাল্ট না এলে "ম্যাচ পাওয়া যায়নি" ধরা হয়
-FIX_SETTLE_SECONDS    = 4.0     # রিসেটের পর নতুন টিম/সার্চ শুরুর আগে অপেক্ষা
+FIX_SETTLE_SECONDS    = 2.0     # রিসেটের পর নতুন টিম/সার্চ শুরুর আগে অপেক্ষা
 FIX_RESTART_DEBOUNCE  = 10.0    # ওয়ার্কার এইমাত্র স্কোয়াড রিস্টার্ট করে থাকলে দ্বিতীয়বার করা হবে না
 FIX_LONG_PAUSE        = 26.0    # run_match_with_12_match_fix এর ২৬s বিরতির সাথে মেলানো (JWT রিফ্রেশের পর)
 FIX_JWT_DEBOUNCE      = 20.0
