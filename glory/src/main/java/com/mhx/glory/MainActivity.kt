@@ -22,7 +22,6 @@ class MainActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        Py.init(this)
         web = WebView(this)
         setContentView(web)
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false }
@@ -47,13 +46,17 @@ class MainActivity : Activity() {
     }
 
     private fun prefs() = getSharedPreferences("glory", 0)
+    private fun bgOn() = prefs().getBoolean("bg", true)
 
     inner class Bridge {
-        @JavascriptInterface fun setToken(t: String) {
-            Py.init(this@MainActivity); Py.setToken(t)
-            if (t.isNotEmpty()) runOnUiThread { try { GloryService.ensure(this@MainActivity, GloryService.ACT_LINK) } catch (_: Throwable) {}; askBattery() }
-        }
-        @JavascriptInterface fun isLinkOn(): Boolean = Tunnel.connected
+        @JavascriptInterface fun init() { Py.init(this@MainActivity) }
+        @JavascriptInterface fun configure(accountsJson: String, count: Int, cfg: String) { Py.configure(accountsJson, count, cfg) }
+        @JavascriptInterface fun command(text: String) { GloryService.ensure(this@MainActivity); if (text.trim().all { it.isDigit() }) runOnUiThread { needBattery() }; Py.command(text) }
+        @JavascriptInterface fun start() { GloryService.ensure(this@MainActivity); runOnUiThread { needBattery() }; Py.start() }
+        @JavascriptInterface fun clearAccounts(): String = Py.clearAccounts()
+        @JavascriptInterface fun isBatteryOk(): Boolean = batteryOk()
+        @JavascriptInterface fun logs(since: Int): String = Py.logs(since)
+        @JavascriptInterface fun status(): String = Py.status()
 
         @JavascriptInterface fun isFloatOn(): Boolean = GloryService.floatOn
         @JavascriptInterface fun toggleFloat() = runOnUiThread {
@@ -61,6 +64,12 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "Display over other apps → MHX GLORY BOT চালু করুন", Toast.LENGTH_LONG).show()
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             } else GloryService.ensure(this@MainActivity, GloryService.ACT_FLOAT)
+        }
+
+        @JavascriptInterface fun isBackground(): Boolean = bgOn()
+        @JavascriptInterface fun setBackground(v: Boolean) = runOnUiThread {
+            prefs().edit().putBoolean("bg", v).apply()
+            if (v) askBattery()
         }
 
         @JavascriptInterface fun copyText(s: String) = runOnUiThread {
@@ -83,24 +92,33 @@ class MainActivity : Activity() {
         }
     }
 
-    /** The phone link must not be put to sleep by Android: ask once for "no battery restriction". */
+    private fun batteryOk(): Boolean {
+        if (Build.VERSION.SDK_INT < 23) return true
+        return (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+    }
+
+    /** Background running: Android sleeps ("Doze") apps that are not exempt from battery optimisation, which also cuts the network. */
     private fun askBattery() {
-        try {
-            if (Build.VERSION.SDK_INT < 23 || (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)) return
-            if (prefs().getBoolean("asked_bat", false)) return
-            prefs().edit().putBoolean("asked_bat", true).apply()
-            Toast.makeText(this, "ব্যাকগ্রাউন্ডে চালাতে 'Allow' চাপুন", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-        } catch (_: Throwable) {}
+        if (batteryOk()) return
+        try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+        catch (_: Exception) { try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {} }
     }
 
-    override fun onPause() { GloryService.visible = false; super.onPause() }
-
-    override fun onResume() {
-        super.onResume(); GloryService.visible = true
-        try { if (!(prefs().getString("tok", "") ?: "").isEmpty()) GloryService.ensure(this, GloryService.ACT_LINK) } catch (_: Throwable) {}
-        try { checkUpdate() } catch (_: Throwable) {}
+    /** Asked at every start until the user allows it (only when "Background" is ON). */
+    private fun needBattery() {
+        if (bgOn() && !batteryOk()) {
+            Toast.makeText(this, "ব্যাকগ্রাউন্ডে চালাতে 'Allow' চাপুন (Battery: Unrestricted)", Toast.LENGTH_LONG).show()
+            askBattery()
+        }
     }
+
+    override fun onResume() { super.onResume(); try { checkUpdate() } catch (_: Throwable) {} }
 
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
+
+    override fun onDestroy() {
+        // "Background: OFF" -> closing the app stops the bots; "ON" -> the foreground service keeps them running
+        if (isFinishing && !bgOn() && GloryService.running) { Py.command("stop"); GloryService.ensure(this, GloryService.ACT_FLOAT_OFF) }
+        super.onDestroy()
+    }
 }

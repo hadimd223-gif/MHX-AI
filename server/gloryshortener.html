@@ -31,13 +31,23 @@ const $=s=>document.querySelector(s);
 const post=async(p,b)=>{const r=await fetch('/api/short/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}j._ok=r.ok;return j};
 const cp=t=>{try{if(window.MHXAndroid&&MHXAndroid.copyText)MHXAndroid.copyText(t);else navigator.clipboard.writeText(t)}catch(e){}};
 function cheat(){$('#sub').textContent='';$('#err').textContent='';$('#main').innerHTML='<div class="cheat">⚠ Cheater Detected</div><p>Shortener bypass ধরা পড়েছে। কোনো আইডি, কি বা পাসওয়ার্ড দেওয়া হবে না।</p><a class="b g" href="/glory">Back</a>'}
+function renderKey(j){
+  const exp=new Date(j.expires*1000).toLocaleString();
+  const row=(l,v)=>`<div class="row"><div><span>${l}</span><br><code data-c="${v}">${v}</code></div></div>`;
+  $('#sub').textContent=KIND=='glory'?'✓ Your Access Key is ready':'✓ Your VIP Key is ready';
+  $('#main').innerHTML=row(KIND=='glory'?'Access Key':'VIP Key',j.key)+
+   '<div class="small">⏳ Valid until '+exp+' · '+'এই Hardware ID থেকে ২৪ ঘণ্টার মধ্যে একই Key আবার পাওয়া যাবে।'+'</div><a class="b" style="margin-top:14px" href="/glory">Open app</a>';
+  document.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>{cp(e.dataset.c);e.style.color='#7be0a4'});
+  cp(j.key);try{document.querySelector('code').style.color='#37e6bf'}catch(e){}
+}
 function start(){
-  $('#sub').textContent=KIND=='glory'?'Complete the short link to get your 24-hour Access Key.':'Complete the short link to get your 24-hour VIP Key (4 / 8 / 12 bots).';
+  $('#sub').textContent=KIND=='glory'?'Complete the short link to get your 24-hour Access Key.':'Complete the short link to get your 24-hour VIP Key (4 bots).';
   $('#main').innerHTML='<button id="go">Get Your Key</button><a class="b g" href="/glory">← Back to app</a><div class="small">Key পেতে শর্টনার সম্পূর্ণ শেষ করে এই পেজে ফিরে আসতে হবে।</div>';
   $('#go').onclick=async()=>{$('#go').disabled=true;$('#err').textContent='';
     const j=await post('start',{kind:KIND,cid:CID});
     if(j.cheater)return cheat();
     if(!j._ok){$('#err').textContent=j.error||'Error';$('#go').disabled=false;return}
+    if(j.cached){renderKey(j);return}
     localStorage[TK]=j.ticket;location.href=j.url}
 }
 async function done(){
@@ -45,13 +55,7 @@ async function done(){
   const j=await post('finish',{kind:KIND,cid:CID,ticket:localStorage[TK]||''});
   if(j.cheater)return cheat();
   if(!j._ok){$('#sub').textContent='';$('#err').textContent=j.error||'Error';$('#main').innerHTML='<a class="b" href="/glorykey">Try again</a>'.replace('/glorykey',KIND=='glory'?'/glorykey':'/gloryvipkey');return}
-  const exp=new Date(j.expires*1000).toLocaleString();
-  const row=(l,v)=>`<div class="row"><div><span>${l}</span><br><code data-c="${v}">${v}</code></div></div>`;
-  $('#sub').textContent=KIND=='glory'?'✓ Your Access Key is ready':'✓ Your VIP Key is ready';
-  $('#main').innerHTML=row(KIND=='glory'?'Access Key':'VIP Key',j.key)+
-   '<div class="small">⏳ Valid until '+exp+' · '+'এই Key ২৪ ঘণ্টার মধ্যে অ্যাপে বসিয়ে Confirm করুন।'+'</div><a class="b" style="margin-top:14px" href="/glory">Open app</a>';
-  document.querySelectorAll('[data-c]').forEach(e=>e.onclick=()=>{cp(e.dataset.c);e.style.color='#7be0a4'});
-  cp(j.key);$('#sub').textContent+=' · ✓ Key কপি হয়েছে';try{document.querySelector('code').style.color='#37e6bf'}catch(e){}
+  renderKey(j);$('#sub').textContent+=' · ✓ Key কপি হয়েছে';
 }
 DONE?done():start();
 </script></body></html>
