@@ -18,6 +18,12 @@ _accounts = []           # [{"uid","password","region"}]
 _count = 4
 _cfg = {"name": "MHX", "bio": "[b][c][00ffff]MY WEB MHX TOOLS", "region": "BD"}
 _guild = ""
+_ginfo = {"ok": False}     # guild name / glory shown on the page (looked up with one of the bot accounts)
+_ginfo_run = 0
+SESSION_SECS = 35 * 60   # the bots stop by themselves after 35 minutes; the next Guild UID makes 4 brand-new bots
+_force_new = False       # set when the 35 minutes are over -> next start does not reuse the old generated accounts
+_timed_out = False
+_session_token = 0
 _started_at = 0.0
 _loop = None
 _thread = None
@@ -162,13 +168,127 @@ def configure(accounts_json, count, cfg_json="{}"):
     return len(clean)
 
 
+def _ginfo_fetch(m, guild, region, accs):
+    """One GetClanInfo call (same request main.py uses) with the first account that can log in. Returns dict or None."""
+    import requests
+    s = requests.Session()
+    rel, cv, su, gop, av = m._mini_check_version(region)
+    bases = ["https://client.ind.freefiremobile.com", "https://clientbp.ppmainecoonghj.com"]
+    if region != "IND":
+        bases.reverse()
+    for a in accs[:4]:
+        u, p = str(a.get("uid", "")).strip(), str(a.get("password", "")).strip()
+        if not (u and p):
+            continue
+        try:
+            tr = s.post("https://100067.connect.garena.com/oauth/guest/token/grant",
+                        data={"uid": u, "password": p, "response_type": "token", "client_type": "2",
+                              "client_secret": m.HEX_KEY, "client_id": "100067"}, timeout=8, verify=False)
+            at = tr.json().get("access_token") if tr.status_code == 200 else None
+            if not at:
+                continue
+            mr = s.post(su.rstrip("/") + "/MajorLogin",
+                        headers={"Authorization": "Bearer " + at, "ReleaseVersion": rel, "X-GA": "v1 1",
+                                 "User-Agent": "UnityPlayer/2018.4.12f1"},
+                        data=m.br_engine.encrypt_api(m.br_engine.create_proto({29: at, 22: tr.json().get("open_id", ""), 26: region}).hex()),
+                        timeout=8, verify=False)
+            jm = re.search(rb"eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+", mr.content or b"")
+            if not jm:
+                continue
+            jwt_t = jm.group(0).decode("utf-8", "ignore")
+            req = m.infoClan_pb2.GuildReq()
+            req.guildId = int(guild)
+            req.garena = 1
+            enc = m.AES.new(m.AES_KEY, m.AES.MODE_CBC, m.AES_IV).encrypt(m.pad(req.SerializeToString(), m.AES.block_size))
+            for base in bases:
+                gr = s.post(base + "/GetClanInfo",
+                            headers={"Authorization": "Bearer " + jwt_t, "ReleaseVersion": rel, "X-GA": "v1 1",
+                                     "Content-Type": "application/octet-stream", "User-Agent": "UnityPlayer/2018.4.12f1"},
+                            data=enc, timeout=8, verify=False)
+                if gr.status_code != 200 or not gr.content:
+                    continue
+                for off in (0, 64, 32, 16, 8, 4):
+                    if off >= len(gr.content):
+                        continue
+                    try:
+                        r = m.infoClan_pb2.GuildInfoResponse()
+                        r.ParseFromString(gr.content[off:])
+                        g = r.guildInfo
+                        if g.clanId and g.clanName:
+                            return {"ok": True, "name": g.clanName, "glory": int(g.honorPoints),
+                                    "level": int(g.clanLevel), "members": int(g.memberNum),
+                                    "capacity": int(g.capacity), "region": str(g.region or region)}
+                    except Exception:
+                        continue
+        except Exception:
+            continue
+    return None
+
+
+def _ginfo_loop(m, guild, region, accs, token):
+    """Looks the guild up right after the bots are ready, then every 60 s while they run, so the page shows the live glory."""
+    global _ginfo
+    time.sleep(3)
+    while token == _ginfo_run and _state == "RUNNING":
+        try:
+            r = _ginfo_fetch(m, guild, region, accs)
+            if r and token == _ginfo_run:
+                r["guild"] = str(guild)
+                r["at"] = int(time.time())
+                _ginfo = r
+        except Exception:
+            pass
+        for _ in range(60):
+            if token != _ginfo_run or _state != "RUNNING":
+                return
+            time.sleep(1)
+
+
+def _ginfo_start(m, guild, region, accs):
+    global _ginfo_run, _ginfo
+    _ginfo_run += 1
+    if _ginfo.get("guild") != str(guild):
+        _ginfo = {"ok": False, "guild": str(guild)}
+    threading.Thread(target=_ginfo_loop, args=(m, str(guild), region, list(accs), _ginfo_run), daemon=True).start()
+
+
+_last_stats = {"searches": 0, "matches": 0, "done": 0, "live": 0}
+
+
+def _stats():
+    try:
+        m = sys.modules.get("main")
+        be = getattr(m, "br_engine", None) if m else None
+        if be:
+            _last_stats.update(be.stats_snapshot())
+    except Exception:
+        pass
+    return dict(_last_stats, live=_last_stats["live"] if _state == "RUNNING" else 0)
+
+
+def _left():
+    return max(0, int(SESSION_SECS - (time.time() - _started_at))) if _state == "RUNNING" else 0
+
+
+def _session_timer(token):
+    """35 minutes after START the bots are stopped; the used guest accounts are not reused (fresh ones are made next time)."""
+    global _force_new, _timed_out
+    while token == _session_token and _state == "RUNNING":
+        if time.time() - _started_at >= SESSION_SECS:
+            _force_new, _timed_out = True, True
+            sys_msg("35 মিনিট শেষ — বট বন্ধ হচ্ছে। আবার Guild ID দিলে নতুন ৪টা বট তৈরি হয়ে ম্যাচ খেলবে।")
+            stop()
+            return
+        time.sleep(2)
+
+
 def get_logs(since):
     since = int(since or 0)
     with _lock:
         out = [x for x in _logs if x["i"] > since]
         last = _seq
     return json.dumps({"last": last, "state": _state, "guild": _guild,
-                       "up": int(time.time() - _started_at) if _state == "RUNNING" else 0,
+                       "up": int(time.time() - _started_at) if _state == "RUNNING" else 0, "ginfo": _ginfo, "stats": _stats(), "left": _left(), "timed_out": _timed_out,
                        "lines": out}, ensure_ascii=False)
 
 
@@ -225,7 +345,12 @@ def start(guild=None):
     if not _guild:
         prompt()
         return
+    global _started_at, _timed_out, _session_token
     _state = "RUNNING"
+    _timed_out = False
+    _started_at = time.time()
+    _session_token += 1
+    threading.Thread(target=_session_timer, args=(_session_token,), daemon=True).start()
     _thread = threading.Thread(target=_worker, name="glory-main", daemon=True)
     _thread.start()
 
@@ -237,12 +362,17 @@ def _purge():
 
 
 def _worker():
-    global _loop, _state, _started_at
-    _started_at = time.time()
+    global _loop, _state, _started_at, _force_new
     try:
         _purge()
         sys_msg("Loading engine ...")
         m = importlib.import_module("main")
+        try:
+            m.br_engine.stats_reset()
+            _last_stats.update({"searches": 0, "matches": 0, "done": 0, "live": 0})
+        except Exception:
+            pass
+        fresh, _force_new = _force_new, False        # after the 35 minutes the old generated accounts are not reused
         guild, count, cfg = _guild, _count, dict(_cfg)
         # name + bio of the generated guest accounts (admin panel)
         zx = m.fast_creator
@@ -262,14 +392,17 @@ def _worker():
                 accs = [{"uid": a["uid"], "password": a["password"], "region": a["region"], "clan_id": guild,
                          "account_id": a["uid"], "name": "GL_" + a["uid"][-4:]} for a in own]
                 sys_msg("Using your %d own account(s)." % len(accs))
+                _ginfo_start(m, guild, accs[0]["region"], accs)
                 return "SKIP", accs, guild
-            saved = [a for a in m._mini_load_existing_accounts() if str(a.get("name", "")).startswith(cfg["name"])]
+            saved = [] if fresh else [a for a in m._mini_load_existing_accounts() if str(a.get("name", "")).startswith(cfg["name"])
+                     and str(a.get("region", "BD")).upper() == region]       # accounts of the OTHER server are never reused
             if len(saved) >= count:       # accounts made earlier with the same name -> reuse
                 saved = saved[:count]
                 for a in saved:
                     a["clan_id"] = guild
                 zx.save_accounts(saved)
-                sys_msg("Reusing %d saved guest account(s) (%s)." % (len(saved), cfg["name"]))
+                sys_msg("Reusing %d saved guest account(s) (%s | %s)." % (len(saved), cfg["name"], region))
+                _ginfo_start(m, guild, region, saved)
                 return "SKIP", saved, guild
             try:
                 if os.path.exists(m.ACCOUNTS_FILE):
@@ -278,6 +411,10 @@ def _worker():
                 pass
             sys_msg("Generating %d guest account(s) | name %s | region %s ..." % (count, cfg["name"], region))
             accs = m._mini_create_zx_accounts_until(count, region, guild, existing_count=0)
+            try:
+                _ginfo_start(m, guild, region, accs)
+            except Exception:
+                pass
             return accs, region, guild
         m._mini_terminal_wizard = _wizard
         sys.argv = ["main.py"]

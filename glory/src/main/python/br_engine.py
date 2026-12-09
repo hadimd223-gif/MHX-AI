@@ -706,6 +706,23 @@ def get_proto_field(d, key, default=None):
     return default
 
 # =========================== MATCH COUNTER ===========================
+# ---- match statistics for the app (one squad = ONE match, however many bots are in it) ----
+STAT_SEARCHES = [0]          # squad leader pressed "start match"
+STAT_FOUND = set()           # distinct match rooms that really started
+STAT_DONE = set()            # distinct match rooms that ended
+
+
+def stats_reset():
+    STAT_SEARCHES[0] = 0
+    STAT_FOUND.clear()
+    STAT_DONE.clear()
+
+
+def stats_snapshot():
+    f, d = len(STAT_FOUND), len(STAT_DONE & STAT_FOUND)
+    return {"searches": STAT_SEARCHES[0], "matches": f, "done": d, "live": max(0, f - d)}
+
+
 _match_counters: Dict[str, int] = {}
 _match_counter_lock = asyncio.Lock()
 
@@ -3226,6 +3243,8 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code,
         if sock:
             try: sock.close()
             except Exception: pass
+        try: STAT_DONE.add(str(match_code))
+        except Exception: pass
         rem = await _dec_match(stat_uid)
         total = await _get_total_match_count()
         _cap_txt = f"{rem}/{MAX_CONCURRENT_MATCHES}" if MAX_CONCURRENT_MATCHES > 0 else f"{rem} live"
@@ -3852,6 +3871,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     sm = start_match_team(int(oid), current_key, current_iv, region=account_region)
                     if _writer_ref["w"] and not _writer_ref["w"].is_closing():
                         _writer_ref["w"].write(sm); await _writer_ref["w"].drain()
+                        STAT_SEARCHES[0] += 1
                         now_s = asyncio.get_running_loop().time()
                         if _search_started_at["t"] is None:
                             _search_started_at["t"] = now_s
@@ -4236,6 +4256,8 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                     bot_uid=uid_str, group_id=group_id))
                                 play_matches.append(new_match)
                                 _fix_emit_match_ok(ts, uid_str, str(match_code))
+                                try: STAT_FOUND.add(str(match_code))
+                                except Exception: pass
                                 consecutive_parse_failures = 0
                                 active_now = await _get_match_count(uid_str)
                                 try: bot_state.update_status(uid_str, "IN_MATCH", active_now)

@@ -68,6 +68,7 @@ class GloryService : Service() {
                 .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED).build()
             cm.registerNetworkCallback(req, object : android.net.ConnectivityManager.NetworkCallback() {   // keep the process on a working network
                 override fun onAvailable(n: android.net.Network) { try { cm.bindProcessToNetwork(n) } catch (_: Throwable) {} }
+                override fun onCapabilitiesChanged(n: android.net.Network, c: android.net.NetworkCapabilities) { try { if (c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) cm.bindProcessToNetwork(n) } catch (_: Throwable) {} }
             })
         } catch (_: Throwable) {}
         val pm = getSystemService(POWER_SERVICE) as PowerManager
@@ -116,7 +117,7 @@ class GloryService : Service() {
             try {
                 val j = JSONObject(Py.logs(last))
                 val st = j.optString("state")
-                if (st == "RUNNING") Py.setResume(true, j.optString("guild"))
+                if (st == "RUNNING") Py.setResume(true, j.optString("guild")) else if (j.optBoolean("timed_out")) Py.setResume(false)
                 val txt = when (st) { "RUNNING" -> "Running · ${j.optInt("up") / 60}m · guild ${j.optString("guild")}"; "STOPPING" -> "Stopping…"; else -> "Waiting for Guild UID" }
                 if (txt != lastNotificationText) {
                     (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(7, buildNote(txt))

@@ -32,6 +32,10 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "MHXGlory")      // the console page
         web.addJavascriptInterface(Bridge(), "MHXAndroid")    // same helpers the shortener pages already use (copy, device id)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        // full performance: sustained-performance mode, hardware rendering, high priority for the UI thread
+        try { if (Build.VERSION.SDK_INT >= 24) window.setSustainedPerformanceMode(true) } catch (_: Throwable) {}
+        try { web.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null) } catch (_: Throwable) {}
+        try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_MORE_FAVORABLE) } catch (_: Throwable) {}
         web.loadUrl(getString(R.string.server_url))
         checkUpdate()
     }
@@ -54,6 +58,9 @@ class MainActivity : Activity() {
         @JavascriptInterface fun command(text: String) { GloryService.ensure(this@MainActivity); if (text.trim().all { it.isDigit() }) runOnUiThread { needBattery() }; Py.command(text) }
         @JavascriptInterface fun start() { GloryService.ensure(this@MainActivity); runOnUiThread { needBattery() }; Py.start() }
         @JavascriptInterface fun clearAccounts(): String = Py.clearAccounts()
+        @JavascriptInterface fun openUrl(u: String) = runOnUiThread {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+        }
         @JavascriptInterface fun isBatteryOk(): Boolean = batteryOk()
         @JavascriptInterface fun logs(since: Int): String = Py.logs(since)
         @JavascriptInterface fun status(): String = Py.status()

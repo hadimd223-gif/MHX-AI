@@ -68,6 +68,82 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
 .delb{width:40px;height:40px;border-radius:50%;border:0;background:linear-gradient(135deg,#ff3b57,#c1121f);color:#fff;display:grid;place-items:center;flex:none;cursor:pointer;box-shadow:0 6px 18px -6px #ff3b57}
 .delb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bt.red{background:linear-gradient(135deg,#ff3b57,#c1121f)}
+
+/* ===== premium region / guild panel ===== */
+.hero{padding:16px 14px 14px;position:relative;overflow:visible;z-index:3}
+.app{overflow-y:auto}
+.hero:after{content:"";position:absolute;inset:0;border-radius:20px;background:radial-gradient(80% 60% at 100% 0,rgba(255,159,28,.10),transparent 60%);pointer-events:none}
+.hl{display:flex;align-items:center;gap:8px;font:800 11px ui-monospace,Menlo,monospace;letter-spacing:2px;color:var(--gold);margin-bottom:12px}
+.hl:before{content:"";width:18px;height:2px;background:linear-gradient(90deg,var(--amb),var(--rose));border-radius:2px}
+.pick{display:flex;gap:10px;align-items:stretch;position:relative;z-index:2}
+.rg{position:relative;flex:1;min-width:0;transition:flex .35s}
+.pick.two .rg{flex:0 0 46%}
+.rgb{width:100%;height:58px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(160deg,#1a2240,#101730);color:var(--tx);display:flex;align-items:center;gap:10px;padding:0 12px;cursor:pointer;text-align:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 26px -14px #000}
+.rgb.has{border-color:rgba(255,200,87,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 28px -12px rgba(255,159,28,.5)}
+.rgb .tx{flex:1;min-width:0;line-height:1.2}.rgb .tx small{display:block;color:var(--mu);font:600 10px ui-monospace,monospace;letter-spacing:1.4px}
+.rgb .tx b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rgb .ch2{width:16px;height:16px;fill:none;stroke:var(--gold);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s;flex:none}
+.rg.open .ch2{transform:rotate(180deg)}
+.flag{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;background:#0b1020;border:1px solid var(--line);overflow:hidden}
+.flag svg{width:100%;height:100%;display:block}
+.flag.ph{color:var(--gold)}.flag.ph svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+.rgl{position:absolute;left:0;right:0;top:64px;border-radius:18px;border:1px solid rgba(255,200,87,.45);background:rgba(12,17,34,.97);backdrop-filter:blur(14px);padding:6px;display:none;box-shadow:0 26px 60px -18px #000,0 0 0 1px rgba(255,255,255,.03);z-index:5;min-width:210px}
+.rg.open .rgl{display:block;animation:in .22s}
+.opt{width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:13px;border:1px solid transparent;background:transparent;color:var(--tx);cursor:pointer;text-align:left}
+.opt+.opt{margin-top:4px}
+.opt:active,.opt.sel{background:rgba(255,200,87,.10);border-color:rgba(255,200,87,.4)}
+.opt b{display:block;font-size:14.5px}.opt small{color:var(--mu);font:600 10.5px ui-monospace,monospace;letter-spacing:1px}
+.opt .tick{margin-left:auto;color:var(--gold);font-weight:800;opacity:0}.opt.sel .tick{opacity:1}
+.gb{flex:1;min-width:0;display:none;flex-direction:column;justify-content:center;border-radius:16px;border:1px solid var(--line);background:linear-gradient(160deg,#1a2240,#101730);padding:6px 12px;height:58px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.pick.two .gb{display:flex;animation:gin .35s}
+@keyframes gin{from{opacity:0;transform:translateX(14px)}}
+.gb:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,200,87,.12)}
+.gb small{color:var(--mu);font:600 10px ui-monospace,monospace;letter-spacing:1.4px}
+.gb input{width:100%;background:transparent;border:0;outline:0;color:var(--tx);font:800 17px ui-monospace,Menlo,monospace;letter-spacing:1px;padding:0;min-width:0}
+.gb input::placeholder{color:#575a73;font-weight:600}
+.cf{width:100%;height:50px;margin-top:12px;border:0;border-radius:15px;font-weight:800;font-size:15px;letter-spacing:1.5px;color:#2a1700;background:linear-gradient(135deg,#ffd35c,#ff9f1c 55%,#ff6a3d);box-shadow:0 14px 30px -12px rgba(255,159,28,.8),inset 0 1px 0 rgba(255,255,255,.45);cursor:pointer;position:relative;z-index:1}
+.cf:disabled{opacity:.4;box-shadow:none}
+.gcard{padding:14px;position:relative;overflow:hidden}
+.gcard:before{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(255,200,87,.20),transparent 70%)}
+.gtop{display:flex;align-items:center;gap:12px}
+.gem{width:46px;height:46px;border-radius:15px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,rgba(255,200,87,.2),rgba(255,77,122,.15));border:1px solid rgba(255,200,87,.4)}
+.gem svg{width:24px;height:24px;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.gn{min-width:0;flex:1}.gn small{color:var(--mu);font:600 10px ui-monospace,monospace;letter-spacing:1.6px;display:block}
+.gn b{display:block;font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gn i{font:600 11.5px ui-monospace,monospace;color:var(--mu);font-style:normal}
+.glr{margin-top:12px;border-radius:15px;padding:11px 14px;background:linear-gradient(135deg,rgba(255,200,87,.13),rgba(255,106,61,.07));border:1px solid rgba(255,200,87,.28);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.glr span{color:var(--mu);font:700 11px ui-monospace,monospace;letter-spacing:1.4px}
+.glr b{font-size:26px;color:var(--gold);letter-spacing:.5px;text-shadow:0 0 22px rgba(255,200,87,.35)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{font:700 11px ui-monospace,monospace;color:var(--mu);border:1px solid var(--line);background:var(--p2);border-radius:20px;padding:4px 10px}
+.stl{margin-top:10px;font:600 11.5px ui-monospace,Menlo,monospace;color:var(--mu);display:flex;gap:7px;align-items:center;min-height:18px}
+.stl:before{content:"";width:6px;height:6px;border-radius:50%;background:#555;flex:none}
+.run .stl:before,.stl.live:before{background:var(--teal);box-shadow:0 0 8px var(--teal)}
+.stl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tools{display:flex;gap:8px}
+.tools button{flex:1;height:40px;border-radius:13px;border:1px solid var(--line);background:var(--p2);color:var(--mu);font:700 12px ui-monospace,monospace;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ctl button{height:46px}
+.prof{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,200,87,.5);background:linear-gradient(135deg,#1c2442,#121a33);color:var(--gold);display:grid;place-items:center;flex:none;cursor:pointer}
+.prof svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.psh{align-items:flex-start;justify-content:flex-end;padding-top:max(64px,calc(env(safe-area-inset-top) + 56px))}
+.pbox{width:min(330px,100%);padding:14px;text-align:left;animation:in .22s}
+.pbox h3{margin:2px 4px 10px;font:800 11px ui-monospace,monospace;letter-spacing:2px;color:var(--gold)}
+.pi{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(160deg,#1a2240,#101730);color:var(--tx);cursor:pointer;text-align:left;margin-bottom:9px}
+.pi:active{border-color:var(--gold)}
+.pi .ic{width:42px;height:42px;border-radius:13px;flex:none;display:grid;place-items:center}
+.pi .ic svg{width:24px;height:24px}
+.pi b{display:block;font-size:15px}.pi small{color:var(--mu);font-size:11.5px}
+.pi .ar{margin-left:auto;color:var(--mu);font-size:18px}
+.ic.tg{background:linear-gradient(135deg,#37aee2,#1e96c8);box-shadow:0 8px 18px -8px #37aee2}
+.ic.ai{background:linear-gradient(135deg,#8b5cf6,#ff4d7a);box-shadow:0 8px 18px -8px #a35cff}
+.ic.sp{background:linear-gradient(135deg,#ffd35c,#ff9f1c);box-shadow:0 8px 18px -8px #ffb23e}
+.psep{height:1px;background:var(--line);margin:4px 2px 12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:12px}
+.stats div{border:1px solid var(--line);background:var(--p2);border-radius:13px;padding:8px 4px;text-align:center}
+.stats b{display:block;font-size:18px;color:var(--tx);font-variant-numeric:tabular-nums}
+.stats span{font:700 8.5px ui-monospace,monospace;letter-spacing:.8px;color:var(--mu)}
+#sL{color:var(--teal)}#sT{color:var(--gold)}
 </style></head><body>
 <div class="bgfx"></div>
 <div class="app" id="app">
@@ -77,17 +153,42 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
     <button class="vipb" id="vipBtn">VIP</button>
     <button class="rnd" id="floatBtn" title="Floating window"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="3"/><rect x="11" y="10" width="8" height="6" rx="1.5"/></svg></button>
     <button class="delb" id="delBtn" title="Delete all accounts"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+    <button class="prof" id="profBtn" title="Profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7"/></svg></button>
   </div>
   <div class="card bots" id="bots"></div>
-  <div class="card con">
-    <div class="ch"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>&nbsp;LIVE CONSOLE</span><span class="sp"></span>
-      <button class="acc" id="bgBtn" title="Background" style="color:var(--mu)">BG:<span id="bgs">ON</span></button>
-      <button class="acc" id="accBtn" title="Accounts"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M19 8v6M16 11h6"/></svg><span id="accN">0</span></button></div>
-    <div id="log"></div>
-    <button class="down" id="down"><svg viewBox="0 0 24 24"><path d="M12 4v15M5 13l7 7 7-7"/></svg></button>
+  <div class="card hero" id="hero">
+    <div class="hl">SELECT SERVER &amp; GUILD</div>
+    <div class="pick" id="pick">
+      <div class="rg" id="rg">
+        <button class="rgb" id="rgBtn" type="button">
+          <span class="flag ph" id="rgFlag"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></span>
+          <span class="tx"><small>REGION</small><b id="rgTx">Select Region</b></span>
+          <svg class="ch2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="rgl" id="rgl">
+          <button class="opt" data-r="BD" type="button"><span class="flag"><svg viewBox="0 0 60 60"><rect width="60" height="60" fill="#006a4e"/><circle cx="27" cy="30" r="13" fill="#f42a41"/></svg></span><span><b>Bangladesh</b><small>BD SERVER</small></span><span class="tick">✓</span></button>
+          <button class="opt" data-r="IND" type="button"><span class="flag"><svg viewBox="0 0 60 60"><rect width="60" height="20" fill="#ff9933"/><rect y="20" width="60" height="20" fill="#fff"/><rect y="40" width="60" height="20" fill="#138808"/><circle cx="30" cy="30" r="7" fill="none" stroke="#000080" stroke-width="1.6"/><circle cx="30" cy="30" r="1.4" fill="#000080"/></svg></span><span><b>India</b><small>IND SERVER</small></span><span class="tick">✓</span></button>
+        </div>
+      </div>
+      <label class="gb" id="gb"><small>GUILD ID</small><input id="gid" inputmode="numeric" autocomplete="off" placeholder="Guild ID"></label>
+    </div>
+    <button class="cf" id="cfBtn" type="button">CONFIRM</button>
+    <div class="stl" id="stl"><span id="stm">Region সিলেক্ট করুন, তারপর Guild ID দিন</span></div>
   </div>
-  <div class="ctl"><button id="bStart">▶ START</button><button id="bStop">■ STOP</button><button id="bRe">⟳ RESTART</button></div>
-  <div class="card cmd"><span style="color:var(--gold)">›</span><input id="cmd" placeholder="Enter command…" autocomplete="off" inputmode="text"><button class="snd" id="snd"><svg viewBox="0 0 24 24"><path d="M2 21 23 12 2 3v7l15 2-15 2z"/></svg></button></div>
+  <div class="card gcard" id="gcard">
+    <div class="gtop">
+      <div class="gem"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.500-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
+      <div class="gn"><small>GUILD</small><b id="gName">—</b><i id="gSub">Confirm করলে এখানে গিল্ডের তথ্য আসবে</i></div>
+    </div>
+    <div class="glr"><span>⭐ CURRENT GLORY</span><b id="gGlory">—</b></div>
+    <div class="chips" id="gChips"></div>
+    <div class="stats" id="stats"><div><b id="sM">0</b><span>MATCHES</span></div><div><b id="sL">0</b><span>LIVE NOW</span></div><div><b id="sD">0</b><span>COMPLETED</span></div><div><b id="sT">--:--</b><span>TIME LEFT</span></div></div>
+  </div>
+  <div class="tools">
+    <button id="accBtn" type="button"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M19 8v6M16 11h6"/></svg>Accounts <span id="accN">0</span></button>
+    <button id="bgBtn" type="button" title="Background">BG: <span id="bgs">ON</span></button>
+  </div>
+  <div class="ctl"><button id="bStop">■ STOP</button><button id="bRe">⟳ RESTART</button></div>
 </div>
 
 <!-- ACCESS GATE -->
@@ -101,12 +202,22 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
 
 <!-- VIP -->
 <div class="ov" id="vipOv"><div class="card box">
-  <h2 style="color:var(--gold)">👑 VIP</h2><p id="vipInfo">VIP Key বসান — ৪টি Bot ব্যবহার করতে পারবেন</p>
+  <h2 style="color:var(--gold)">👑 VIP</h2><p id="vipInfo">VIP Key বসান — ২৪ ঘণ্টার জন্য ৪ / ৮ / ১২ বট চালাতে পারবেন</p>
   <input class="in" id="vk" placeholder="GVIP-XXXXXXXX" autocomplete="off" autocapitalize="characters">
   <div class="er" id="ve"></div>
   <button class="bt" id="vOk">Confirm</button>
   <a class="bt g" href="/gloryvipkey">🔑 Get Key</a>
   <button class="bt g" id="vX">Close</button>
+</div></div>
+
+
+<!-- PROFILE -->
+<div class="ov psh" id="profOv"><div class="card pbox">
+  <h3>PROFILE</h3>
+  <button class="pi" data-u="https://t.me/xrmodz1" type="button"><span class="ic tg"><svg viewBox="0 0 24 24"><path fill="#fff" d="M20.7 4.2 3.4 10.9c-1.2.5-1.2 1.2-.2 1.5l4.400 1.400 1.700 5.200c.2.600.4.800.8.800.4 0 .6-.2.900-.5l2.100-2 4.400 3.200c.8.500 1.400.2 1.600-.7l2.900-13.700c.3-1.200-.5-1.700-1.300-1.400zM9 13.700l9.100-5.700c.4-.3.800-.1.5.2l-7.600 6.800-.3 3.100z"/></svg></span><span><b>Update Channel</b><small>Telegram চ্যানেলে যান</small></span><span class="ar">›</span></button>
+  <button class="pi" data-u="https://zkeftuyj7t.apps.bot-hosting.cloud/apk/12.apk" type="button"><span class="ic ai"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.900 4.800L19 9.500l-4.200 3.100L16 18l-4-2.900L8 18l1.200-5.400L5 9.500l5.100-1.700z"/></svg></span><span><b>My AI</b><small>AI অ্যাপ ডাউনলোড করুন</small></span><span class="ar">›</span></button>
+  <div class="psep"></div>
+  <button class="pi" data-u="https://t.me/mhxffv111" type="button" style="margin-bottom:0"><span class="ic sp"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1700" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="6" rx="1.500"/><rect x="17" y="13" width="4" height="6" rx="1.500"/><path d="M19 19c0 1.500-1.500 2-4 2h-2"/></svg></span><span><b>Admin Support &amp; Feedback</b><small>অ্যাডমিনের সাথে যোগাযোগ</small></span><span class="ar">›</span></button>
 </div></div>
 
 <!-- ACCOUNTS -->
@@ -163,11 +274,11 @@ function fromClip(){try{if(!B||!B.getClipboard)return;const c=(B.getClipboard()|
   if(/^GVIP-[A-Z0-9]{4,}$/.test(c)){if(!$('#vk').value)$('#vk').value=c;if(!ME&&!$('#gk').value)$('#gk').value=c}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)fromClip()});window.addEventListener('focus',fromClip);setTimeout(fromClip,400);
 $('#gOk').onclick=()=>activate(false);$('#vOk').onclick=()=>activate(true);
-$('#vipBtn').onclick=()=>{$('#vipInfo').textContent=ME&&ME.vip?'VIP চালু আছে — শেষ হবে: '+new Date(ME.vip_until*1000).toLocaleString():'VIP Key বসান — ৪টি Bot ব্যবহার করতে পারবেন';$('#vipOv').classList.add('show')};
+$('#vipBtn').onclick=()=>{$('#vipInfo').textContent=ME&&ME.vip?'VIP চালু আছে — শেষ হবে: '+new Date(ME.vip_until*1000).toLocaleString():'VIP Key বসান — ২৪ ঘণ্টার জন্য ৪ / ৮ / ১২ বট চালাতে পারবেন';$('#vipOv').classList.add('show')};
 $('#vX').onclick=()=>$('#vipOv').classList.remove('show');
 
-/* ---------- bots: 4 only ---------- */
-function drawBots(){const vip=ME&&ME.vip;$('#bots').innerHTML=[4].map(n=>`<button data-n="${n}" class="${COUNT==n?'sel':''}">${n} BOT</button>`).join('');
+/* ---------- bots 4 / 8 / 12 ---------- */
+function drawBots(){const vip=ME&&ME.vip;$('#bots').innerHTML=[4,8,12].map(n=>{const lk=n>4&&!vip;return `<button data-n="${n}" class="${COUNT==n?'sel':''} ${lk?'lock':''}">${lk?'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>':''}${n} BOT</button>`}).join('');
   document.querySelectorAll('#bots button').forEach(b=>b.onclick=()=>{const n=+b.dataset.n;if(n>4&&!(ME&&ME.vip)){toast('🔒 '+n+' বট শুধু VIP ইউজারদের জন্য');$('#vipBtn').click();return}
     if(STATE=='RUNNING'){toast('আগে STOP করুন');return}COUNT=n;localStorage.mhxgCount=n;drawBots()})}
 
@@ -181,38 +292,72 @@ $('#aAdd').onclick=()=>{const u=$('#au').value.trim(),p=$('#ap').value.trim(),e=
   if(ACC.some(a=>a.uid==u)){e.textContent='এই UID আগেই আছে';return}if(ACC.length>=12){e.textContent='সর্বোচ্চ ১২টি';return}
   ACC.push({uid:u,password:p,region:$('#ar').value});$('#au').value=$('#ap').value='';saveAcc()};
 
-/* ---------- console ---------- */
-const log=$('#log');
-log.onscroll=()=>{stick=log.scrollHeight-log.scrollTop-log.clientHeight<60;$('#down').style.display=stick?'none':'grid'};
-$('#down').onclick=()=>{log.scrollTop=log.scrollHeight};
-function cls(m){if(m[0]=='>')return'cmd';if(/^\[SYSTEM\]/.test(m))return'sys';if(/\[ERROR\]|✘|✖|fail|error|traceback/i.test(m))return'bad';if(/warn|⚠|\[!\]|retry|stalled/i.test(m))return'wn';if(/GLORY|TOTAL:/i.test(m))return'gl';if(/MATCH/i.test(m))return'mt';if(/SQUAD|TEAM|SEARCH|MATCHMAKING/i.test(m))return'sq';if(/✅|✓|success|online|joined|ready/i.test(m))return'ok';return''}
-function add(l){const m=l.m,c=cls(m),d=document.createElement('div');d.className='ln '+c;
-  const mm=m.match(/\[([A-Z][A-Z ]{2,18})\]/);const esc=s=>s.replace(/[&<>]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[x]));
-  d.innerHTML='<span class="tm">'+l.t+'</span>'+(mm?'<span class="tg">'+mm[1]+'</span>'+esc(m.replace(mm[0],'').trim()):esc(m));log.appendChild(d);
-  while(log.children.length>600)log.removeChild(log.firstChild)}
+/* ---------- region + guild panel ---------- */
+let REGION=localStorage.mhxgRegion||'',LASTMSG='';
+const RN={BD:'Bangladesh',IND:'India'};
+const FLAGS={BD:document.querySelector('.opt[data-r=BD] .flag').innerHTML,IND:document.querySelector('.opt[data-r=IND] .flag').innerHTML};
+function drawRegion(){const has=!!RN[REGION];
+  $('#rgTx').textContent=has?RN[REGION]:'Select Region';
+  const f=$('#rgFlag');f.classList.toggle('ph',!has);if(has)f.innerHTML=FLAGS[REGION];
+  $('#rgBtn').classList.toggle('has',has);$('#pick').classList.toggle('two',has);
+  document.querySelectorAll('.opt').forEach(o=>o.classList.toggle('sel',o.dataset.r==REGION))}
+$('#rgBtn').onclick=e=>{e.stopPropagation();$('#rg').classList.toggle('open')};
+document.addEventListener('click',e=>{if(!e.target.closest('#rg'))$('#rg').classList.remove('open')});
+document.querySelectorAll('.opt').forEach(o=>o.onclick=e=>{e.stopPropagation();
+  if(STATE=='RUNNING'&&o.dataset.r!=REGION){toast('আগে STOP করুন, তারপর সার্ভার বদলান');return}
+  REGION=o.dataset.r;localStorage.mhxgRegion=REGION;drawRegion();$('#rg').classList.remove('open');
+  setTimeout(()=>$('#gid').focus(),150)});
+$('#gid').value=localStorage.mhxgGuild||'';
+$('#gid').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');localStorage.mhxgGuild=e.target.value};
+drawRegion();
+
+function fmt(n){try{return Number(n).toLocaleString('en-US')}catch(e){return String(n)}}
+let shownGlory=null;
+function drawGuild(g,guild){
+  const ok=g&&g.ok&&String(g.guild||'')===String(guild||'');
+  $('#gName').textContent=ok?g.name:(guild?'গিল্ড খোঁজা হচ্ছে…':'—');
+  $('#gSub').textContent=guild?('ID '+guild+(REGION?' · '+RN[REGION]:'')):'Confirm করলে এখানে গিল্ডের তথ্য আসবে';
+  const gl=$('#gGlory');
+  if(ok){if(shownGlory!==g.glory){shownGlory=g.glory;gl.textContent=fmt(g.glory)}}else{shownGlory=null;gl.textContent='—'}
+  $('#gChips').innerHTML=ok?('<span class="chip">Lv '+g.level+'</span><span class="chip">👥 '+g.members+'/'+g.capacity+'</span><span class="chip">'+(RN[g.region]||g.region)+'</span>'):''}
+function nice(m){if(/ENTER YOUR GUILD/i.test(m))return'প্রস্তুত — Guild ID দিয়ে Confirm করুন';
+  m=m.replace(/^\[[A-Z ]+\]\s*/,'').replace(/[^\x20-\x7E\u0980-\u09FF✓✅⚠]/g,'').trim();return m.slice(0,90)}
 function poll(){let j;try{j=JSON.parse(B.logs(LAST))}catch(e){return}
-  if(j.last<LAST){log.innerHTML='';LAST=0}
-  if(j.lines.length){j.lines.forEach(add);LAST=j.last;if(stick)log.scrollTop=log.scrollHeight}
-  STATE=j.state;const run=STATE=='RUNNING';$('#head').classList.toggle('run',run);
+  if(j.last<LAST)LAST=0;
+  j.lines.forEach(l=>{if(l.m[0]!='>'){const n=nice(l.m);if(n)LASTMSG=n}});LAST=j.last;
+  STATE=j.state;const run=STATE=='RUNNING';$('#head').classList.toggle('run',run);$('#hero').classList.toggle('run',run);
   const mm=Math.floor(j.up/60),ss=String(j.up%60).padStart(2,'0');
   $('#st').textContent=run?'Running · '+mm+':'+ss:STATE=='STOPPING'?'Stopping…':'Idle';
-  $('#bStart').disabled=run||STATE=='STOPPING';$('#bStop').disabled=!run;$('#bRe').disabled=STATE=='STOPPING'}
+  $('#stm').textContent=run||STATE=='STOPPING'?(LASTMSG||'চলছে…'):(LASTMSG||'Region সিলেক্ট করুন, তারপর Guild ID দিন');
+  $('#cfBtn').disabled=run||STATE=='STOPPING';$('#cfBtn').textContent=run?'RUNNING…':'CONFIRM';
+  $('#bStop').disabled=!run;$('#bRe').disabled=STATE=='STOPPING';
+  const st=j.stats||{};$('#sM').textContent=st.matches||0;$('#sL').textContent=run?(st.live||0):0;$('#sD').textContent=st.done||0;
+  const lf=j.left||0;$('#sT').textContent=run?String(Math.floor(lf/60)).padStart(2,'0')+':'+String(lf%60).padStart(2,'0'):'--:--';
+  drawGuild(j.ginfo,run||j.guild?j.guild:'')}
 
 /* every start first asks the server: the plan decides 4 / 8 / 12 */
 async function prep(){
   const j=await api('check',{count:COUNT,cid:devId()});
   if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show');return false}
   if(!j._ok){toast(j.error||'Error');return false}
-  CFG=j.cfg||CFG;B.configure(JSON.stringify(ACC),COUNT,JSON.stringify(CFG));return true}
-async function send(){const t=$('#cmd').value.trim();if(!t)return;$('#cmd').value='';
-  if(/^\d+$/.test(t)&&STATE=='WAIT_GUILD'||STATE=='IDLE'&&/^\d+$/.test(t)){if(!await prep())return}
-  if(/^restart$/i.test(t)&&!await prep())return;
-  B.command(t);stick=true}
-$('#snd').onclick=send;$('#cmd').onkeydown=e=>{if(e.key=='Enter')send()};
-$('#bStart').onclick=async()=>{const st=JSON.parse(B.status());if(!st.guild){B.command('help');toast('নিচের বক্সে Guild UID লিখে Send দিন');$('#cmd').focus();return}
-  if(await prep())B.start()};
+  CFG=Object.assign({},j.cfg||CFG,{region:REGION});     // the server the user picked decides where the bots are created
+  B.configure(JSON.stringify(ACC),COUNT,JSON.stringify(CFG));return true}
+$('#cfBtn').onclick=async()=>{
+  if(!RN[REGION]){toast('আগে Region সিলেক্ট করুন');$('#rg').classList.add('open');return}
+  const g=$('#gid').value.trim();
+  if(!/^\d{4,}$/.test(g)){toast('সঠিক Guild ID দিন (শুধু সংখ্যা)');$('#gid').focus();return}
+  if(STATE=='RUNNING'||STATE=='STOPPING'){toast('বট চলছে — আগে STOP করুন');return}
+  if(!await prep())return;
+  shownGlory=null;B.command(g)};
+$('#gid').onkeydown=e=>{if(e.key=='Enter')$('#cfBtn').click()};
 $('#bStop').onclick=()=>B.command('stop');
-$('#bRe').onclick=async()=>{if(STATE=='RUNNING'||JSON.parse(B.status()).guild){if(await prep())B.command('restart')}else{$('#cmd').focus()}};
+$('#bRe').onclick=async()=>{if(STATE=='RUNNING'||JSON.parse(B.status()).guild){if(await prep())B.command('restart')}else{toast('আগে Region ও Guild ID দিয়ে Confirm করুন')}};
+
+/* ---------- profile ---------- */
+function openUrl(u){try{if(B&&typeof B.openUrl!=='undefined'){B.openUrl(u);return}}catch(e){}location.href=u}
+$('#profBtn').onclick=()=>$('#profOv').classList.add('show');
+$('#profOv').onclick=e=>{if(e.target===$('#profOv'))$('#profOv').classList.remove('show')};
+document.querySelectorAll('.pi').forEach(b=>b.onclick=()=>{$('#profOv').classList.remove('show');openUrl(b.dataset.u)});
 
 /* ---------- delete all saved accounts (red button) ---------- */
 $('#delBtn').onclick=()=>{$('#delE').textContent='';$('#delOv').classList.add('show')};
