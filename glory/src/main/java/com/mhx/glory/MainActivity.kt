@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -48,7 +49,11 @@ class MainActivity : Activity() {
     private fun prefs() = getSharedPreferences("glory", 0)
 
     inner class Bridge {
-        @JavascriptInterface fun setToken(t: String) { Py.init(this@MainActivity); Py.setToken(t) }
+        @JavascriptInterface fun setToken(t: String) {
+            Py.init(this@MainActivity); Py.setToken(t)
+            if (t.isNotEmpty()) runOnUiThread { try { GloryService.ensure(this@MainActivity, GloryService.ACT_LINK) } catch (_: Throwable) {}; askBattery() }
+        }
+        @JavascriptInterface fun isLinkOn(): Boolean = Tunnel.connected
 
         @JavascriptInterface fun isFloatOn(): Boolean = GloryService.floatOn
         @JavascriptInterface fun toggleFloat() = runOnUiThread {
@@ -78,7 +83,24 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); try { checkUpdate() } catch (_: Throwable) {} }
+    /** The phone link must not be put to sleep by Android: ask once for "no battery restriction". */
+    private fun askBattery() {
+        try {
+            if (Build.VERSION.SDK_INT < 23 || (getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)) return
+            if (prefs().getBoolean("asked_bat", false)) return
+            prefs().edit().putBoolean("asked_bat", true).apply()
+            Toast.makeText(this, "ব্যাকগ্রাউন্ডে চালাতে 'Allow' চাপুন", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (_: Throwable) {}
+    }
+
+    override fun onPause() { GloryService.visible = false; super.onPause() }
+
+    override fun onResume() {
+        super.onResume(); GloryService.visible = true
+        try { if (!(prefs().getString("tok", "") ?: "").isEmpty()) GloryService.ensure(this, GloryService.ACT_LINK) } catch (_: Throwable) {}
+        try { checkUpdate() } catch (_: Throwable) {}
+    }
 
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
 }

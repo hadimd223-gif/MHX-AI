@@ -190,15 +190,15 @@ function add(l){const m=l.m,c=cls(m),d=document.createElement('div');d.className
   const mm=m.match(/\[([A-Z][A-Z ]{2,18})\]/);const esc=s=>s.replace(/[&<>]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[x]));
   d.innerHTML='<span class="tm">'+l.t+'</span>'+(mm?'<span class="tg">'+mm[1]+'</span>'+esc(m.replace(mm[0],'').trim()):esc(m));log.appendChild(d);
   while(log.children.length>600)log.removeChild(log.firstChild)}
-let polling=false,GUILD='';
+let polling=false,GUILD='',LINK='';
 async function poll(){if(polling||!localStorage.mhxgTok)return;polling=true;try{await poll1()}catch(e){}polling=false}
 async function poll1(){const j=await bapi('logs',{since:LAST});
-  if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show');return}if(!j._ok||!j.lines)return;GUILD=j.guild||'';
+  if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show');return}if(!j._ok||!j.lines)return;GUILD=j.guild||'';LINK=j.need_link?(j.link?' · 📡':' · 📡✗'):'';
   if(j.last<LAST){log.innerHTML='';LAST=0}
   if(j.lines.length){j.lines.forEach(add);LAST=j.last;if(stick)log.scrollTop=log.scrollHeight}
   STATE=j.state;const run=STATE=='RUNNING';$('#head').classList.toggle('run',run);
   const mm=Math.floor(j.up/60),ss=String(j.up%60).padStart(2,'0');
-  $('#st').textContent=run?'Running · '+mm+':'+ss:STATE=='STOPPING'?'Stopping…':'Idle';
+  $('#st').textContent=(run?'Running · '+mm+':'+ss:STATE=='STOPPING'?'Stopping…':'Idle')+LINK;
   $('#bStart').disabled=run||STATE=='STOPPING';$('#bStop').disabled=!run;$('#bRe').disabled=STATE=='STOPPING'}
 
 /* every start first asks the server: the plan decides 4 / 8 / 12 */

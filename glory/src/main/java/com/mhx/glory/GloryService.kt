@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.net.wifi.WifiManager
 import android.os.*
 import android.provider.Settings
 import android.text.SpannableStringBuilder
@@ -36,12 +37,15 @@ class GloryService : Service() {
     private var lastNotificationText: String? = null
     private val lines = ArrayDeque<Pair<String, Int>>()
     private var idleTicks = 0
+    private var wake: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
     private lateinit var pollThread: HandlerThread
     private lateinit var bh: Handler          // background handler: polling never blocks the main thread
 
     companion object {
         const val CH = "glory"
-        const val ACT_STOP = "stop"; const val ACT_FLOAT = "float"; const val ACT_FLOAT_OFF = "float_off"
+        const val ACT_STOP = "stop"; const val ACT_FLOAT = "float"; const val ACT_FLOAT_OFF = "float_off"; const val ACT_LINK = "link"
+        @Volatile var visible = false
         @Volatile var floatOn = false
         @Volatile var running = false
 
@@ -63,6 +67,12 @@ class GloryService : Service() {
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
                 .createNotificationChannel(NotificationChannel(CH, "MHX GLORY BOT", NotificationManager.IMPORTANCE_LOW))
         }
+        try {
+            wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mhxglory:link").apply { setReferenceCounted(false); acquire() }
+            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            wifi = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager).createWifiLock(mode, "mhxglory:wifi").apply { setReferenceCounted(false); acquire() }
+        } catch (_: Throwable) {}
+        try { Tunnel.start(this) } catch (_: Throwable) {}
         try { goForeground("Ready") } catch (_: Throwable) { try { startForeground(7, buildNote("Ready")) } catch (_: Throwable) {} }
         pollThread = HandlerThread("glory-poll").also { it.start() }
         bh = Handler(pollThread.looper)
@@ -86,6 +96,7 @@ class GloryService : Service() {
                 ACT_STOP -> { Py.command("stop"); idleTicks = 0 }
                 ACT_FLOAT -> if (floatOn) removeFloat() else addFloat()
                 ACT_FLOAT_OFF -> removeFloat()
+                ACT_LINK -> { Tunnel.start(this); idleTicks = 0 }
             }
         } catch (_: Throwable) {}
         return START_STICKY
@@ -96,7 +107,8 @@ class GloryService : Service() {
             try {
                 val j = JSONObject(Py.logs(last))
                 val st = j.optString("state")
-                val txt = when (st) { "RUNNING" -> "Running · ${j.optInt("up") / 60}m · guild ${j.optString("guild")}"; "STOPPING" -> "Stopping…"; else -> "Waiting for Guild UID" }
+                val link = if (Tunnel.connected) " · phone link ✓" else " · phone link ✗"
+                val txt = when (st) { "RUNNING" -> "Running · ${j.optInt("up") / 60}m · guild ${j.optString("guild")}"; "STOPPING" -> "Stopping…"; else -> "Waiting for Guild UID" } + link
                 if (txt != lastNotificationText) {
                     (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(7, buildNote(txt))
                     lastNotificationText = txt
@@ -113,8 +125,9 @@ class GloryService : Service() {
                         renderLog()
                     }
                     bubble?.alpha = if (st == "RUNNING") 1f else 0.7f
-                    // the bots run on the server; without the floating window this service is not needed
-                    if (!floatOn) { if (++idleTicks > 5) stopSelf() } else idleTicks = 0
+                    // while bots run (or the app / floating window is open) the phone link stays alive
+                    if (st == "RUNNING" || st == "STOPPING" || floatOn || visible) idleTicks = 0
+                    else if (++idleTicks > 900) { try { Tunnel.stop() } catch (_: Throwable) {}; stopSelf() }      // bots stopped and app closed for 15 min -> end the link
                 }
             } catch (_: Throwable) {}
             bh.postDelayed(this, 1000)
@@ -234,9 +247,12 @@ class GloryService : Service() {
             wm.updateViewLayout(bubble, bp); closePanel() } } catch (_: Throwable) {} }
     }
 
-    override fun onTaskRemoved(rootIntent: Intent?) { /* keep the floating window */ }
+    override fun onTaskRemoved(rootIntent: Intent?) { /* keep the phone link + floating window */ }
 
     override fun onDestroy() {
+        try { Tunnel.stop() } catch (_: Throwable) {}
+        try { wifi?.release() } catch (_: Exception) {}
+        try { wake?.release() } catch (_: Exception) {}
         removeFloat(false); try { bh.removeCallbacks(tick); pollThread.quitSafely() } catch (_: Exception) {}; running = false
         super.onDestroy()
     }

@@ -22,10 +22,41 @@ if here not in sys.path:
     sys.path.insert(0, here)
 data_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, "data")
 
+# Optional outgoing proxy (env GLORY_PROXY=http://user:pass@host:port). Free Fire gives a guest account its REGION from the IP that
+# creates it: a host in Europe makes EUROPE accounts that can not join a BD / IND guild. Use a Bangladesh / India proxy to fix that.
+_px = os.environ.get("GLORY_PROXY", "").strip()
+_px_bad = ""
+if _px:
+    try:
+        from urllib.parse import urlparse
+        _u = urlparse(_px)
+        if _u.scheme not in ("http", "https") or not _u.hostname or not _u.port or _u.hostname.lower() in ("host", "ip", "proxy"):
+            raise ValueError("bad")
+    except Exception:
+        _px_bad, _px = _px, ""
+if _px:
+    for _k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        os.environ[_k] = _px
+    os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1,localhost"
+    try:
+        import aiohttp
+        _orig_init = aiohttp.ClientSession.__init__
+
+        def _init(self, *a, **k):
+            k.setdefault("trust_env", True)
+            _orig_init(self, *a, **k)
+        aiohttp.ClientSession.__init__ = _init
+    except Exception:
+        pass
+
 import runner  # noqa: E402
 
 runner.set_sink(lambda rec: emit({"ev": "log", "t": rec["t"], "m": rec["m"]}))
 runner.init(data_dir)
+if _px_bad:
+    runner.sys_msg("GLORY_PROXY is not a valid address, so it is IGNORED. Use a real one, e.g. http://1.2.3.4:8080 or http://user:pass@1.2.3.4:8080 (numbers, not the words host/port).")
+elif _px:
+    runner.sys_msg("Outgoing proxy is ON.")
 
 
 def _ticker():

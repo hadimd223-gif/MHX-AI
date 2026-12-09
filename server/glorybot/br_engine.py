@@ -3283,6 +3283,8 @@ async def join_clan(jwt_token, clan_id):
         r = await client.post(base_url.rstrip("/") + "/RequestJoinClan", headers=hdrs,
                               content=payload, timeout=15.0)
         print_info(f"[CLAN] Join status: {r.status_code} | Region: {region}")
+        if r.status_code != 200 and str(region).upper() not in ("BD", "IND", "ID", "SG", "PK", "NP"):
+            print_warning(f"[CLAN] Account region is {region} (made from this server's IP). A BD/IND guild needs BD/IND accounts: set GLORY_PROXY on the host, then press the red button to delete the old accounts.")
         if r.status_code == 200:
             print_success(f"[CLAN] Join request sent for clan {clan_id}")
             return True, ""

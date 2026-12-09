@@ -4,7 +4,7 @@ HOSTING (upload the WHOLE server/ folder, not only server.py):
   server/server.py
   server/glorybot/        <- all GLORY bot files (main.py, br_engine.py, runner.py, bot_worker.py, *_pb2.py ...)
   server/requirements.txt <- now also lists the bot libraries (aiohttp, httpx, pycryptodome, protobuf ...)
-  -> run "pip install -r requirements.txt" once on the host (or let the panel do it), then start server.py as before.
+  -> the server now installs these libraries by itself at start-up (first start takes 1-3 min). Manual: pip install -r requirements.txt
   Needs Python 3.9+. Bot accounts/data of every user are kept in server/glory_data/<phone-id>/ .
 
 HOW IT WORKS
@@ -19,3 +19,20 @@ HOW IT WORKS
 APP
   * The GLORY APK has no Python inside any more (much smaller). Build it with GitHub Actions as before; version v17.
   * "BG" button removed (not needed - the server runs the bots). Floating window still works.
+
+REGION PROBLEM (accounts become EUROPE, "Join status: 400")
+  Free Fire sets a guest account's region from the IP that creates it. A host in Europe/US makes EUROPE/US accounts
+  and they can not join a BD / IND guild. Fix: set env  GLORY_PROXY=http://user:pass@host:port  (a Bangladesh or India HTTP proxy)
+  on the host, restart server.py, press the RED delete button in the app (old accounts keep the wrong region), then send the Guild UID again.
+  Only the account creation / login / join traffic goes through the proxy; use an HTTP proxy (not SOCKS).
+
+PHONE LINK (v36) - the bots use the USER'S PHONE internet
+  * Free Fire gives a guest account its region from the IP that creates it. The app now keeps a link to the server
+    (foreground service, runs in the background, also with the screen off) and the bots' web traffic leaves from the phone.
+    Phone in Bangladesh -> BD accounts -> they can join the BD guild.
+  * Works automatically; nothing to set on the host. The server needs the "flask-sock" library (auto-installed; also in requirements.txt).
+  * Bots only start while the link is up (header shows "📡"; "📡✗" = link off). Keep mobile data / Wi-Fi on.
+  * The match UDP traffic is NOT carried by the phone (it goes from the server).
+  * Uses the phone's data while the bots run; the link closes by itself 15 minutes after the bots stopped and the app was closed.
+  * If you own a real BD/IND proxy you can still set env GLORY_PROXY=http://ip:port - then the phone link is not used.
+  * Env GLORY_PHONE_LINK=0 turns the phone link off.
