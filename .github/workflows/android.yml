@@ -25,8 +25,6 @@ jobs:
           grep -n "versionCode\|versionName" app/build.gradle glory/build.gradle keyboard/build.gradle
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }   # Chaquopy needs a build-time Python to download the bundled modules
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
       - run: gradle assembleDebug --no-daemon

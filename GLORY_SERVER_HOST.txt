@@ -1,0 +1,21 @@
+MHX GLORY BOT v17 - the bot now runs on YOUR SERVER (bot-hosting), not inside the app
+==================================================================================
+HOSTING (upload the WHOLE server/ folder, not only server.py):
+  server/server.py
+  server/glorybot/        <- all GLORY bot files (main.py, br_engine.py, runner.py, bot_worker.py, *_pb2.py ...)
+  server/requirements.txt <- now also lists the bot libraries (aiohttp, httpx, pycryptodome, protobuf ...)
+  -> run "pip install -r requirements.txt" once on the host (or let the panel do it), then start server.py as before.
+  Needs Python 3.9+. Bot accounts/data of every user are kept in server/glory_data/<phone-id>/ .
+
+HOW IT WORKS
+  * Every logged-in user gets one background process (glorybot/bot_worker.py). It keeps running when the app is closed.
+  * The app only sends the Guild UID + commands (stop / restart / clear) and shows the live console.
+  * Plan limits (4 / 8 / 12 bots) are enforced on the server. Name / bio / region still come from the admin panel.
+  * If the key expires, is deleted or the phone is banned, that user's bots are stopped automatically.
+  * Idle engine (not running, app closed) is closed after 15 minutes.
+  * Optional env vars: GLORY_MAX_RUNNING (default 30 bots at the same time), GLORY_IDLE_KILL (seconds), GLORY_DATA (data folder).
+  * RAM: each running bot process needs RAM on the host; lower GLORY_MAX_RUNNING if your plan is small.
+
+APP
+  * The GLORY APK has no Python inside any more (much smaller). Build it with GitHub Actions as before; version v17.
+  * "BG" button removed (not needed - the server runs the bots). Floating window still works.

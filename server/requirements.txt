@@ -1,3 +1,12 @@
 flask
 requests
 edge-tts
+aiohttp
+httpx
+urllib3
+pycryptodome
+protobuf>=7.35.1
+protobuf-decoder
+blackboxprotobuf
+colorama
+google-play-scraper

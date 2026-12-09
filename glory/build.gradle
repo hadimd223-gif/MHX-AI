@@ -1,4 +1,4 @@
-plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android'; id 'com.chaquo.python' }
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 android {
     namespace 'com.mhx.glory'
     compileSdk 34
@@ -9,27 +9,8 @@ android {
         applicationId "com.mhx.glory"
         minSdk 24
         targetSdk 34
-        versionCode 29002000
-        versionName "29.2"
-        // Python (Chaquopy) is bundled for these CPUs -> one APK for 32-bit and 64-bit phones
-        ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
-        python {
-            version "3.11"
-            // Every module main.py needs is installed HERE at build time and packed inside the APK.
-            // Nothing has to be installed on the phone: START works at once.
-            pip {
-                install "aiohttp"
-                install "httpx"
-                install "requests"
-                install "urllib3"
-                install "pycryptodome"
-                install "protobuf>=7.35.1"
-                install "protobuf-decoder"
-                install "blackboxprotobuf"
-                install "colorama"
-                install "google-play-scraper"
-            }
-        }
+        versionCode 29003000
+        versionName "29.3"
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }

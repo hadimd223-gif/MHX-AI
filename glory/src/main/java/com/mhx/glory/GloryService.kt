@@ -7,7 +7,6 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.net.wifi.WifiManager
 import android.os.*
 import android.provider.Settings
 import android.text.SpannableStringBuilder
@@ -19,13 +18,12 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 /**
- * Keeps MHX GLORY BOT alive in the background (foreground service + wake lock) and owns the FLOATING WINDOW:
+ * Owns the FLOATING WINDOW (the bots themselves run on the server):
  * a round bubble over every app; tap it -> a small live console opens, tap again (or the X) -> back to the bubble.
  */
 class GloryService : Service() {
     private lateinit var wm: WindowManager
     private val h = Handler(Looper.getMainLooper())
-    private var wake: PowerManager.WakeLock? = null
     private var bubble: TextView? = null
     private var panel: LinearLayout? = null
     private var logView: TextView? = null
@@ -38,7 +36,6 @@ class GloryService : Service() {
     private var lastNotificationText: String? = null
     private val lines = ArrayDeque<Pair<String, Int>>()
     private var idleTicks = 0
-    private var wifi: WifiManager.WifiLock? = null
     private lateinit var pollThread: HandlerThread
     private lateinit var bh: Handler          // background handler: polling never blocks the main thread
 
@@ -62,31 +59,14 @@ class GloryService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         running = true
         try { Py.init(this) } catch (_: Exception) {}
-        try {
-            val cm = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-            val req = android.net.NetworkRequest.Builder().addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED).build()
-            cm.registerNetworkCallback(req, object : android.net.ConnectivityManager.NetworkCallback() {   // keep the process on a working network
-                override fun onAvailable(n: android.net.Network) { try { cm.bindProcessToNetwork(n) } catch (_: Throwable) {} }
-            })
-        } catch (_: Throwable) {}
-        val pm = getSystemService(POWER_SERVICE) as PowerManager
-        wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mhxglory:run").apply { setReferenceCounted(false); acquire() }
         if (Build.VERSION.SDK_INT >= 26) {
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
                 .createNotificationChannel(NotificationChannel(CH, "MHX GLORY BOT", NotificationManager.IMPORTANCE_LOW))
         }
-        try {
-            val w = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-            // Android 10+: LOW_LATENCY keeps the Wi-Fi radio awake and fast while the screen is off / another game is open
-            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
-            wifi = w.createWifiLock(mode, "mhxglory:wifi").apply { setReferenceCounted(false); acquire() }
-        } catch (_: Exception) {}
         try { goForeground("Ready") } catch (_: Throwable) { try { startForeground(7, buildNote("Ready")) } catch (_: Throwable) {} }
         pollThread = HandlerThread("glory-poll").also { it.start() }
         bh = Handler(pollThread.looper)
         bh.post(tick)
-        bh.postDelayed({ Py.resumeIfNeeded() }, 1500)
         h.postDelayed({ try { if (prefs().getBoolean("float", false) && canOverlay(this) && !floatOn) addFloat() } catch (_: Throwable) {} }, 600)      // process was killed while the bots ran -> start them again
     }
 
@@ -116,7 +96,6 @@ class GloryService : Service() {
             try {
                 val j = JSONObject(Py.logs(last))
                 val st = j.optString("state")
-                if (st == "RUNNING") Py.setResume(true, j.optString("guild"))
                 val txt = when (st) { "RUNNING" -> "Running · ${j.optInt("up") / 60}m · guild ${j.optString("guild")}"; "STOPPING" -> "Stopping…"; else -> "Waiting for Guild UID" }
                 if (txt != lastNotificationText) {
                     (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(7, buildNote(txt))
@@ -134,8 +113,8 @@ class GloryService : Service() {
                         renderLog()
                     }
                     bubble?.alpha = if (st == "RUNNING") 1f else 0.7f
-                    // nothing running and no floating window -> the service is not needed any more
-                    if (st != "RUNNING" && st != "STOPPING" && !floatOn) { if (++idleTicks > 30) stopSelf() } else idleTicks = 0
+                    // the bots run on the server; without the floating window this service is not needed
+                    if (!floatOn) { if (++idleTicks > 5) stopSelf() } else idleTicks = 0
                 }
             } catch (_: Throwable) {}
             bh.postDelayed(this, 1000)
@@ -255,12 +234,10 @@ class GloryService : Service() {
             wm.updateViewLayout(bubble, bp); closePanel() } } catch (_: Throwable) {} }
     }
 
-    override fun onTaskRemoved(rootIntent: Intent?) { /* keep running: the bots live in this foreground service */ }
+    override fun onTaskRemoved(rootIntent: Intent?) { /* keep the floating window */ }
 
     override fun onDestroy() {
         removeFloat(false); try { bh.removeCallbacks(tick); pollThread.quitSafely() } catch (_: Exception) {}; running = false
-        try { wifi?.release() } catch (_: Exception) {}
-        try { wake?.release() } catch (_: Exception) {}
         super.onDestroy()
     }
 }
