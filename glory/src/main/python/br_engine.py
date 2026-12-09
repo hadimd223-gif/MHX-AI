@@ -99,15 +99,15 @@ TOKEN_CACHE_TTL = 900          # ৫ মিনিট (৩০০ সেকেন�
 TOKEN_REFRESH_INTERVAL = 900   # ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর রিফ্রেশ
 TOKEN_RETRY_DELAY = 1         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
 
-START_MATCH_INTERVAL    = 0.5
-NEW_MATCH_DELAY         = 0.5
+START_MATCH_INTERVAL    = 0.2
+NEW_MATCH_DELAY         = 0.2
 MAX_CONCURRENT_MATCHES  = 0       # 0 = unlimited, no match cap
 MAX_MATCH_DURATION      = 3600    # 60m max safety cap per UDP match
 MATCH_IDLE_TIMEOUT      = 120.0
 EXP_REFRESH_INTERVAL    = 30.0
-EXP_REFRESH_AFTER_MATCH_DELAY = 4.0
-MAX_CONSECUTIVE_PARSE_FAILURES = 5
-NON_MATCH_RECONNECT_DELAY      = 1
+EXP_REFRESH_AFTER_MATCH_DELAY = 2.0
+MAX_CONSECUTIVE_PARSE_FAILURES = 3
+NON_MATCH_RECONNECT_DELAY      = .2
 
 #  Only Battle Royale
 BR_MODE_ID             = 1
@@ -117,7 +117,7 @@ ANTI_AFK_MIN_INTERVAL  = 1.8
 ANTI_AFK_MAX_INTERVAL  = 3.5
 
 MATCH_SEARCH_TIMEOUT   = 45.0
-MATCH_WATCHDOG_CHECK   = 5.0
+MATCH_WATCHDOG_CHECK   = 1.5
 REGION_ROTATION_LIST   = ["ID", "SG", "TH", "MY", "VN", "PH"]
 REGION_ROTATE_EVERY_N  = 2
 MAX_SEARCH_ATTEMPTS    = 12
@@ -159,15 +159,15 @@ TEAM_BOTS               = 4          # 4 bots per team
 USER_GAME_UID           = ""         #  menu se set (option 1)
 CLAN_ID                 = ""         #  menu se clan UID
 AUTO_JOIN_CLAN          = False
-TEAM_PEER_WAIT_TIMEOUT  = 5.0
-TEAM_CREATE_WAIT        = 0.5
-TEAM_INVITE_CYCLE_WAIT  = 0.5
-TEAM_INVITE_MAX_TIME    = 5.0
+TEAM_PEER_WAIT_TIMEOUT  = 2.0
+TEAM_CREATE_WAIT        = 0.2
+TEAM_INVITE_CYCLE_WAIT  = 0.2
+TEAM_INVITE_MAX_TIME    = 2.0
 TEAM_HEARTBEAT_INTERVAL = 1.0
 TEAM_IDLE_ITERS_TEAM    = 340
-TEAM_MEMBER_START_DELAY = 0.5
-TEAM_FINAL_WAIT         = 0.5
-TEAM_READY_DELAY        = 0.5
+TEAM_MEMBER_START_DELAY = 0.2
+TEAM_FINAL_WAIT         = 0.2
+TEAM_READY_DELAY        = 0.2
 _accept_friend_request = True
 DEBUG_TEAM_PACKETS      = False      #  debug kam
 
@@ -190,7 +190,7 @@ def bypass_ka_jitter(base=3.0):
 
 def bypass_human_reconnect_delay(attempt):
     if not (SAFE_PLAY_MODE and BYPASS_TIMING_JITTER): return min(attempt * 0.5, 2.0)
-    return max(0.15, min(attempt * 0.5, 2.0) + random.uniform(-0.2, 0.3))
+    return max(0.15, min(attempt * 0.2, 2.0) + random.uniform(-0.2, 0.3))
 
 # =========================== GUEST GEN (ZX_) ===========================
 GEN_uVer = "2018.4.12f1"
@@ -3893,7 +3893,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         except Exception: pass
                 except Exception as e:
                     if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] start err: {e}")
-                try: await asyncio.wait_for(asyncio.sleep(START_MATCH_INTERVAL), timeout=START_MATCH_INTERVAL + 0.5)
+                try: await asyncio.wait_for(asyncio.sleep(START_MATCH_INTERVAL), timeout=START_MATCH_INTERVAL + 0.2)
                 except asyncio.TimeoutError: pass
         except asyncio.CancelledError: raise
         except Exception as e:
@@ -3937,7 +3937,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         except Exception as e:
                             if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] member ready err: {e}")
                 except Exception: pass
-                try: await asyncio.wait_for(asyncio.sleep(START_MATCH_INTERVAL), timeout=START_MATCH_INTERVAL + 0.5)
+                try: await asyncio.wait_for(asyncio.sleep(START_MATCH_INTERVAL), timeout=START_MATCH_INTERVAL + 0.2)
                 except asyncio.TimeoutError: pass
         except asyncio.CancelledError: raise
         except Exception: pass
