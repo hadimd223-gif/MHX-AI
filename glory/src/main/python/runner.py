@@ -257,6 +257,7 @@ def _ginfo_start(m, guild, region, accs):
     threading.Thread(target=_ginfo_loop, args=(m, str(guild), region, list(accs), _ginfo_run), daemon=True).start()
 
 
+_stat_guild = None
 _last_stats = {"searches": 0, "matches": 0, "done": 0, "live": 0}
 
 
@@ -382,8 +383,11 @@ def _worker():
         sys_msg("Loading engine ...")
         m = importlib.import_module("main")
         try:
-            m.br_engine.stats_reset()
-            _last_stats.update({"searches": 0, "matches": 0, "done": 0, "live": 0})
+            global _stat_guild
+            if _stat_guild != _guild:        # RESTART of the same guild keeps its match count
+                _stat_guild = _guild
+                m.br_engine.stats_reset()
+                _last_stats.update({"searches": 0, "matches": 0, "done": 0, "live": 0})
         except Exception:
             pass
         fresh, _force_new = _force_new, False        # after the 35 minutes the old generated accounts are not reused

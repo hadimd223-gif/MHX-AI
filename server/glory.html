@@ -253,13 +253,13 @@ function devId(){try{return String((B&&B.getDeviceId&&B.getDeviceId())||'')}catc
 function devInfo(){try{return JSON.parse((B&&B.getDeviceInfo&&B.getDeviceInfo())||'{}')}catch(e){return {}}}
 function applyMe(j){ME=j;CFG=j.cfg||CFG;$('#gate').classList.remove('show');
   $('#vipBtn').classList.toggle('act',!!j.vip);$('#vipBtn').textContent=j.vip?'VIP ✓':'VIP';
-  if(!j.vip&&COUNT>4)COUNT=4;drawBots()}
+  if(!j.vip&&COUNT>4)COUNT=4;drawBots();extras(j)}
 async function boot(){
   if(!B){document.body.insertAdjacentHTML('beforeend','<div class="ov show"><div class="card box"><h2>MHX GLORY BOT</h2><p>এই পেজ শুধু MHX GLORY BOT অ্যাপের ভেতরে কাজ করে।</p></div></div>');return}
   B.init();drawAcc();drawBots();
   if(localStorage.mhxgTok){const j=await api('me',{cid:devId(),dev:devInfo()});if(j._ok)applyMe(j);else if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}else{$('#gate').classList.add('show');$('#ge').textContent='সার্ভারে কানেক্ট হচ্ছে না'}}
   setInterval(poll,700);poll();
-  setInterval(async()=>{if(!localStorage.mhxgTok)return;const j=await api('me',{cid:devId(),dev:devInfo()});if(j._ok){const was=ME&&ME.vip;ME=j;if(was&&!j.vip){COUNT=4;drawBots();$('#vipBtn').classList.remove('act');$('#vipBtn').textContent='VIP'}}else if(j._s==401){B.command('stop');localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}},45000)
+  setInterval(async()=>{if(!localStorage.mhxgTok)return;const j=await api('me',{cid:devId(),dev:devInfo()});if(j._ok){const was=ME&&ME.vip;ME=j;extras(j);if(was&&!j.vip){COUNT=4;drawBots();$('#vipBtn').classList.remove('act');$('#vipBtn').textContent='VIP'}}else if(j._s==401){B.command('stop');localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}},45000)
 }
 async function activate(vip){
   const key=(vip?$('#vk'):$('#gk')).value.trim(),er=vip?$('#ve'):$('#ge');er.textContent='';
@@ -267,7 +267,7 @@ async function activate(vip){
   const isV=vip||/^GVIP-/i.test(key);const j=await api('activate',{key,vip:isV,cid:devId(),dev:devInfo()},vip?undefined:'');
   if(j.cheater){er.textContent='⚠ Cheater Detected';return}
   if(!j._ok){er.textContent=j.error||'Error';return}
-  localStorage.mhxgTok=j.token;applyMe(j);if(isV){$('#vipOv').classList.remove('show');toast('👑 VIP চালু হয়েছে — ২৪ ঘণ্টা')}
+  localStorage.mhxgTok=j.token;sessionStorage.removeItem('joined');applyMe(j);if(isV){$('#vipOv').classList.remove('show');toast('👑 VIP চালু হয়েছে — ২৪ ঘণ্টা')}
 }
 function fromClip(){try{if(!B||!B.getClipboard)return;const c=(B.getClipboard()||'').trim().toUpperCase();
   if(/^GLR-[A-Z0-9]{4,}$/.test(c)&&!$('#gk').value){$('#gk').value=c;$('#ge').textContent='✓ কপি করা Key বসানো হয়েছে — Confirm চাপুন'}
@@ -324,14 +324,15 @@ function nice(m){if(/ENTER YOUR GUILD/i.test(m))return'প্রস্তুত 
   m=m.replace(/^\[[A-Z ]+\]\s*/,'').replace(/[^\x20-\x7E\u0980-\u09FF✓✅⚠]/g,'').trim();return m.slice(0,90)}
 function poll(){let j;try{j=JSON.parse(B.logs(LAST))}catch(e){return}
   if(j.last<LAST)LAST=0;
-  j.lines.forEach(l=>{if(l.m[0]!='>'){const n=nice(l.m);if(n)LASTMSG=n}});LAST=j.last;
+  j.lines.length;LAST=j.last;
   STATE=j.state;const run=STATE=='RUNNING';$('#head').classList.toggle('run',run);$('#hero').classList.toggle('run',run);
   const mm=Math.floor(j.up/60),ss=String(j.up%60).padStart(2,'0');
   $('#st').textContent=run?'Running · '+mm+':'+ss:STATE=='STOPPING'?'Stopping…':'Idle';
-  $('#stm').textContent=run||STATE=='STOPPING'?(LASTMSG||'চলছে…'):(LASTMSG||'Region সিলেক্ট করুন, তারপর Guild ID দিন');
+  $('#stm').textContent=run||STATE=='STOPPING'?'বট চলছে…':(LASTMSG||'Region সিলেক্ট করুন, তারপর Guild ID দিন');
   $('#cfBtn').disabled=run||STATE=='STOPPING';$('#cfBtn').textContent=run?'RUNNING…':'CONFIRM';
   $('#bStop').disabled=!run;$('#bRe').disabled=STATE=='STOPPING';
   const st=j.stats||{};$('#sM').textContent=st.matches||0;$('#sL').textContent=run?(st.live||0):0;$('#sD').textContent=st.done||0;
+  if(ME&&ME.vip&&run&&j.up>60)$('#stm').textContent='👑 VIP · প্রতি ঘণ্টায় ~'+Math.round((st.done||0)*3600/j.up)+' ম্যাচ';
   /* the timer also runs from this page (server-controlled), so it works even with an older APK */
   const lim=((CFG&&+CFG.session_min)||35)*60;
   if(run&&j.up>=lim&&!EXP){EXP=true;B.command('stop');toast('সময় শেষ — বট বন্ধ হচ্ছে')}
@@ -382,4 +383,20 @@ $('#bgBtn').onclick=()=>{B.setBackground(!bgOn());setTimeout(()=>{$('#bgs').text
 const bgTxt=()=>{if(!bgOn())return'OFF';return(B.isBatteryOk&&!B.isBatteryOk())?'ON ⚠':'ON'};
 document.addEventListener('visibilitychange',()=>{if(B&&!document.hidden)$('#bgs').textContent=bgTxt()});
 window.addEventListener('load',()=>{boot();if(B){$('#bgs').textContent=bgTxt();$('#floatBtn').classList.toggle('on',B.isFloatOn())}});
+</script><style>
+#god{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:30;font:800 10px system-ui;color:#1a1000;background:linear-gradient(90deg,#ffe27a,#ff9d2e);padding:4px 10px;border-radius:99px;box-shadow:0 0 14px #ffb23e;display:none}
+body.god{padding-top:26px}body.god #god{display:block}body.vip #head{border-color:#ffc857;box-shadow:0 0 22px -6px #ffc857}
+#join{position:fixed;inset:0;z-index:40;background:#000a;display:grid;place-items:center;padding:22px;opacity:0;visibility:hidden;transition:.35s}
+#join.show{opacity:1;visibility:visible}#join>div{position:relative;width:min(340px,100%);background:#0e1424;border:1px solid #2a3350;border-radius:24px;padding:30px 20px 20px;text-align:center;transform:translateY(30px) scale(.9);transition:transform .45s cubic-bezier(.2,1.4,.4,1)}
+#join.show>div{transform:none}#join button{display:block;width:100%;border:0;border-radius:14px;padding:13px;margin-top:10px;font-weight:700;color:#fff;background:linear-gradient(135deg,#2aabee,#1c7ed6)}
+#join #jS{background:#1d2742}#join #jX{position:absolute;right:10px;top:10px;width:30px;height:30px;padding:0;margin:0;border-radius:50%;background:#1d2742}
+</style>
+<div id="god">⚡ ADMIN POWER · GOD MODE ON</div>
+<div id="join"><div><button id="jX" aria-label="Close">✕</button><h2>📢 Join Our Channel</h2><p>Telegram-এ আমাদের সাথে থাকুন</p><button id="jC">Telegram Channel</button><button id="jS">Feedback &amp; Admin Support</button></div></div>
+<script>
+function extras(j){document.body.classList.toggle('god',!!j.god);document.body.classList.toggle('vip',!!j.vip);
+  const t=j.tg||{},el=i=>document.getElementById(i);
+  [['jC',t.channel],['jS',t.support]].forEach(([i,u])=>{el(i).style.display=u?'':'none';el(i).onclick=()=>B.openUrl(u)});
+  el('jX').onclick=()=>el('join').classList.remove('show');
+  if((t.channel||t.support)&&!sessionStorage.getItem('joined')){sessionStorage.setItem('joined','1');el('join').classList.add('show')}}
 </script></body></html>

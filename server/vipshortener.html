@@ -30,7 +30,7 @@ const KIND="vip",DONE=location.pathname.replace(/\/+$/,'').endsWith('/done'),TK=
 const $=s=>document.querySelector(s);
 const post=async(p,b)=>{const r=await fetch('/api/short/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}j._ok=r.ok;return j};
 const cp=t=>{try{navigator.clipboard.writeText(t)}catch(e){}};
-function cheat(){$('#sub').textContent='';$('#err').textContent='';$('#main').innerHTML='<div class="cheat">⚠ Cheater Detected</div><p>Shortener bypass ধরা পড়েছে। কোনো আইডি, কি বা পাসওয়ার্ড দেওয়া হবে না।</p><a class="b g" href="/">Back</a>'}
+function cheat(){$('#sub').textContent='';$('#err').textContent='';$('#main').innerHTML='<div class="cheat">⚠ Cheater Detected</div><p>Please try again from the beginning.</p><p>Shortener bypass ধরা পড়েছে। কোনো আইডি, কি বা পাসওয়ার্ড দেওয়া হবে না।</p><a class="b g" href="/">Back</a>'}
 function start(){
   $('#sub').textContent=KIND=='login'?'Complete the short link to get a free 24-hour ID & access key.':'Complete the short link to get a free 24-hour VIP key.';
   $('#main').innerHTML='<button id="go">Get Your Key</button><a class="b g" href="/">← Back to app</a><div class="small">Key পেতে শর্টনার সম্পূর্ণ শেষ করে এই পেজে ফিরে আসতে হবে।</div>';
@@ -38,11 +38,11 @@ function start(){
     const j=await post('start',{kind:KIND,cid:CID});
     if(j.cheater)return cheat();
     if(!j._ok){$('#err').textContent=j.error||'Error';$('#go').disabled=false;return}
-    localStorage[TK]=j.ticket;location.href=j.url}
+    location.href=j.url}
 }
 async function done(){
   $('#sub').textContent='Checking…';
-  const j=await post('finish',{kind:KIND,cid:CID,ticket:localStorage[TK]||''});
+  const j=await post('finish',{kind:KIND,cid:CID,s:new URLSearchParams(location.search).get('s')||''});
   if(j.cheater)return cheat();
   if(!j._ok){$('#sub').textContent='';$('#err').textContent=j.error||'Error';$('#main').innerHTML='<a class="b" href="/shortener">Try again</a>'.replace('/shortener',KIND=='login'?'/shortener':'/vipkey');return}
   const exp=new Date(j.expires*1000).toLocaleString();

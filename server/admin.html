@@ -405,7 +405,7 @@ $('#gtype').onclick=e=>{const b=e.target.closest('button');if(!b)return;GT=+b.da
 $('#gpre').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#gdv').value=b.dataset.d;$('#gdu').value='d';$('#gpre').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b))};
 const fmtS=t=>t>=86400&&t%86400==0?bn(t/86400)+' দিন':t>=86400?bn(+(t/86400).toFixed(1))+' দিন':bn(+(t/3600).toFixed(1))+' ঘণ্টা';
 $('#gmk').onclick=async()=>{const v=parseFloat($('#gdv').value);if(!(v>0))return toast('মেয়াদ লিখুন');
-  try{const j=await api('glory/key',{vip:!!GT,days:$('#gdu').value=='d'?v:0,hours:$('#gdu').value=='h'?v:0,key:$('#gpw').value,uses:+$('#gus').value||1,public:$('#gpub').checked});
+  try{const j=await api('glory/key',{vip:!!GT,days:$('#gdu').value=='d'?v:0,hours:$('#gdu').value=='h'?v:0,key:$('#gpw').value,uses:+$('#gus').value||1,public:$('#gpub').checked,god:$('#ggod').checked});
     const r=$('#gres');r.innerHTML=`<div><span>${j.vip?'VIP Key':'Access Key'}</span><code data-c="${esc(j.key)}">${esc(j.key)}</code></div><div><span>মেয়াদ</span><b>${fmtS(j.secs)}</b></div><div><span>ব্যবহারকারী</span><b>${j.public?'সবাই (প্রতি ফোনে ১ বার)':bn(j.uses)+' জন'}</b></div>`;r.classList.add('on');
     cp(j.key,'Key কপি হয়েছে');$('#gpw').value='';loadGlory()}catch(e){toast(e)}};
 async function loadGlory(){const j=await api('glory/get');const c=j.cfg||{};$('#gcn').value=c.name||'';$('#gcb').value=c.bio||'';$('#gcr').value=c.region||'BD';$('#gmn').value=c.min_normal||35;$('#gmv').value=c.min_vip||35;drawGk(j.keys||[]);
@@ -438,4 +438,13 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-gu]'
   if(act=='del'&&!confirm('এই ফোন তালিকা থেকে মুছবেন?'))return;if(act=='ban'&&!confirm('এই ফোন ব্লক করবেন? সে লগআউট হবে এবং আর ঢুকতে পারবে না।'))return;
   try{await api('glory/ucmd',{cid,act});await loadGU();toast('সম্পন্ন')}catch(x){toast(x)}});
 setInterval(()=>{if(!document.hidden&&!$('#app').hidden)loadGU()},30000);
+</script><script>
+/* god-mode password, public shortener pages, telegram links */
+$('#gmk').insertAdjacentHTML('beforebegin','<label style="display:block;margin:8px 0"><input type="checkbox" id="ggod"> ⚡ God Mode পাসওয়ার্ড (কখনো এক্সপায়ার হবে না)</label>');
+$('#pg-sho').insertAdjacentHTML('beforeend','<div class="card" style="margin-top:14px"><h2>🔗 পাবলিক শর্টনার পেজ (ইউজারদের দিন)</h2><div id="publ"></div><span class="lbl">Telegram চ্যানেল লিংক</span><input id="tgc" placeholder="https://t.me/..." style="width:100%"><span class="lbl">Admin সাপোর্ট লিংক</span><input id="tgs" placeholder="https://t.me/..." style="width:100%"><button class="btn g" id="tgb" type="button">সেভ</button></div>');
+$('#publ').innerHTML=[['App Login Key','/shortener'],['App VIP Key','/vipkey'],['Glory Access Key','/glorykey'],['Glory VIP Key','/gloryvipkey']].map(([n,p])=>`<p>${n}<br><code>${location.origin+p}</code> <button type="button" class="btn gh sm" data-u="${location.origin+p}">কপি</button></p>`).join('');
+$('#publ').onclick=e=>{const u=e.target.dataset.u;if(u){e.stopPropagation();navigator.clipboard.writeText(u);toast('কপি হয়েছে')}};
+const tgl=async()=>{try{const j=await api('short/get');$('#tgc').value=j.tg_channel;$('#tgs').value=j.tg_support}catch(e){}};
+document.querySelector('[data-pg="sho"]')?.addEventListener('click',tgl);tgl();
+$('#tgb').onclick=async()=>{try{await api('short/save',{tg_channel:$('#tgc').value,tg_support:$('#tgs').value});toast('সেভ হয়েছে')}catch(e){toast(String(e))}};
 </script></body></html>
