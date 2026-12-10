@@ -101,6 +101,9 @@ TOKEN_RETRY_DELAY = 1         # ব্যর্থ হলে ১৫ সেকে
 
 START_MATCH_INTERVAL    = 0.5
 NEW_MATCH_DELAY         = 0.5
+BATCH_MATCH_TARGET       = 20      # এক ব্যাচে একটানা কয়টি ম্যাচ স্টার্ট হবে
+BATCH_NEXT_MATCH_DELAY   = 0.35    # অফলাইন না গিয়ে পরের ম্যাচ স্টার্টের আগে ছোট বিরতি
+BATCH_OFFLINE_DURATION   = 1.0     # ২০টি ম্যাচ স্টার্ট হওয়ার পর ১ সেকেন্ড অফলাইন থাকার সময়
 MAX_CONCURRENT_MATCHES  = 0       # 0 = unlimited, no match cap
 MAX_MATCH_DURATION      = 3600    # 60m max safety cap per UDP match
 MATCH_IDLE_TIMEOUT      = 120.0
@@ -766,6 +769,11 @@ def _new_team_state():
         "fix_last_reset_at": 0.0,
         "fix_last_fail_at": 0.0,
         "last_restart_at": 0.0,
+        # --- batch mode: stay online between matches, go offline 1s after every BATCH_MATCH_TARGET matches ---
+        "batch_matches_started": 0,
+        "batch_counted_codes": set(),
+        "batch_full_codes": set(),   # match codes that completed a batch (so the other squad bots also go offline for that match)
+        "batch_soft_epoch": -1,      # epoch value set by a "stay online" squad cycle (see functional_battle_royale)
         "members_lock": asyncio.Lock(),
         "lock": asyncio.Lock(),
     }
@@ -781,8 +789,31 @@ async def _trigger_squad_restart(ts: dict, reason: str = "Squad restart"):
         ts["last_accept"] = {}
         if ts.get("fixed_leader"):
             ts["leader_uid"] = ts["fixed_leader"]
+    # NOTE: only the lobby/squad state is reset here. Running background matches (_BG_MATCHES) are never touched and
+    # ts["batch_matches_started"] / batch_counted_codes are kept, so the 20-match batch continues after a restart.
     await _team_member_reset(keep_leader=False, ts=ts)
     print_warning(f"🔄 [SQUAD] {reason} (cycle #{ts['epoch']})")
+
+async def _record_batch_match_started(ts: dict, gid: str, match_code: str = "") -> int:
+    async with ts["lock"]:
+        full = ts.setdefault("batch_full_codes", set())
+        code_key = str(match_code or "")
+        if code_key and code_key in full:
+            # this match already completed a batch (another squad bot handled it first) -> same decision for every bot
+            return int(BATCH_MATCH_TARGET)
+        counted = ts.setdefault("batch_counted_codes", set())
+        if code_key and code_key in counted:
+            return int(ts.get("batch_matches_started", 0))
+        if code_key:
+            counted.add(code_key)
+        cnt = int(ts.get("batch_matches_started", 0)) + 1
+        ts["batch_matches_started"] = cnt
+        ts["searching"] = False
+        ts["search_started_at"] = None
+        ts["pk_code"] = None
+        ts["last_accept"] = {}
+    print_info(f"📦 [BATCH {gid}] Match started {cnt}/{BATCH_MATCH_TARGET} (running in background)")
+    return cnt
 
 _team_state = _new_team_state()
 _team_states: Dict[str, dict] = {"default": _team_state}
@@ -3942,6 +3973,18 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
         except asyncio.CancelledError: raise
         except Exception: pass
 
+    async def _batch_restart_squad_tasks(new_epoch: int):
+        """Stay-online squad cycle: cancel the old coordinator / trigger tasks and start them again for new_epoch."""
+        nonlocal team_coord_task, member_trigger_task
+        for tk in (team_coord_task, member_trigger_task):
+            if tk and not tk.done():
+                tk.cancel()
+                try: await tk
+                except (asyncio.CancelledError, Exception): pass
+        _team_active["flag"] = True
+        team_coord_task = asyncio.create_task(_team_coordinator(new_epoch))
+        member_trigger_task = asyncio.create_task(_member_match_trigger(new_epoch))
+
     try:
         while True:
             writer = None; gateway_ping_task = None
@@ -4080,7 +4123,15 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
 
                 while True:
                     if TEAM_MODE and int(ts.get("epoch", 0)) != my_epoch:
-                        raise ConnectionError("Squad cycle restart")
+                        if int(ts.get("batch_soft_epoch", -1)) == int(ts.get("epoch", 0)):
+                            # the leader started the next match cycle WITHOUT going offline -> stay connected, follow the new epoch
+                            my_epoch = int(ts.get("epoch", 0))
+                            await _batch_restart_squad_tasks(my_epoch)
+                            last_watchdog_check = asyncio.get_running_loop().time()
+                            no_response_count = 0; search_attempts = 0
+                            _search_started_at["t"] = None
+                        else:
+                            raise ConnectionError("Squad cycle restart")
                     play_matches[:] = [m for m in play_matches if not m.done()]
                     active = await _get_match_count(uid_str)
                     if bot_state.is_paused(uid_str):
@@ -4268,17 +4319,44 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                 _mcap = f"{active_now}/{MAX_CONCURRENT_MATCHES}" if MAX_CONCURRENT_MATCHES > 0 else f"{active_now} live"
                                 print_success(f"🎯 [MATCH FOUND] {uid_str} ({current_search_region}) -> {server_ip_port} | Match #{match_index} ({_mcap}) · Offline {NEW_MATCH_DELAY:.1f}s -> reload token")
 
+                                batch_now = await _record_batch_match_started(ts, str(group_id or "default"), str(match_code))
+                                if batch_now >= BATCH_MATCH_TARGET:
+                                    # batch full -> all squad bots go offline for BATCH_OFFLINE_DURATION, then reconnect for a fresh batch
+                                    async with ts["lock"]:
+                                        ts["batch_matches_started"] = 0
+                                        ts["batch_counted_codes"] = set()
+                                        _bf = ts.setdefault("batch_full_codes", set())
+                                        if len(_bf) > 40: _bf.clear()
+                                        _bf.add(str(match_code))
+                                        ts["peers"].pop(uid_str, None)
+                                    await _team_member_leave(uid_str, ts=ts)
+                                    try:
+                                        writer.close()
+                                        await asyncio.wait_for(writer.wait_closed(), timeout=0.3)
+                                    except Exception: pass
+                                    try: bot_state.update_status(uid_str, "OFFLINE", active_now)
+                                    except Exception: pass
+                                    print_info(f"📦 [BATCH] {uid_str}: {BATCH_MATCH_TARGET} matches started -> offline {BATCH_OFFLINE_DURATION:.1f}s, then a new batch")
+                                    await asyncio.sleep(BATCH_OFFLINE_DURATION)
+                                    reconnects = 0
+                                    reconnect_count_total += 1
+                                    break
+                                # batch not full -> stay in the lobby (no writer.close / no break) and start the next match quickly
+                                _search_started_at["t"] = None
+                                no_response_count = 0
+                                search_attempts = 0
+                                last_watchdog_check = asyncio.get_running_loop().time()
                                 async with ts["lock"]:
-                                    ts["peers"].pop(uid_str, None)
-                                await _team_member_leave(uid_str, ts=ts)
-                                try:
-                                    writer.close()
-                                    await asyncio.wait_for(writer.wait_closed(), timeout=0.3)
-                                except Exception: pass
-                                await asyncio.sleep(NEW_MATCH_DELAY)
-                                reconnects = 0
-                                reconnect_count_total += 1
-                                break
+                                    _is_ldr_now = (ts["leader_uid"] == uid_str)
+                                    if _is_ldr_now:
+                                        ts["epoch"] = int(ts.get("epoch", 0)) + 1
+                                        ts["batch_soft_epoch"] = int(ts["epoch"])     # soft cycle: followers stay online
+                                    my_epoch = int(ts.get("epoch", 0))
+                                if _is_ldr_now:
+                                    await _team_member_reset(keep_leader=True, ts=ts)
+                                await _batch_restart_squad_tasks(my_epoch)
+                                await asyncio.sleep(BATCH_NEXT_MATCH_DELAY)
+                                continue
                             else:
                                 consecutive_parse_failures += 1
                                 print_warning(f"[FUNC] Non-match big pkt #{consecutive_parse_failures}")
@@ -5374,6 +5452,7 @@ async def fix_reset_lobby_state(group_id, reason: str = "reset") -> None:
         now = time.time()
         ts["fix_last_reset_at"] = now
         ts["fix_hold_until"] = now + FIX_SETTLE_SECONDS
+        ts.setdefault("batch_matches_started", 0)      # batch counter + running _BG_MATCHES stay untouched by a lobby reset
     _SQUAD_NAV_STATES.pop(gid, None)   # আগের ম্যাচের leader_pos / damage / homer স্টেট ঝেড়ে ফেলা
 
 
