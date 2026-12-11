@@ -13,7 +13,6 @@ _BOX_ONLY = re.compile(r"^[\s╔╗╚╝║═─│┌┐└┘├┤┬┴┼
 _lock = threading.Lock()
 _logs = collections.deque(maxlen=4000)
 _seq = 0
-_tls = threading.local()   # per-thread partial line, so threads never interleave output
 _state = "IDLE"          # IDLE | WAIT_GUILD | RUNNING | STOPPING
 _accounts = []           # [{"uid","password","region"}]
 _count = 4
@@ -43,19 +42,21 @@ def _push(line):
 
 
 class _Out:
+    def __init__(self):
+        self.buf = ""
+
     def write(self, s):
         if not isinstance(s, str):
             s = str(s)
-        buf = getattr(_tls, "buf", "") + s
-        if "\n" in buf or "\r" in buf:
-            *lines, buf = re.split(r"[\r\n]", buf)
-            for part in lines:
+        self.buf += s
+        while "\n" in self.buf:
+            ln, self.buf = self.buf.split("\n", 1)
+            for part in ln.split("\r"):
                 if part.strip():
                     _push(part)
-        if len(buf) > 4000:
-            _push(buf)
-            buf = ""
-        _tls.buf = buf
+        if len(self.buf) > 4000:
+            _push(self.buf)
+            self.buf = ""
         return len(s)
 
     def flush(self):
@@ -118,12 +119,7 @@ def _speed_boost():
                 now = time.time()
                 if hit and now - hit[0] < 60:
                     return hit[1]
-                try:
-                    r = _orig(host, port, *a, **k)
-                except OSError:
-                    if hit:                          # short network drop -> reuse the last good answer
-                        return hit[1]
-                    raise
+                r = _orig(host, port, *a, **k)
                 if len(_cache) > 512:
                     _cache.clear()
                 _cache[key] = (now, r)
@@ -294,14 +290,9 @@ def _session_timer(token):
 
 def get_logs(since):
     since = int(since or 0)
-    out = []
     with _lock:
+        out = [x for x in _logs if x["i"] > since]
         last = _seq
-        for x in reversed(_logs):          # only walk the new lines, never all 4000
-            if x["i"] <= since or len(out) >= 200:
-                break
-            out.append(x)
-    out.reverse()
     return json.dumps({"last": last, "state": _state, "guild": _guild,
                        "up": int(time.time() - _started_at) if _state == "RUNNING" else 0, "ginfo": _ginfo, "stats": _stats(), "left": _left(), "timed_out": _timed_out,
                        "lines": out}, ensure_ascii=False)
@@ -458,24 +449,12 @@ def _worker():
     finally:
         try:
             if _loop:
-                tasks = asyncio.all_tasks(_loop)
-                for t in tasks:
+                for t in asyncio.all_tasks(_loop):
                     t.cancel()
-                if tasks:
-                    _loop.run_until_complete(asyncio.wait(tasks, timeout=3))
-                be = sys.modules.get("br_engine")
-                if be:                      # close pooled sockets, otherwise every restart leaks them
-                    _loop.run_until_complete(be.client.aclose())
-        except Exception as e:
-            _push("[ERROR] cleanup: %s" % e)
-        finally:
-            if _loop:
+                _loop.run_until_complete(asyncio.sleep(0.2))
                 _loop.close()
-            try:
-                import store
-                store.flush()
-            except Exception as e:
-                _push("[ERROR] cache flush: %s" % e)
+        except Exception:
+            pass
         _loop = None
         _purge()
         was = _state
@@ -526,8 +505,6 @@ def clear_accounts():
     if _state in ("RUNNING", "STOPPING"):
         return "busy"
     import shutil
-    import store
-    store.reset()
     n = 0
     try:
         for a in json.load(open(os.path.join(_data_dir, "accounts.json"), encoding="utf-8")) or []:

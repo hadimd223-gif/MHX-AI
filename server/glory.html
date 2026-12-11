@@ -5,12 +5,15 @@
 <style>
 :root{--bg:#070a12;--p:#0e1424;--p2:#141b30;--line:#2a3350;--tx:#fff7e6;--mu:#9a98ad;--gold:#ffc857;--amb:#ff9f1c;--rose:#ff4d7a;--teal:#37e6bf;--red:#ff3b57;--sky:#6ab7ff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-button,.bt{touch-action:manipulation}button:active,.bt:active{transform:scale(.97)}
 html,body{margin:0;height:100%;overflow:hidden}
 body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Bengali","Hind Siliguri",sans-serif;display:flex;flex-direction:column}
 .bgfx{position:fixed;inset:0;z-index:-1;overflow:hidden;background:radial-gradient(120% 70% at 85% -10%,#2b1530 0,transparent 60%),radial-gradient(90% 60% at 0% 110%,#2a1a0a 0,transparent 60%),var(--bg)}
+.bgfx:before,.bgfx:after{content:"";position:absolute;border-radius:50%;filter:blur(90px);opacity:.28;animation:fl 14s ease-in-out infinite alternate}
+.bgfx:before{width:60vmax;height:60vmax;background:#ff6a3d;top:-30vmax;right:-22vmax}
+.bgfx:after{width:55vmax;height:55vmax;background:#2e5bff;bottom:-30vmax;left:-24vmax;animation-delay:-6s;opacity:.2}
+@keyframes fl{to{transform:translate(-6vmax,5vmax) scale(1.1)}}
 .app{flex:1;display:flex;flex-direction:column;gap:10px;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom));min-height:0}
-.card{background:rgba(14,20,36,.96);border:1px solid var(--line);border-radius:20px}
+.card{background:rgba(14,20,36,.82);border:1px solid var(--line);border-radius:20px;backdrop-filter:blur(8px)}
 .head{display:flex;align-items:center;gap:10px;padding:10px 12px;position:relative}
 .head:before{content:"";position:absolute;inset:-1px;border-radius:20px;padding:1px;background:linear-gradient(120deg,var(--amb),var(--rose),transparent 60%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
 .logo{width:42px;height:42px;border-radius:14px;flex:none;box-shadow:0 8px 22px -6px rgba(255,150,40,.7);object-fit:cover}
@@ -27,12 +30,27 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
 .bots button{flex:1;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--p2);color:var(--tx);font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
 .bots button.sel{border-color:var(--gold);background:rgba(255,200,87,.12);color:var(--gold)}
 .bots button.lock{opacity:.5}.bots svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2}
+.con{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+.ch{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font:600 11.5px ui-monospace,Menlo,monospace;color:var(--mu);letter-spacing:1px}
+.ch i{width:9px;height:9px;border-radius:50%;display:block}.ch .sp{flex:1}
+.ch .acc{background:none;border:0;color:var(--red);cursor:pointer;padding:2px 4px;display:flex;align-items:center;gap:5px;font:700 11.5px ui-monospace,monospace}
+.ch .acc svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
+#log{flex:1;min-height:0;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;scroll-behavior:smooth}
+.ln{border-left:3px solid var(--c,#555);background:rgba(255,255,255,.03);border-radius:4px 10px 10px 4px;padding:6px 10px;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;word-break:break-word;animation:in .25s}
+.ln .tg{display:inline-block;font-weight:800;font-size:10.5px;letter-spacing:.8px;color:var(--c);margin-right:6px}.ln .tm{float:right;color:#6d6b80;font-size:10.5px;margin-left:8px}
+.ln.cmd{--c:var(--sky)}.ln.sys{--c:var(--gold)}.ln.ok{--c:var(--teal)}.ln.bad{--c:var(--red)}.ln.wn{--c:var(--amb)}.ln.gl{--c:var(--gold);background:rgba(255,200,87,.09);font-weight:700}.ln.mt{--c:#b28bff}.ln.sq{--c:#4dd0ff}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.down{position:absolute;right:12px;bottom:12px;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--p2);color:var(--gold);display:none;place-items:center;cursor:pointer}
+.down svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4}
 .ctl{display:flex;gap:8px}
 .ctl button{flex:1;height:46px;border-radius:14px;font-weight:800;letter-spacing:1px;cursor:pointer;background:transparent;border:1.5px solid}
 #bStart{color:var(--teal);border-color:var(--teal);background:rgba(55,230,191,.08)}#bStop{color:var(--red);border-color:var(--red);background:rgba(255,59,87,.08)}#bRe{color:var(--gold);border-color:var(--gold);background:rgba(255,200,87,.08)}
 .ctl button:disabled{opacity:.35}
-@keyframes in{from{opacity:0;transform:translateY(6px)}}
-.ov{position:fixed;inset:0;background:rgba(4,6,12,.86);z-index:50;display:none;align-items:center;justify-content:center;padding:18px}
+.cmd{display:flex;gap:8px;align-items:center;padding:8px 8px 8px 14px}
+.cmd input{flex:1;background:transparent;border:0;outline:0;color:var(--tx);font:14px ui-monospace,Menlo,monospace;min-width:0}
+.cmd .snd{width:44px;height:44px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--amb),var(--rose));color:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.cmd .snd svg{width:20px;height:20px;fill:#fff}
+.ov{position:fixed;inset:0;background:rgba(4,6,12,.86);backdrop-filter:blur(6px);z-index:50;display:none;align-items:center;justify-content:center;padding:18px}
 .ov.show{display:flex}
 .box{width:min(420px,100%);max-height:90vh;overflow:auto;padding:24px 20px;text-align:center;box-shadow:0 30px 80px -30px #000}
 .box img.big{width:76px;height:76px;border-radius:24px;box-shadow:0 16px 40px -8px rgba(255,150,40,.8)}
@@ -58,26 +76,26 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
 .hl{display:flex;align-items:center;gap:8px;font:800 11px ui-monospace,Menlo,monospace;letter-spacing:2px;color:var(--gold);margin-bottom:12px}
 .hl:before{content:"";width:18px;height:2px;background:linear-gradient(90deg,var(--amb),var(--rose));border-radius:2px}
 .pick{display:flex;gap:10px;align-items:stretch;position:relative;z-index:2}
-.rg{position:relative;flex:1;min-width:0}
+.rg{position:relative;flex:1;min-width:0;transition:flex .35s}
 .pick.two .rg{flex:0 0 46%}
 .rgb{width:100%;height:58px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(160deg,#1a2240,#101730);color:var(--tx);display:flex;align-items:center;gap:10px;padding:0 12px;cursor:pointer;text-align:left;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 10px 26px -14px #000}
 .rgb.has{border-color:rgba(255,200,87,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 10px 28px -12px rgba(255,159,28,.5)}
 .rgb .tx{flex:1;min-width:0;line-height:1.2}.rgb .tx small{display:block;color:var(--mu);font:600 10px ui-monospace,monospace;letter-spacing:1.4px}
 .rgb .tx b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rgb .ch2{width:16px;height:16px;fill:none;stroke:var(--gold);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s;flex:none}
+.rgb .ch2{width:16px;height:16px;fill:none;stroke:var(--gold);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s;flex:none}
 .rg.open .ch2{transform:rotate(180deg)}
 .flag{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;background:#0b1020;border:1px solid var(--line);overflow:hidden}
 .flag svg{width:100%;height:100%;display:block}
 .flag.ph{color:var(--gold)}.flag.ph svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
-.rgl{position:absolute;left:0;right:0;top:64px;border-radius:18px;border:1px solid rgba(255,200,87,.45);background:rgba(12,17,34,.97);padding:6px;display:none;box-shadow:0 26px 60px -18px #000,0 0 0 1px rgba(255,255,255,.03);z-index:5;min-width:210px}
-.rg.open .rgl{display:block;animation:in .12s}
+.rgl{position:absolute;left:0;right:0;top:64px;border-radius:18px;border:1px solid rgba(255,200,87,.45);background:rgba(12,17,34,.97);backdrop-filter:blur(14px);padding:6px;display:none;box-shadow:0 26px 60px -18px #000,0 0 0 1px rgba(255,255,255,.03);z-index:5;min-width:210px}
+.rg.open .rgl{display:block;animation:in .22s}
 .opt{width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:13px;border:1px solid transparent;background:transparent;color:var(--tx);cursor:pointer;text-align:left}
 .opt+.opt{margin-top:4px}
 .opt:active,.opt.sel{background:rgba(255,200,87,.10);border-color:rgba(255,200,87,.4)}
 .opt b{display:block;font-size:14.5px}.opt small{color:var(--mu);font:600 10.5px ui-monospace,monospace;letter-spacing:1px}
 .opt .tick{margin-left:auto;color:var(--gold);font-weight:800;opacity:0}.opt.sel .tick{opacity:1}
 .gb{flex:1;min-width:0;display:none;flex-direction:column;justify-content:center;border-radius:16px;border:1px solid var(--line);background:linear-gradient(160deg,#1a2240,#101730);padding:6px 12px;height:58px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-.pick.two .gb{display:flex;animation:gin .14s}
+.pick.two .gb{display:flex;animation:gin .35s}
 @keyframes gin{from{opacity:0;transform:translateX(14px)}}
 .gb:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,200,87,.12)}
 .gb small{color:var(--mu);font:600 10px ui-monospace,monospace;letter-spacing:1.4px}
@@ -109,7 +127,7 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
 .prof{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,200,87,.5);background:linear-gradient(135deg,#1c2442,#121a33);color:var(--gold);display:grid;place-items:center;flex:none;cursor:pointer}
 .prof svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .psh{align-items:flex-start;justify-content:flex-end;padding-top:max(64px,calc(env(safe-area-inset-top) + 56px))}
-.pbox{width:min(330px,100%);padding:14px;text-align:left;animation:in .12s}
+.pbox{width:min(330px,100%);padding:14px;text-align:left;animation:in .22s}
 .pbox h3{margin:2px 4px 10px;font:800 11px ui-monospace,monospace;letter-spacing:2px;color:var(--gold)}
 .pi{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(160deg,#1a2240,#101730);color:var(--tx);cursor:pointer;text-align:left;margin-bottom:9px}
 .pi:active{border-color:var(--gold)}
@@ -224,15 +242,7 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
 
 <script>
 const $=s=>document.querySelector(s), B=window.MHXGlory;
-const api=async(p,b,tok)=>{
-  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),10000);
-  try{const r=await fetch('/api/glory/'+p,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','X-Glory-Token':tok===undefined?(localStorage.mhxgTok||''):tok},body:JSON.stringify(b||{})});
-    let j={};try{j=await r.json()}catch(e){}j._ok=r.ok;j._s=r.status;return j}
-  catch(e){return{_ok:false,_s:0,error:'নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন'}}
-  finally{clearTimeout(timer)}};
-/* write to the DOM only when the value really changed */
-const txt=(s,v)=>{const e=$(s);v=String(v);if(e.textContent!==v)e.textContent=v};
-const off=(s,v)=>{const e=$(s);if(e.disabled!==v)e.disabled=v};
+const api=async(p,b,tok)=>{const r=await fetch('/api/glory/'+p,{method:'POST',headers:{'Content-Type':'application/json','X-Glory-Token':tok===undefined?(localStorage.mhxgTok||''):tok},body:JSON.stringify(b||{})});let j={};try{j=await r.json()}catch(e){}j._ok=r.ok;j._s=r.status;return j};
 const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)};
 let ME=null,CFG={},COUNT=4,ACC=[],STATE='IDLE',LAST=0,stick=true;
 try{ACC=JSON.parse(localStorage.mhxgAcc||'[]')}catch(e){}
@@ -247,9 +257,8 @@ function applyMe(j){ME=j;CFG=j.cfg||CFG;$('#gate').classList.remove('show');
 async function boot(){
   if(!B){document.body.insertAdjacentHTML('beforeend','<div class="ov show"><div class="card box"><h2>MHX GLORY BOT</h2><p>এই পেজ শুধু MHX GLORY BOT অ্যাপের ভেতরে কাজ করে।</p></div></div>');return}
   B.init();drawAcc();drawBots();
-  window.addEventListener('online',async()=>{if(!localStorage.mhxgTok)return;const j=await api('me',{cid:devId(),dev:devInfo()});if(j._ok)applyMe(j)});
   if(localStorage.mhxgTok){const j=await api('me',{cid:devId(),dev:devInfo()});if(j._ok)applyMe(j);else if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}else{$('#gate').classList.add('show');$('#ge').textContent='সার্ভারে কানেক্ট হচ্ছে না'}}
-  const loop=()=>{try{poll()}finally{setTimeout(loop,document.hidden?2000:700)}};loop();
+  setInterval(poll,700);poll();
   setInterval(async()=>{if(!localStorage.mhxgTok)return;const j=await api('me',{cid:devId(),dev:devInfo()});if(j._ok){const was=ME&&ME.vip;ME=j;extras(j);if(was&&!j.vip){COUNT=4;drawBots();$('#vipBtn').classList.remove('act');$('#vipBtn').textContent='VIP'}}else if(j._s==401){B.command('stop');localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}},45000)
 }
 async function activate(vip){
@@ -303,43 +312,36 @@ $('#gid').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'');localStora
 drawRegion();
 
 function fmt(n){try{return Number(n).toLocaleString('en-US')}catch(e){return String(n)}}
-let shownGlory=null,shownChips='';
+let shownGlory=null;
 function drawGuild(g,guild){
   const ok=g&&g.ok&&String(g.guild||'')===String(guild||'');
-  txt('#gName',ok?g.name:(guild?'গিল্ড খোঁজা হচ্ছে…':'—'));
-  txt('#gSub',guild?('ID '+guild+(REGION?' · '+RN[REGION]:'')):'Confirm করলে এখানে গিল্ডের তথ্য আসবে');
+  $('#gName').textContent=ok?g.name:(guild?'গিল্ড খোঁজা হচ্ছে…':'—');
+  $('#gSub').textContent=guild?('ID '+guild+(REGION?' · '+RN[REGION]:'')):'Confirm করলে এখানে গিল্ডের তথ্য আসবে';
   const gl=$('#gGlory');
   if(ok){if(shownGlory!==g.glory){shownGlory=g.glory;gl.textContent=fmt(g.glory)}}else{shownGlory=null;gl.textContent='—'}
-  const chips=ok?('<span class="chip">Lv '+g.level+'</span><span class="chip">👥 '+g.members+'/'+g.capacity+'</span><span class="chip">'+(RN[g.region]||g.region)+'</span>'):'';
-  if(chips!==shownChips){shownChips=chips;$('#gChips').innerHTML=chips}}
+  $('#gChips').innerHTML=ok?('<span class="chip">Lv '+g.level+'</span><span class="chip">👥 '+g.members+'/'+g.capacity+'</span><span class="chip">'+(RN[g.region]||g.region)+'</span>'):''}
 function nice(m){if(/ENTER YOUR GUILD/i.test(m))return'প্রস্তুত — Guild ID দিয়ে Confirm করুন';
   m=m.replace(/^\[[A-Z ]+\]\s*/,'').replace(/[^\x20-\x7E\u0980-\u09FF✓✅⚠]/g,'').trim();return m.slice(0,90)}
 function poll(){let j;try{j=JSON.parse(B.logs(LAST))}catch(e){return}
   if(j.last<LAST)LAST=0;
-  LAST=j.last;
+  j.lines.length;LAST=j.last;
   STATE=j.state;const run=STATE=='RUNNING';$('#head').classList.toggle('run',run);$('#hero').classList.toggle('run',run);
   const mm=Math.floor(j.up/60),ss=String(j.up%60).padStart(2,'0');
-  txt('#st',run?'Running · '+mm+':'+ss:STATE=='STOPPING'?'Stopping…':'Idle');
-  const st=j.stats||{};
-  txt('#stm',ME&&ME.vip&&run&&j.up>60?'👑 VIP · প্রতি ঘণ্টায় ~'+Math.round((st.done||0)*3600/j.up)+' ম্যাচ':run||STATE=='STOPPING'?'বট চলছে…':(LASTMSG||'Region সিলেক্ট করুন, তারপর Guild ID দিন'));
-  off('#cfBtn',BUSY||run||STATE=='STOPPING');txt('#cfBtn',BUSY?'অপেক্ষা করুন…':run?'RUNNING…':'CONFIRM');
-  off('#bStop',!run);off('#bRe',BUSY||STATE=='STOPPING');
-  txt('#sM',st.matches||0);txt('#sL',run?(st.live||0):0);txt('#sD',st.done||0);
+  $('#st').textContent=run?'Running · '+mm+':'+ss:STATE=='STOPPING'?'Stopping…':'Idle';
+  $('#stm').textContent=run||STATE=='STOPPING'?'বট চলছে…':(LASTMSG||'Region সিলেক্ট করুন, তারপর Guild ID দিন');
+  $('#cfBtn').disabled=run||STATE=='STOPPING';$('#cfBtn').textContent=run?'RUNNING…':'CONFIRM';
+  $('#bStop').disabled=!run;$('#bRe').disabled=STATE=='STOPPING';
+  const st=j.stats||{};$('#sM').textContent=st.matches||0;$('#sL').textContent=run?(st.live||0):0;$('#sD').textContent=st.done||0;
+  if(ME&&ME.vip&&run&&j.up>60)$('#stm').textContent='👑 VIP · প্রতি ঘণ্টায় ~'+Math.round((st.done||0)*3600/j.up)+' ম্যাচ';
   /* the timer also runs from this page (server-controlled), so it works even with an older APK */
   const lim=((CFG&&+CFG.session_min)||35)*60;
   if(run&&j.up>=lim&&!EXP){EXP=true;B.command('stop');toast('সময় শেষ — বট বন্ধ হচ্ছে')}
   if(EXP&&!run&&STATE!='STOPPING'){EXP=false;try{B.clearAccounts()}catch(e){}LASTMSG='সময় শেষ — আবার Guild ID দিলে নতুন বট তৈরি হবে'}
-  const lf=Math.max(0,lim-j.up);txt('#sT',run?String(Math.floor(lf/60)).padStart(2,'0')+':'+String(lf%60).padStart(2,'0'):'--:--');
+  const lf=Math.max(0,lim-j.up);$('#sT').textContent=run?String(Math.floor(lf/60)).padStart(2,'0')+':'+String(lf%60).padStart(2,'0'):'--:--';
   drawGuild(j.ginfo,run||j.guild?j.guild:'')}
 
 /* every start first asks the server: the plan decides 4 / 8 / 12 */
-let BUSY=false;
 async function prep(){
-  if(BUSY)return false;              // double tap while the server is answering
-  BUSY=true;off('#cfBtn',true);off('#bRe',true);txt('#cfBtn','অপেক্ষা করুন…');
-  try{return await prepRun()}finally{BUSY=false;poll()}
-}
-async function prepRun(){
   const j=await api('check',{count:COUNT,cid:devId()});
   if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show');return false}
   if(!j._ok){toast(j.error||'Error');return false}
@@ -384,8 +386,8 @@ window.addEventListener('load',()=>{boot();if(B){$('#bgs').textContent=bgTxt();$
 </script><style>
 #god{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:30;font:800 10px system-ui;color:#1a1000;background:linear-gradient(90deg,#ffe27a,#ff9d2e);padding:4px 10px;border-radius:99px;box-shadow:0 0 14px #ffb23e;display:none}
 body.god{padding-top:26px}body.god #god{display:block}body.vip #head{border-color:#ffc857;box-shadow:0 0 22px -6px #ffc857}
-#join{position:fixed;inset:0;z-index:40;background:#000a;display:grid;place-items:center;padding:22px;opacity:0;visibility:hidden;transition:opacity .15s,visibility .15s}
-#join.show{opacity:1;visibility:visible}#join>div{position:relative;width:min(340px,100%);background:#0e1424;border:1px solid #2a3350;border-radius:24px;padding:30px 20px 20px;text-align:center;transform:translateY(30px) scale(.9);transition:transform .18s ease-out}
+#join{position:fixed;inset:0;z-index:40;background:#000a;display:grid;place-items:center;padding:22px;opacity:0;visibility:hidden;transition:.35s}
+#join.show{opacity:1;visibility:visible}#join>div{position:relative;width:min(340px,100%);background:#0e1424;border:1px solid #2a3350;border-radius:24px;padding:30px 20px 20px;text-align:center;transform:translateY(30px) scale(.9);transition:transform .45s cubic-bezier(.2,1.4,.4,1)}
 #join.show>div{transform:none}#join button{display:block;width:100%;border:0;border-radius:14px;padding:13px;margin-top:10px;font-weight:700;color:#fff;background:linear-gradient(135deg,#2aabee,#1c7ed6)}
 #join #jS{background:#1d2742}#join #jX{position:absolute;right:10px;top:10px;width:30px;height:30px;padding:0;margin:0;border-radius:50%;background:#1d2742}
 </style>

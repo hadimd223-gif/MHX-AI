@@ -37,7 +37,6 @@ from tricks import (
     CMD_GIN_CHECK_INFO,
     MSG_KEY_GIN_CHECK,
 )
-import store
 import ZXTeam_pb2 as ZX_X
 import ZXFF_pb2 as ZX_X2
 import thunderFF_pb2
@@ -100,15 +99,15 @@ TOKEN_CACHE_TTL = 900          # ৫ মিনিট (৩০০ সেকেন�
 TOKEN_REFRESH_INTERVAL = 900   # ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর রিফ্রেশ
 TOKEN_RETRY_DELAY = 1         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
 
-START_MATCH_INTERVAL    = 0.2
-NEW_MATCH_DELAY         = 0.03   # match found -> offline -> back online almost instantly
+START_MATCH_INTERVAL    = 0.01
+NEW_MATCH_DELAY         = 0.01
 MAX_CONCURRENT_MATCHES  = 0       # 0 = unlimited, no match cap
 MAX_MATCH_DURATION      = 3600    # 60m max safety cap per UDP match
 MATCH_IDLE_TIMEOUT      = 120.0
 EXP_REFRESH_INTERVAL    = 30.0
-EXP_REFRESH_AFTER_MATCH_DELAY = 4.0
-MAX_CONSECUTIVE_PARSE_FAILURES = 5
-NON_MATCH_RECONNECT_DELAY      = 0.25
+EXP_REFRESH_AFTER_MATCH_DELAY = 1.0
+MAX_CONSECUTIVE_PARSE_FAILURES = 1.5
+NON_MATCH_RECONNECT_DELAY      = 0.2
 
 #  Only Battle Royale
 BR_MODE_ID             = 1
@@ -117,8 +116,8 @@ BR_MAP_ID              = 1
 ANTI_AFK_MIN_INTERVAL  = 1.8
 ANTI_AFK_MAX_INTERVAL  = 3.5
 
-MATCH_SEARCH_TIMEOUT   = 45.0
-MATCH_WATCHDOG_CHECK   = 5.0
+MATCH_SEARCH_TIMEOUT   = 20.0
+MATCH_WATCHDOG_CHECK   = 2.0
 REGION_ROTATION_LIST   = ["ID", "SG", "TH", "MY", "VN", "PH"]
 REGION_ROTATE_EVERY_N  = 2
 MAX_SEARCH_ATTEMPTS    = 12
@@ -160,15 +159,15 @@ TEAM_BOTS               = 4          # 4 bots per team
 USER_GAME_UID           = ""         #  menu se set (option 1)
 CLAN_ID                 = ""         #  menu se clan UID
 AUTO_JOIN_CLAN          = False
-TEAM_PEER_WAIT_TIMEOUT  = 5.0
-TEAM_CREATE_WAIT        = 0.12
-TEAM_INVITE_CYCLE_WAIT  = 0.15
-TEAM_INVITE_MAX_TIME    = 5.0
-TEAM_HEARTBEAT_INTERVAL = 1.0
+TEAM_PEER_WAIT_TIMEOUT  = 4.0
+TEAM_CREATE_WAIT        = 0.5
+TEAM_INVITE_CYCLE_WAIT  = 0.5
+TEAM_INVITE_MAX_TIME    = 3.5
+TEAM_HEARTBEAT_INTERVAL = 0.2
 TEAM_IDLE_ITERS_TEAM    = 340
-TEAM_MEMBER_START_DELAY = 0.08
-TEAM_FINAL_WAIT         = 0.1
-TEAM_READY_DELAY        = 0.08
+TEAM_MEMBER_START_DELAY = 0.2
+TEAM_FINAL_WAIT         = 0.2
+TEAM_READY_DELAY        = 0.2
 _accept_friend_request = True
 DEBUG_TEAM_PACKETS      = False      #  debug kam
 
@@ -190,8 +189,8 @@ def bypass_ka_jitter(base=3.0):
     return max(2.0, base + random.uniform(-0.5, 0.8))
 
 def bypass_human_reconnect_delay(attempt):
-    if not (SAFE_PLAY_MODE and BYPASS_TIMING_JITTER): return min(attempt * 0.25, 1.0)
-    return max(0.03, min(attempt * 0.25, 1.0) + random.uniform(-0.03, 0.08))
+    if not (SAFE_PLAY_MODE and BYPASS_TIMING_JITTER): return min(attempt * 0.5, 2.0)
+    return max(0.15, min(attempt * 0.5, 2.0) + random.uniform(-0.2, 0.3))
 
 # =========================== GUEST GEN (ZX_) ===========================
 GEN_uVer = "2018.4.12f1"
@@ -604,8 +603,7 @@ async def resolve_host_cloudflare(hostname):
             _DNS_CACHE[hostname] = (ip, now + _DNS_CACHE_TTL)
             return ip
     except Exception: pass
-    stale = _DNS_CACHE.get(hostname)
-    return stale[0] if stale else "202.81.106.94"
+    return "202.81.106.94"
 
 def optimize_tcp_socket(sock):
     try:
@@ -614,10 +612,6 @@ def optimize_tcp_socket(sock):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65536)
     except Exception: pass
-    # Linux/Android: probe idle links and give up on unacknowledged data
-    for name, value in (("TCP_KEEPIDLE", 15), ("TCP_KEEPINTVL", 5), ("TCP_KEEPCNT", 3), ("TCP_USER_TIMEOUT", 20000)):
-        try: sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
-        except (AttributeError, OSError): pass
 
 def optimize_udp_socket(sock):
     try:
@@ -626,12 +620,8 @@ def optimize_udp_socket(sock):
     except Exception: pass
 
 # =========================== HTTP CLIENT ===========================
-# keepalive_expiry: httpx drops idle connections after 5s by default, so every 20s ping paid a new TLS handshake.
-client = httpx.AsyncClient(
-    timeout=httpx.Timeout(10.0, connect=6.0),
-    transport=httpx.AsyncHTTPTransport(
-        verify=False, retries=1,          # retries = failed *connects* only, never a re-sent request
-        limits=httpx.Limits(max_connections=100, max_keepalive_connections=50, keepalive_expiry=60.0)))
+client = httpx.AsyncClient(verify=False, timeout=10.0,
+    limits=httpx.Limits(max_connections=100, max_keepalive_connections=50))
 headers = {
     'User-Agent': 'UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)',
     'Accept': '*/*',
@@ -722,23 +712,7 @@ STAT_FOUND = set()           # distinct match rooms that really started
 STAT_DONE = set()            # distinct match rooms that ended
 
 
-_STAT_ROOMS = {}             # room code -> [match id, last seen]
-
-
-def stat_found(code):
-    """A squad can get the same room/team code again for its NEXT match, so the code alone is not unique:
-    packets within 20 s are one match, a later one with the same code is a new match."""
-    code, now = str(code), time.time()
-    r = _STAT_ROOMS.get(code)
-    if not r or now - r[1] > 20:
-        r = _STAT_ROOMS[code] = ["%s#%d" % (code, len(STAT_FOUND) + 1), now]
-        STAT_FOUND.add(r[0])
-    r[1] = now
-    return r[0]
-
-
 def stats_reset():
-    _STAT_ROOMS.clear()
     STAT_SEARCHES[0] = 0
     STAT_FOUND.clear()
     STAT_DONE.clear()
@@ -860,6 +834,9 @@ async def _team_member_reset(keep_leader=True, ts=None):
             ts["confirmed_members"].add(ts["leader_uid"])
 
 # =========================== TOKEN CACHE ===========================
+_token_cache_memo = {}
+_token_cache_memo_time = 0.0
+_TOKEN_CACHE_MEMO_TTL = 30.0
 
 def _json_serializer(obj):
     if isinstance(obj, (bytes, bytearray)): return {"__bytes_hex__": bytes(obj).hex()}
@@ -875,10 +852,35 @@ def _json_deserializer(obj):
     return obj
 
 def _load_token_cache():
-    return store.load(TOKEN_CACHE_FILE)
+    global _token_cache_memo, _token_cache_memo_time
+    now = time.time()
+    if _token_cache_memo and (now - _token_cache_memo_time) < _TOKEN_CACHE_MEMO_TTL:
+        return _token_cache_memo
+    if not os.path.exists(TOKEN_CACHE_FILE): return {}
+    try:
+        with open(TOKEN_CACHE_FILE, "r", encoding="utf-8") as f:
+            content = f.read().strip()
+        if not content: return {}
+        data = json.loads(content)
+        if not isinstance(data, dict): raise ValueError("root must be dict")
+        parsed = _json_deserializer(data)
+        _token_cache_memo = parsed; _token_cache_memo_time = now
+        return parsed
+    except Exception as e:
+        print_error(f"Token cache corrupt -> delete: {e}")
+        try: os.remove(TOKEN_CACHE_FILE)
+        except Exception: pass
+        return {}
 
 def _save_token_cache(cache):
-    store.save(TOKEN_CACHE_FILE, cache)
+    global _token_cache_memo, _token_cache_memo_time
+    try:
+        tmp = TOKEN_CACHE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cache, f, indent=2, default=_json_serializer)
+        os.replace(tmp, TOKEN_CACHE_FILE)
+        _token_cache_memo = cache; _token_cache_memo_time = time.time()
+    except Exception as e: print_error(f"Cache save: {e}")
 
 def cache_get(uid):
     if str(uid) in _FORCE_FRESH:
@@ -1090,7 +1092,7 @@ async def version_config(region="ID"):
         except Exception as e:
             print_error(f"[VERCONFIG] {e}")
         fallback = ("OB55", "1.132.21", "https://loginbp.ppmainecoonghj.com/", "https://ffmconnect.ppmainecoonghj.com", app_version or "1.132.21")
-        _VER_CACHE[reg] = (fallback, time.time() - 7200.0 + 30.0)   # retry after 30s
+        _VER_CACHE[reg] = (fallback, time.time())
         return fallback
 
 async def get_access_token(uid, password):
@@ -1098,7 +1100,7 @@ async def get_access_token(uid, password):
     hdrs = {"Host":"100067.connect.garena.com",
         "User-Agent":"Dalvik/2.1.0 (Linux; U; Android 12; SM-G998B Build/SP1A.210812.016)",
         "Content-Type":"application/x-www-form-urlencoded",
-        "Accept-Encoding":"gzip, deflate"}
+        "Accept-Encoding":"gzip, deflate, br","Connection":"close"}
     data = {"uid":str(uid),"password":password,"response_type":"token","client_type":"2",
         "client_secret":HEX_KEY,"client_id":"100067"}
     _BAN_CODES = {1013, 1014, 1015, 10013, 10014, 10015, 4026531857}
@@ -3044,7 +3046,6 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code,
     move_state = MoveState()
     move_state.owner_uid = uid_str
     completed = False
-    stat_id = stat_found(match_code)     # every match that is really played gets counted here
     try:
         ip, port = server_ip_port.split(":"); port = int(port)
         rip = await resolve_host_cloudflare(ip)
@@ -3142,8 +3143,7 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code,
             if time.time() - t0 > MAX_MATCH_DURATION: break
             if bot_state.is_paused(stat_uid): break
             try:
-                async with asyncio.timeout(1.5):      # no extra Task per datagram
-                    resp, saddr = await loop.sock_recvfrom(sock, 65535)
+                resp, saddr = await asyncio.wait_for(loop.sock_recvfrom(sock, 65535), timeout=1.5)
                 if resp:
                     last_activity = time.time()
                     frame = await decode_packet(resp, udp_key_bytes, match_code)
@@ -3246,7 +3246,7 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code,
         if sock:
             try: sock.close()
             except Exception: pass
-        try: STAT_DONE.add(stat_id)
+        try: STAT_DONE.add(str(match_code))
         except Exception: pass
         rem = await _dec_match(stat_uid)
         total = await _get_total_match_count()
@@ -3610,7 +3610,7 @@ async def _handle_team_invite(hex_data, pl, uid_str, current_account_data,
             cur_ep = int(ts.get("epoch", 0))
             last_map = ts.setdefault("last_accept", {})
             prev_ts = last_map.get((uid_str, cur_ep, group_id), 0.0)
-            if (time.time() - prev_ts) < 1.0:
+            if (time.time() - prev_ts) < 2.5:
                 return True
             last_map[(uid_str, cur_ep, group_id)] = time.time()
             print_success(f"[TEAM-IN {uid_str}]  ACCEPT: inviter={inviter} group={group_id[:16]}...")
@@ -3626,7 +3626,7 @@ async def _handle_team_invite(hex_data, pl, uid_str, current_account_data,
                         accepted = True; break
                 except Exception as e:
                     print_warning(f"[SQUAD] {uid_str} accept err #{attempt+1}: {e}")
-                await asyncio.sleep(0.12)
+                await asyncio.sleep(0.4)
             if accepted:
                 await _team_member_join(uid_str, ts=ts, confirmed=False)
             return True
@@ -3690,7 +3690,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     n = len(ts["peers"])
                     is_leader = (ts["leader_uid"] == uid_str)
                 if is_leader and n >= TEAM_BOTS:
-                    await asyncio.sleep(0.1)
+                    await asyncio.sleep(0.5)
                     async with ts["lock"]:
                         n = len(ts["peers"])
                         is_leader = (ts["leader_uid"] == uid_str)
@@ -3699,7 +3699,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 elif is_leader and (time.time() - wait_log_at) >= 15.0:
                     print_info(f"⏳ [SQUAD] Waiting for full squad ({n}/{TEAM_BOTS} online) before creating team...")
                     wait_log_at = time.time()
-                await asyncio.sleep(0.12 if is_leader else 0.3)
+                await asyncio.sleep(0.4 if is_leader else 1.0)
 
             if not _team_active["flag"] or ts.get("epoch") != my_epoch:
                 return
@@ -3820,7 +3820,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                             sent_any = True
                     except Exception as e:
                         if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] invite err: {e}")
-                    await asyncio.sleep(0.04)
+                    await asyncio.sleep(0.2)
                 if sent_any and (cycle == 1 or cycle % 4 == 0):
                     print_info(f"📨 [SQUAD] Sent invites -> {cnt}/{TEAM_SIZE} joined (cycle #{cycle})")
                 try: await asyncio.wait_for(heartbeat_stop.wait(), timeout=TEAM_INVITE_CYCLE_WAIT)
@@ -3856,7 +3856,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         elif (time.time() - incomplete_since) >= 8.0:
                             await _trigger_squad_restart(ts, f"Member dropped ({_tcnt}/{TEAM_SIZE}) -> auto-rebuilding team")
                             break
-                        await asyncio.sleep(0.25)
+                        await asyncio.sleep(1.0)
                         continue
                     incomplete_since = None
 
@@ -3867,7 +3867,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                             _writer_ref["w"].write(rdy); await _writer_ref["w"].drain()
                     except Exception as e:
                         if DEBUG_TEAM_PACKETS: print_warning(f"[SQUAD] ready err: {e}")
-                    await asyncio.sleep(0.2)
+                    await asyncio.sleep(0.6)
                     # Re-check 4/4 right before sending start_match_team
                     if await _team_member_count(ts=ts) < TEAM_SIZE:
                         continue
@@ -3909,7 +3909,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 _am = await _get_match_count(uid_str)
                 if not is_ldr and (MAX_CONCURRENT_MATCHES <= 0 or _am < MAX_CONCURRENT_MATCHES):
                     break
-                await asyncio.sleep(0.4 if is_ldr else 0.5)
+                await asyncio.sleep(1.5 if is_ldr else 2.0)
             if not _team_active["flag"] or ts.get("epoch") != my_epoch: return
             my_id = current_account_data.get('account_id', uid_str) if current_account_data else uid_str
             while _team_active["flag"] and ts.get("epoch") == my_epoch:
@@ -3924,7 +3924,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         await asyncio.sleep(2.0)
                         continue
                     if await _team_member_count(ts=ts) < TEAM_SIZE:
-                        await asyncio.sleep(0.1)
+                        await asyncio.sleep(0.35)
                         continue
                     if _writer_ref["w"] and not _writer_ref["w"].is_closing():
                         try:
@@ -3993,7 +3993,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 except Exception: pass
 
                 rip = await resolve_host_cloudflare(ip)
-                reader, writer = await asyncio.wait_for(asyncio.open_connection(rip, int(port)), timeout=10.0)
+                reader, writer = await asyncio.open_connection(rip, int(port))
                 _writer_ref["w"] = writer
                 raw_sock = writer.get_extra_info('socket')
                 if raw_sock: optimize_tcp_socket(raw_sock)
@@ -4011,10 +4011,8 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         await asyncio.sleep(bypass_ka_jitter(3.0))
                         try:
                             if writer and not writer.is_closing():
-                                writer.write(ka_bytes); await asyncio.wait_for(writer.drain(), timeout=5)
-                        except Exception:
-                            writer.close()    # wakes the read loop -> immediate reconnect
-                            break
+                                writer.write(ka_bytes); await writer.drain()
+                        except Exception: break
                 gateway_ping_task = asyncio.create_task(func_gateway_keepalive())
 
                 connection_start_time = asyncio.get_running_loop().time()
@@ -4261,7 +4259,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                     bot_uid=uid_str, group_id=group_id))
                                 play_matches.append(new_match)
                                 _fix_emit_match_ok(ts, uid_str, str(match_code))
-                                try: stat_found(match_code)
+                                try: STAT_FOUND.add(str(match_code))
                                 except Exception: pass
                                 consecutive_parse_failures = 0
                                 active_now = await _get_match_count(uid_str)
@@ -4275,7 +4273,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                 await _team_member_leave(uid_str, ts=ts)
                                 try:
                                     writer.close()
-                                    await asyncio.wait_for(writer.wait_closed(), timeout=0.1)
+                                    await asyncio.wait_for(writer.wait_closed(), timeout=0.3)
                                 except Exception: pass
                                 await asyncio.sleep(NEW_MATCH_DELAY)
                                 reconnects = 0
@@ -4327,7 +4325,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     break
                 if is_clean_restart:
                     reconnects = 0
-                    await asyncio.sleep(0.15)
+                    await asyncio.sleep(0.7)
                     continue
                 reconnect_count_total += 1
                 reconnects += 1
@@ -4380,7 +4378,7 @@ async def informational(addrs, starter_packet, key, iv, region="ID", max_reconne
         writer = None; ping_task = None
         try:
             rip = await resolve_host_cloudflare(ip)
-            reader, writer = await asyncio.wait_for(asyncio.open_connection(rip, int(port)), timeout=10.0)
+            reader, writer = await asyncio.open_connection(rip, int(port))
             rs = writer.get_extra_info('socket')
             if rs: optimize_tcp_socket(rs)
             writer.write(bytes.fromhex(starter_packet)); await writer.drain()
@@ -5220,7 +5218,7 @@ async def background_token_refresher(accounts_list: list):
 FIX_RESET_EVERY_N_MATCHES = 10
 FIX_MAX_NOT_FOUND_RETRIES = 3
 FIX_EVENT_WAIT        = 240.0   # এতক্ষণ স্কোয়াড থেকে কোনো ম্যাচ-রেজাল্ট না এলে "ম্যাচ পাওয়া যায়নি" ধরা হয়
-FIX_SETTLE_SECONDS    = 0.5     # রিসেটের পর নতুন টিম/সার্চ শুরুর আগে অপেক্ষা
+FIX_SETTLE_SECONDS    = 2.0     # রিসেটের পর নতুন টিম/সার্চ শুরুর আগে অপেক্ষা
 FIX_RESTART_DEBOUNCE  = 10.0    # ওয়ার্কার এইমাত্র স্কোয়াড রিস্টার্ট করে থাকলে দ্বিতীয়বার করা হবে না
 FIX_LONG_PAUSE        = 26.0    # run_match_with_12_match_fix এর ২৬s বিরতির সাথে মেলানো (JWT রিফ্রেশের পর)
 FIX_JWT_DEBOUNCE      = 20.0
