@@ -37,6 +37,7 @@ from tricks import (
     CMD_GIN_CHECK_INFO,
     MSG_KEY_GIN_CHECK,
 )
+import store
 import ZXTeam_pb2 as ZX_X
 import ZXFF_pb2 as ZX_X2
 import thunderFF_pb2
@@ -603,7 +604,8 @@ async def resolve_host_cloudflare(hostname):
             _DNS_CACHE[hostname] = (ip, now + _DNS_CACHE_TTL)
             return ip
     except Exception: pass
-    return "202.81.106.94"
+    stale = _DNS_CACHE.get(hostname)
+    return stale[0] if stale else "202.81.106.94"
 
 def optimize_tcp_socket(sock):
     try:
@@ -612,6 +614,10 @@ def optimize_tcp_socket(sock):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65536)
     except Exception: pass
+    # Linux/Android: probe idle links and give up on unacknowledged data
+    for name, value in (("TCP_KEEPIDLE", 15), ("TCP_KEEPINTVL", 5), ("TCP_KEEPCNT", 3), ("TCP_USER_TIMEOUT", 20000)):
+        try: sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
+        except (AttributeError, OSError): pass
 
 def optimize_udp_socket(sock):
     try:
@@ -620,8 +626,12 @@ def optimize_udp_socket(sock):
     except Exception: pass
 
 # =========================== HTTP CLIENT ===========================
-client = httpx.AsyncClient(verify=False, timeout=10.0,
-    limits=httpx.Limits(max_connections=100, max_keepalive_connections=50))
+# keepalive_expiry: httpx drops idle connections after 5s by default, so every 20s ping paid a new TLS handshake.
+client = httpx.AsyncClient(
+    timeout=httpx.Timeout(10.0, connect=6.0),
+    transport=httpx.AsyncHTTPTransport(
+        verify=False, retries=1,          # retries = failed *connects* only, never a re-sent request
+        limits=httpx.Limits(max_connections=100, max_keepalive_connections=50, keepalive_expiry=60.0)))
 headers = {
     'User-Agent': 'UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)',
     'Accept': '*/*',
@@ -850,9 +860,6 @@ async def _team_member_reset(keep_leader=True, ts=None):
             ts["confirmed_members"].add(ts["leader_uid"])
 
 # =========================== TOKEN CACHE ===========================
-_token_cache_memo = {}
-_token_cache_memo_time = 0.0
-_TOKEN_CACHE_MEMO_TTL = 30.0
 
 def _json_serializer(obj):
     if isinstance(obj, (bytes, bytearray)): return {"__bytes_hex__": bytes(obj).hex()}
@@ -868,35 +875,10 @@ def _json_deserializer(obj):
     return obj
 
 def _load_token_cache():
-    global _token_cache_memo, _token_cache_memo_time
-    now = time.time()
-    if _token_cache_memo and (now - _token_cache_memo_time) < _TOKEN_CACHE_MEMO_TTL:
-        return _token_cache_memo
-    if not os.path.exists(TOKEN_CACHE_FILE): return {}
-    try:
-        with open(TOKEN_CACHE_FILE, "r", encoding="utf-8") as f:
-            content = f.read().strip()
-        if not content: return {}
-        data = json.loads(content)
-        if not isinstance(data, dict): raise ValueError("root must be dict")
-        parsed = _json_deserializer(data)
-        _token_cache_memo = parsed; _token_cache_memo_time = now
-        return parsed
-    except Exception as e:
-        print_error(f"Token cache corrupt -> delete: {e}")
-        try: os.remove(TOKEN_CACHE_FILE)
-        except Exception: pass
-        return {}
+    return store.load(TOKEN_CACHE_FILE)
 
 def _save_token_cache(cache):
-    global _token_cache_memo, _token_cache_memo_time
-    try:
-        tmp = TOKEN_CACHE_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(cache, f, indent=2, default=_json_serializer)
-        os.replace(tmp, TOKEN_CACHE_FILE)
-        _token_cache_memo = cache; _token_cache_memo_time = time.time()
-    except Exception as e: print_error(f"Cache save: {e}")
+    store.save(TOKEN_CACHE_FILE, cache)
 
 def cache_get(uid):
     if str(uid) in _FORCE_FRESH:
@@ -1108,7 +1090,7 @@ async def version_config(region="ID"):
         except Exception as e:
             print_error(f"[VERCONFIG] {e}")
         fallback = ("OB55", "1.132.21", "https://loginbp.ppmainecoonghj.com/", "https://ffmconnect.ppmainecoonghj.com", app_version or "1.132.21")
-        _VER_CACHE[reg] = (fallback, time.time())
+        _VER_CACHE[reg] = (fallback, time.time() - 7200.0 + 30.0)   # retry after 30s
         return fallback
 
 async def get_access_token(uid, password):
@@ -1116,7 +1098,7 @@ async def get_access_token(uid, password):
     hdrs = {"Host":"100067.connect.garena.com",
         "User-Agent":"Dalvik/2.1.0 (Linux; U; Android 12; SM-G998B Build/SP1A.210812.016)",
         "Content-Type":"application/x-www-form-urlencoded",
-        "Accept-Encoding":"gzip, deflate, br","Connection":"close"}
+        "Accept-Encoding":"gzip, deflate"}
     data = {"uid":str(uid),"password":password,"response_type":"token","client_type":"2",
         "client_secret":HEX_KEY,"client_id":"100067"}
     _BAN_CODES = {1013, 1014, 1015, 10013, 10014, 10015, 4026531857}
@@ -3160,7 +3142,8 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code,
             if time.time() - t0 > MAX_MATCH_DURATION: break
             if bot_state.is_paused(stat_uid): break
             try:
-                resp, saddr = await asyncio.wait_for(loop.sock_recvfrom(sock, 65535), timeout=1.5)
+                async with asyncio.timeout(1.5):      # no extra Task per datagram
+                    resp, saddr = await loop.sock_recvfrom(sock, 65535)
                 if resp:
                     last_activity = time.time()
                     frame = await decode_packet(resp, udp_key_bytes, match_code)
@@ -4010,7 +3993,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                 except Exception: pass
 
                 rip = await resolve_host_cloudflare(ip)
-                reader, writer = await asyncio.open_connection(rip, int(port))
+                reader, writer = await asyncio.wait_for(asyncio.open_connection(rip, int(port)), timeout=10.0)
                 _writer_ref["w"] = writer
                 raw_sock = writer.get_extra_info('socket')
                 if raw_sock: optimize_tcp_socket(raw_sock)
@@ -4028,8 +4011,10 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         await asyncio.sleep(bypass_ka_jitter(3.0))
                         try:
                             if writer and not writer.is_closing():
-                                writer.write(ka_bytes); await writer.drain()
-                        except Exception: break
+                                writer.write(ka_bytes); await asyncio.wait_for(writer.drain(), timeout=5)
+                        except Exception:
+                            writer.close()    # wakes the read loop -> immediate reconnect
+                            break
                 gateway_ping_task = asyncio.create_task(func_gateway_keepalive())
 
                 connection_start_time = asyncio.get_running_loop().time()
@@ -4395,7 +4380,7 @@ async def informational(addrs, starter_packet, key, iv, region="ID", max_reconne
         writer = None; ping_task = None
         try:
             rip = await resolve_host_cloudflare(ip)
-            reader, writer = await asyncio.open_connection(rip, int(port))
+            reader, writer = await asyncio.wait_for(asyncio.open_connection(rip, int(port)), timeout=10.0)
             rs = writer.get_extra_info('socket')
             if rs: optimize_tcp_socket(rs)
             writer.write(bytes.fromhex(starter_packet)); await writer.drain()

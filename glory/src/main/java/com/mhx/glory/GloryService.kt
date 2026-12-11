@@ -37,6 +37,10 @@ class GloryService : Service() {
     // Avoid rebuilding and reposting an identical foreground notification every polling tick.
     private var lastNotificationText: String? = null
     private val lines = ArrayDeque<Pair<String, Int>>()
+    private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private val errorRx = Regex("error|✘|fail", RegexOption.IGNORE_CASE)
+    private val gloryRx = Regex("glory|total:", RegexOption.IGNORE_CASE)
+    private val okRx = Regex("✅|✓|success|ready|joined", RegexOption.IGNORE_CASE)
     private var idleTicks = 0
     private var wifi: WifiManager.WifiLock? = null
     private lateinit var pollThread: HandlerThread
@@ -47,6 +51,7 @@ class GloryService : Service() {
         const val ACT_STOP = "stop"; const val ACT_FLOAT = "float"; const val ACT_FLOAT_OFF = "float_off"
         @Volatile var floatOn = false
         @Volatile var running = false
+        private const val MAX_LINES = 70
 
         fun ensure(c: Context, act: String? = null) {
             val i = Intent(c, GloryService::class.java); if (act != null) i.action = act
@@ -62,15 +67,6 @@ class GloryService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         running = true
         try { Py.init(this) } catch (_: Exception) {}
-        try {
-            val cm = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-            val req = android.net.NetworkRequest.Builder().addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED).build()
-            cm.registerNetworkCallback(req, object : android.net.ConnectivityManager.NetworkCallback() {   // keep the process on a working network
-                override fun onAvailable(n: android.net.Network) { try { cm.bindProcessToNetwork(n) } catch (_: Throwable) {} }
-                override fun onCapabilitiesChanged(n: android.net.Network, c: android.net.NetworkCapabilities) { try { if (c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) cm.bindProcessToNetwork(n) } catch (_: Throwable) {} }
-            })
-        } catch (_: Throwable) {}
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mhxglory:run").apply { setReferenceCounted(false); acquire() }
         if (Build.VERSION.SDK_INT >= 26) {
@@ -79,8 +75,8 @@ class GloryService : Service() {
         }
         try {
             val w = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-            // Android 10+: LOW_LATENCY keeps the Wi-Fi radio awake and fast while the screen is off / another game is open
-            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            // HIGH_PERF also works with the screen off; Android 14+ only offers LOW_LATENCY
+            val mode = if (Build.VERSION.SDK_INT >= 34) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
             wifi = w.createWifiLock(mode, "mhxglory:wifi").apply { setReferenceCounted(false); acquire() }
         } catch (_: Exception) {}
         try { goForeground("Ready") } catch (_: Throwable) { try { startForeground(7, buildNote("Ready")) } catch (_: Throwable) {} }
@@ -88,16 +84,25 @@ class GloryService : Service() {
         bh = Handler(pollThread.looper)
         bh.post(tick)
         bh.postDelayed({ Py.resumeIfNeeded() }, 1500)
+        watchNetwork()
         h.postDelayed({ try { if (prefs().getBoolean("float", false) && canOverlay(this) && !floatOn) addFloat() } catch (_: Throwable) {} }, 600)      // process was killed while the bots ran -> start them again
     }
 
+    /** The process already follows Android's default network. We only react to a switch by polling at once.
+     *  (Binding the process to one network left new sockets on a dead one after Wi-Fi <-> data changes.) */
+    private fun watchNetwork() {
+        try {
+            val cm = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(n: android.net.Network) { bh.removeCallbacks(tick); bh.post(tick) }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            netCallback = cb
+        } catch (_: Throwable) {}
+    }
+
     private fun goForeground(text: String) {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val stop = PendingIntent.getService(this, 1, Intent(this, GloryService::class.java).setAction(ACT_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else Notification.Builder(this)
-        val n = b.setContentTitle("MHX GLORY BOT").setContentText(text).setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentIntent(open).setOngoing(true)
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_delete, "Stop", stop).build()).build()
+        val n = buildNote(text)
         if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(7, n)
     }
 
@@ -123,25 +128,35 @@ class GloryService : Service() {
                     (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(7, buildNote(txt))
                     lastNotificationText = txt
                 }
+                // parse and colour here, off the UI thread; the UI gets one batch
+                val newest = j.optInt("last")
+                val reset = newest < last
+                last = newest
+                val arr = j.optJSONArray("lines")
+                val batch = ArrayList<Pair<String, Int>>()
+                if (arr != null) for (k in maxOf(0, arr.length() - MAX_LINES) until arr.length()) {
+                    val o = arr.getJSONObject(k); val m = o.optString("m")
+                    batch.add("${o.optString("t")}  $m" to colorOf(m))
+                }
                 h.post {
-                    if (j.optInt("last") < last) lines.clear()
-                    last = j.optInt("last")
-                    val arr = j.optJSONArray("lines")
-                    if (arr != null && arr.length() > 0) {
-                        for (k in 0 until arr.length()) {
-                            val o = arr.getJSONObject(k); val m = o.optString("m")
-                            lines.addLast("${o.optString("t")}  $m" to colorOf(m)); if (lines.size > 70) lines.removeFirst()
-                        }
+                    if (reset) lines.clear()
+                    if (batch.isNotEmpty()) {
+                        for (line in batch) { lines.addLast(line); if (lines.size > MAX_LINES) lines.removeFirst() }
                         renderLog()
                     }
                     bubble?.alpha = if (st == "RUNNING") 1f else 0.7f
                     // nothing running and no floating window -> the service is not needed any more
-                    if (st != "RUNNING" && st != "STOPPING" && !floatOn) { if (++idleTicks > 30) stopSelf() } else idleTicks = 0
+                    if (st != "RUNNING" && st != "STOPPING" && !floatOn) { if (++idleTicks > 30000 / pollMs()) stopSelf() } else idleTicks = 0
                 }
             } catch (_: Throwable) {}
-            bh.postDelayed(this, 1000)
+            bh.removeCallbacks(this)
+            bh.postDelayed(this, pollMs())
         }
     }
+
+    private fun panelOpen() = floatOn && panel?.visibility == View.VISIBLE
+    /** Fast while someone is reading the console, light on the battery otherwise. */
+    private fun pollMs(): Long = if (panelOpen()) 400L else 1000L
 
     private fun buildNote(text: String): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -153,20 +168,25 @@ class GloryService : Service() {
     }
 
     private fun colorOf(m: String): Int = when {
-        Regex("error|✘|fail", RegexOption.IGNORE_CASE).containsMatchIn(m) -> 0xFFFF4D7A.toInt()
-        Regex("glory|total:", RegexOption.IGNORE_CASE).containsMatchIn(m) -> 0xFFFFC857.toInt()
+        errorRx.containsMatchIn(m) -> 0xFFFF4D7A.toInt()
+        gloryRx.containsMatchIn(m) -> 0xFFFFC857.toInt()
         m.startsWith("[SYSTEM]") -> 0xFFFFC857.toInt()
         m.startsWith(">") -> 0xFF6AB7FF.toInt()
-        Regex("✅|✓|success|ready|joined", RegexOption.IGNORE_CASE).containsMatchIn(m) -> 0xFF37E6BF.toInt()
+        okRx.containsMatchIn(m) -> 0xFF37E6BF.toInt()
         else -> 0xFFDDDDEE.toInt()
     }
 
     private fun renderLog() {
         val lv = logView ?: return
+        if (!panelOpen()) return          // hidden panel: no layout work
+        val sv = scroll ?: return
+        // follow new lines only if the user is already at the bottom
+        val follow = lv.height - (sv.scrollY + sv.height) < dp(40)
         val sb = SpannableStringBuilder()
         for ((t, c) in lines) { val s = sb.length; sb.append(t).append('\n'); sb.setSpan(ForegroundColorSpan(c), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
         lv.text = sb
-        scroll?.post { scroll?.fullScroll(View.FOCUS_DOWN) }
+        // scrollTo keeps the keyboard focus in the command box (fullScroll could steal it)
+        if (follow) sv.post { sv.scrollTo(0, lv.height) }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -235,6 +255,9 @@ class GloryService : Service() {
             pp.y = bp.y.coerceIn(0, maxY)
             panel?.visibility = View.VISIBLE; bubble?.visibility = View.GONE
             wm.updateViewLayout(panel, pp); renderLog()
+            panel?.let { p -> p.alpha = 0f; p.animate().alpha(1f).setDuration(120).start() }
+            scroll?.post { scroll?.scrollTo(0, logView?.height ?: 0) }
+            bh.removeCallbacks(tick); bh.post(tick)
         } catch (_: Throwable) { try { closePanel() } catch (_: Throwable) {} }
     }
 
@@ -259,7 +282,9 @@ class GloryService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) { /* keep running: the bots live in this foreground service */ }
 
     override fun onDestroy() {
-        removeFloat(false); try { bh.removeCallbacks(tick); pollThread.quitSafely() } catch (_: Exception) {}; running = false
+        removeFloat(false)
+        netCallback?.let { try { (getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(it) } catch (_: Throwable) {} }
+        try { bh.removeCallbacks(tick); pollThread.quitSafely() } catch (_: Exception) {}; running = false
         try { wifi?.release() } catch (_: Exception) {}
         try { wake?.release() } catch (_: Exception) {}
         super.onDestroy()

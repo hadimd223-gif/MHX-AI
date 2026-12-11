@@ -411,6 +411,7 @@ class BotState:
 
 bot_state = BotState()
 
+import store
 import br_engine
 br_engine.set_bot_state(bot_state)
 br_engine.TEAM_SIZE = TEAM_SIZE
@@ -509,9 +510,6 @@ def load_all_team_files() -> list:
 
 
 # ==================== TOKEN CACHE & DEVICES (LEVEL-UP-OUT) ====================
-_token_cache_memo: Dict[str, Any] = {}
-_token_cache_memo_time: float = 0.0
-_TOKEN_CACHE_MEMO_TTL = 30.0
 
 def _json_serializer(obj):
     if isinstance(obj, (bytes, bytearray)):
@@ -531,36 +529,11 @@ def _json_deserializer(obj):
     return obj
 
 def _load_token_cache() -> dict:
-    global _token_cache_memo, _token_cache_memo_time
-    now = time.time()
-    if _token_cache_memo and (now - _token_cache_memo_time) < _TOKEN_CACHE_MEMO_TTL:
-        return _token_cache_memo
-    if os.path.exists(TOKEN_CACHE_FILE):
-        try:
-            with open(TOKEN_CACHE_FILE, "r", encoding="utf-8") as f:
-                content = f.read().strip()
-            if content:
-                parsed = _json_deserializer(json.loads(content))
-                if isinstance(parsed, dict):
-                    _token_cache_memo = parsed
-                    _token_cache_memo_time = now
-                    return parsed
-        except Exception:
-            pass
-    return {}
+    return store.load(TOKEN_CACHE_FILE)
 
 
 def _save_token_cache(cache: dict) -> None:
-    global _token_cache_memo, _token_cache_memo_time
-    try:
-        tmp = TOKEN_CACHE_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(cache, f, indent=2, default=_json_serializer)
-        os.replace(tmp, TOKEN_CACHE_FILE)
-        _token_cache_memo = cache
-        _token_cache_memo_time = time.time()
-    except Exception:
-        pass
+    store.save(TOKEN_CACHE_FILE, cache)
 
 
 def cache_get(uid: str) -> Optional[dict]:

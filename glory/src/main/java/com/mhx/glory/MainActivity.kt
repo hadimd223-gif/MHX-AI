@@ -19,6 +19,18 @@ import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private var offline = false
+    private var retryMs = 1000L
+    private val reload = Runnable { offline = false; web.loadUrl(getString(R.string.server_url)) }
+
+    /** The page lives on the server: show a waiting screen and retry (1s, 2s, 4s, 8s max) instead of a dead error page. */
+    private fun retryLater() {
+        offline = true
+        web.removeCallbacks(reload)
+        web.loadDataWithBaseURL(null, "<body style='background:#070a12;color:#ffc857;font:16px sans-serif;text-align:center;padding-top:45vh'>সার্ভারে কানেক্ট হচ্ছে…</body>", "text/html", "utf-8", null)
+        web.postDelayed(reload, retryMs)
+        retryMs = (retryMs * 2).coerceAtMost(8000L)
+    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -27,18 +39,21 @@ class MainActivity : Activity() {
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false }
         web.setBackgroundColor(0xFF070A12.toInt())
         web.overScrollMode = android.view.View.OVER_SCROLL_NEVER
-        web.webViewClient = WebViewClient()
+        web.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (request.isForMainFrame) retryLater()
+            }
+            override fun onPageFinished(view: WebView, url: String) {
+                if (url.startsWith("http") && !offline) retryMs = 1000L
+            }
+        }
         web.webChromeClient = WebChromeClient()
         web.addJavascriptInterface(Bridge(), "MHXGlory")      // the console page
         web.addJavascriptInterface(Bridge(), "MHXAndroid")    // same helpers the shortener pages already use (copy, device id)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        // full performance: sustained-performance mode, hardware rendering, high priority for the UI thread
-        try { if (Build.VERSION.SDK_INT >= 24) window.setSustainedPerformanceMode(true) } catch (_: Throwable) {}
-        try { web.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null) } catch (_: Throwable) {}
-        try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_MORE_FAVORABLE) } catch (_: Throwable) {}
+        Py.init(this)                       // boots in the background while the page loads
         web.loadUrl(getString(R.string.server_url))
-        checkUpdate()
-    }
+    }                                       // update check runs in onResume (it used to run twice)
 
     /** Old/blocked version: bots are stopped and the page is hidden behind the non-cancelable update dialog. */
     private fun checkUpdate() {
@@ -119,13 +134,15 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() { super.onResume(); try { checkUpdate() } catch (_: Throwable) {} }
+    override fun onResume() { super.onResume(); web.onResume(); try { checkUpdate() } catch (_: Throwable) {} }
+    override fun onPause() { web.onPause(); super.onPause() }      // no animation work while hidden
 
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
 
     override fun onDestroy() {
         // "Background: OFF" -> closing the app stops the bots; "ON" -> the foreground service keeps them running
         if (isFinishing && !bgOn() && GloryService.running) { Py.command("stop"); GloryService.ensure(this, GloryService.ACT_FLOAT_OFF) }
+        web.removeCallbacks(reload)
         super.onDestroy()
     }
 }

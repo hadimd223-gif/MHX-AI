@@ -5,26 +5,37 @@ import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import java.util.concurrent.Executors
 
-/** One place that talks to Python (runner.py). Slow calls (start / stop / restart) run on a worker thread. */
+/** One place that talks to Python (runner.py). Nothing here may block the UI thread. */
 object Py {
     private val worker = Executors.newSingleThreadExecutor()
+    private val urgent = Executors.newSingleThreadExecutor()   // STOP never waits behind a slow start / restart
     @Volatile private var ready = false
     @Volatile private var app: Context? = null
 
     private fun sp() = app!!.getSharedPreferences("glory_run", 0)
 
-    @Synchronized fun init(ctx: Context) {
-        app = ctx.applicationContext
+    /** Returns at once; Python boots on the worker, and later calls queue up behind it. */
+    fun init(ctx: Context) {
+        val c = ctx.applicationContext
+        app = c
         if (ready) return
-        if (!Python.isStarted()) Python.start(AndroidPlatform(app!!))
-        runner().callAttr("init", app!!.filesDir.absolutePath + "/glory")
-        ready = true
+        worker.execute {
+            if (ready) return@execute
+            try {
+                if (!Python.isStarted()) Python.start(AndroidPlatform(c))
+                runner().callAttr("init", c.filesDir.absolutePath + "/glory")
+                ready = true
+            } catch (e: Exception) { android.util.Log.e("glory", "python init", e) }
+        }
     }
 
     private fun runner() = Python.getInstance().getModule("runner")
 
-    fun logs(since: Int): String = try { runner().callAttr("get_logs", since).toString() } catch (e: Exception) { "{\"last\":0,\"state\":\"IDLE\",\"lines\":[]}" }
-    fun status(): String = try { runner().callAttr("status").toString() } catch (e: Exception) { "{\"state\":\"IDLE\",\"guild\":\"\"}" }
+    private const val IDLE_LOGS = "{\"last\":0,\"state\":\"IDLE\",\"up\":0,\"lines\":[]}"
+    private const val IDLE_STATUS = "{\"state\":\"IDLE\",\"guild\":\"\"}"
+
+    fun logs(since: Int): String = if (!ready) IDLE_LOGS else try { runner().callAttr("get_logs", since).toString() } catch (e: Exception) { IDLE_LOGS }
+    fun status(): String = if (!ready) IDLE_STATUS else try { runner().callAttr("status").toString() } catch (e: Exception) { IDLE_STATUS }
     fun state(): String = try { org.json.JSONObject(status()).optString("state", "IDLE") } catch (e: Exception) { "IDLE" }
 
     fun configure(accountsJson: String, count: Int, cfg: String) {
@@ -34,8 +45,9 @@ object Py {
 
     fun command(text: String) {
         val l = text.trim().lowercase()
-        if (l == "stop" || l == "/stop") setResume(false)      // the user stopped the bots on purpose
-        worker.execute { try { runner().callAttr("command", text) } catch (_: Exception) {} }
+        val stop = l == "stop" || l == "/stop"
+        if (stop) setResume(false)      // the user stopped the bots on purpose
+        (if (stop && ready) urgent else worker).execute { try { runner().callAttr("command", text) } catch (_: Exception) {} }
     }
 
     /** Red button: wipes every saved account (files + remembered list). Returns "ok:<n>" or "busy". */
@@ -56,12 +68,12 @@ object Py {
 
     fun resumeIfNeeded() {
         try {
-            val p = sp()
-            if (!p.getBoolean("resume", false)) return
-            val guild = p.getString("guild", "") ?: ""
-            if (guild.isEmpty() || state() != "WAIT_GUILD") return
-            worker.execute {
+            worker.execute {              // runs after init, so the state is real
                 try {
+                    val p = sp()
+                    if (!p.getBoolean("resume", false)) return@execute
+                    val guild = p.getString("guild", "") ?: ""
+                    if (guild.isEmpty() || state() != "WAIT_GUILD") return@execute
                     val r = runner()
                     r.callAttr("configure", p.getString("acc", "[]"), p.getInt("count", 4), p.getString("cfg", "{}"))
                     r.callAttr("command", guild)

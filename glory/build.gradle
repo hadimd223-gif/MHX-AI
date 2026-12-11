@@ -9,8 +9,8 @@ android {
         applicationId "com.mhx.glory"
         minSdk 24
         targetSdk 34
-        versionCode 29007000
-        versionName "29.7"
+        versionCode 29008000
+        versionName "29.8"
         // Python (Chaquopy) is bundled for these CPUs -> one APK for 32-bit and 64-bit phones
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
         python {
@@ -31,10 +31,11 @@ android {
             }
         }
     }
+    // same task, output path and signing key as before, but ART may fully optimise the app (debuggable builds run slower)
+    buildTypes { debug { debuggable false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
 }
 dependencies {
     implementation 'androidx.core:core-ktx:1.12.0'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'   // Tunnel.kt uses WebSocket / ByteString / Response
 }
