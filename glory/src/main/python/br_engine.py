@@ -99,15 +99,15 @@ TOKEN_CACHE_TTL = 900          # ৫ মিনিট (৩০০ সেকেন�
 TOKEN_REFRESH_INTERVAL = 900   # ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর রিফ্রেশ
 TOKEN_RETRY_DELAY = 1         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
 
-START_MATCH_INTERVAL    = 0.01
-NEW_MATCH_DELAY         = 0.01
+START_MATCH_INTERVAL    = 1.0
+NEW_MATCH_DELAY         = 1.0
 MAX_CONCURRENT_MATCHES  = 0       # 0 = unlimited, no match cap
 MAX_MATCH_DURATION      = 3600    # 60m max safety cap per UDP match
 MATCH_IDLE_TIMEOUT      = 120.0
 EXP_REFRESH_INTERVAL    = 30.0
-EXP_REFRESH_AFTER_MATCH_DELAY = 1.0
-MAX_CONSECUTIVE_PARSE_FAILURES = 1.5
-NON_MATCH_RECONNECT_DELAY      = 0.2
+EXP_REFRESH_AFTER_MATCH_DELAY = 4.0
+MAX_CONSECUTIVE_PARSE_FAILURES = 5
+NON_MATCH_RECONNECT_DELAY      = 1
 
 #  Only Battle Royale
 BR_MODE_ID             = 1
@@ -116,8 +116,8 @@ BR_MAP_ID              = 1
 ANTI_AFK_MIN_INTERVAL  = 1.8
 ANTI_AFK_MAX_INTERVAL  = 3.5
 
-MATCH_SEARCH_TIMEOUT   = 20.0
-MATCH_WATCHDOG_CHECK   = 2.0
+MATCH_SEARCH_TIMEOUT   = 45.0
+MATCH_WATCHDOG_CHECK   = 5.0
 REGION_ROTATION_LIST   = ["ID", "SG", "TH", "MY", "VN", "PH"]
 REGION_ROTATE_EVERY_N  = 2
 MAX_SEARCH_ATTEMPTS    = 12
@@ -160,14 +160,14 @@ USER_GAME_UID           = ""         #  menu se set (option 1)
 CLAN_ID                 = ""         #  menu se clan UID
 AUTO_JOIN_CLAN          = False
 TEAM_PEER_WAIT_TIMEOUT  = 4.0
-TEAM_CREATE_WAIT        = 0.5
-TEAM_INVITE_CYCLE_WAIT  = 0.5
-TEAM_INVITE_MAX_TIME    = 3.5
-TEAM_HEARTBEAT_INTERVAL = 0.2
+TEAM_CREATE_WAIT        = 0.1
+TEAM_INVITE_CYCLE_WAIT  = 0.1
+TEAM_INVITE_MAX_TIME    = 0.5
+TEAM_HEARTBEAT_INTERVAL = 0.1
 TEAM_IDLE_ITERS_TEAM    = 340
-TEAM_MEMBER_START_DELAY = 0.2
-TEAM_FINAL_WAIT         = 0.2
-TEAM_READY_DELAY        = 0.2
+TEAM_MEMBER_START_DELAY = 0.1
+TEAM_FINAL_WAIT         = 0.5
+TEAM_READY_DELAY        = 0.1
 _accept_friend_request = True
 DEBUG_TEAM_PACKETS      = False      #  debug kam
 
@@ -4969,7 +4969,7 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
             _t_sess = time.time()
             await run_account_worker(ad, uid, group_id=group_id, clan_override=clan_override)
             _jwt_req = _JWT_REFRESH_REQUESTS.pop(str(uid), None)
-            _quick_end = (time.time() - _t_sess) < 20.0
+            _quick_end = (time.time() - _t_sess) < 1.0
             if _quick_end:
                 print_warning(f"[AUTO-FIX] Session {uid} খুব তাড়াতাড়ি শেষ -> ক্যাশ টোকেন মুছে নতুন লগইন")
                 _purge_account_cache(uid, ad)
@@ -5068,7 +5068,7 @@ def init_jwt_manager(accounts):
         jwt_manager = JWTTokenManager(
             accs, _jwt_login_for_account,
             cache_file=JWT_CACHE_FILE,
-            min_refresh_interval=10.0, per_account_delay=0.8, token_ttl_sec=1800.0,
+            min_refresh_interval=1.0, per_account_delay=0.8, token_ttl_sec=1800.0,
         )
     else:
         jwt_manager.accounts = accs
@@ -5199,7 +5199,7 @@ async def background_token_refresher(accounts_list: list):
                             await cb(uid, refreshed)
                 except Exception as e:
                     print_error(f"[TOKEN-REFRESH] {uid} error: {e}")
-                await asyncio.sleep(1.0)
+                await asyncio.sleep(0.5)
         except asyncio.CancelledError:
             break
         except Exception as e:
@@ -5215,13 +5215,13 @@ async def background_token_refresher(accounts_list: list):
 #     পরপর ৩ বার হলে JWT রিফ্রেশ + ২৬s বিরতি
 # প্রতিটি স্কোয়াডের (group_id) জন্য একটি করে রানার চলে -> start_match_fix_for_squad()
 
-FIX_RESET_EVERY_N_MATCHES = 10
-FIX_MAX_NOT_FOUND_RETRIES = 3
+FIX_RESET_EVERY_N_MATCHES = 999
+FIX_MAX_NOT_FOUND_RETRIES = 999
 FIX_EVENT_WAIT        = 240.0   # এতক্ষণ স্কোয়াড থেকে কোনো ম্যাচ-রেজাল্ট না এলে "ম্যাচ পাওয়া যায়নি" ধরা হয়
 FIX_SETTLE_SECONDS    = 2.0     # রিসেটের পর নতুন টিম/সার্চ শুরুর আগে অপেক্ষা
 FIX_RESTART_DEBOUNCE  = 10.0    # ওয়ার্কার এইমাত্র স্কোয়াড রিস্টার্ট করে থাকলে দ্বিতীয়বার করা হবে না
-FIX_LONG_PAUSE        = 26.0    # run_match_with_12_match_fix এর ২৬s বিরতির সাথে মেলানো (JWT রিফ্রেশের পর)
-FIX_JWT_DEBOUNCE      = 20.0
+FIX_LONG_PAUSE        = 1.0    # run_match_with_12_match_fix এর ২৬s বিরতির সাথে মেলানো (JWT রিফ্রেশের পর)
+FIX_JWT_DEBOUNCE      = 1.0
 
 MATCH_NOT_FOUND_KEYWORDS = (
     "match not found",
@@ -5263,7 +5263,7 @@ async def run_match_with_12_match_fix(
                 await cleanup_sockets_fn()
             gc.collect()
             matches_done_in_streak = 0
-            await asyncio.sleep(15)
+            await asyncio.sleep(1)
 
         try:
             result = await start_match_fn()
