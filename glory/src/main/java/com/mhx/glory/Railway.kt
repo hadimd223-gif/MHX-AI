@@ -91,8 +91,13 @@ os.execv(sys.executable,[sys.executable,'railway_entry.py'])"""
         if (accounts.length > 2 && accounts.length < 20000) vars.put("MHX_ACCOUNTS", accounts)
         chunks.forEachIndexed { i, c -> vars.put("MHX_C$i", c) }
 
+        val pin = JSONObject().put("name", "$PREFIX-${System.currentTimeMillis() % 100000}")
+        try {   // an account token may need an explicit workspace: use the first (personal) one
+            val ws = gql(token, "query{workspaces{id}}").getJSONArray("workspaces")
+            if (ws.length() > 0) pin.put("workspaceId", ws.getJSONObject(0).getString("id"))
+        } catch (_: Exception) {}
         val p = gql(token, "mutation(\$i:ProjectCreateInput!){projectCreate(input:\$i){id environments{edges{node{id}}}}}",
-            JSONObject().put("i", JSONObject().put("name", "$PREFIX-${System.currentTimeMillis() % 100000}"))).getJSONObject("projectCreate")
+            JSONObject().put("i", pin)).getJSONObject("projectCreate")
         val pid = p.getString("id")
         val env = p.getJSONObject("environments").getJSONArray("edges").getJSONObject(0).getJSONObject("node").getString("id")
         save(ctx, pid, token); vars.put("MHX_PID", pid)

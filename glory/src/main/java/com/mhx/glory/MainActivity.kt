@@ -164,7 +164,8 @@ class MainActivity : Activity() {
 
     /** The old console page calls command("<guild id>") after Confirm: it starts here, on the user's Railway. */
     private fun cloudStart(guild: String) {
-        val t = Railway.savedToken(this)
+        var t = Railway.savedToken(this)
+        if (t.isEmpty()) { val typed = runOnUiThreadResult { tokenBox.text.toString().trim() }; if (typed.length >= 30) { t = typed; Railway.setToken(this, typed) } }
         if (t.isEmpty()) { pendingGuild = guild; runOnUiThread { openCloud(); say("আগে Railway API টোকেন বসিয়ে Confirm করুন — তারপর বট নিজেই চালু হবে", C.GOLD) }; return }
         if (Railway.running(this)) return
         say("Deploying to your Railway…")
@@ -172,8 +173,24 @@ class MainActivity : Activity() {
             try {
                 Railway.start(this, t, guild, bots, "auto", try { org.json.JSONObject(cfgJson) } catch (_: Exception) { org.json.JSONObject() }, accJson)
                 say("✓ Deployed — starting…", C.OK); ui.post { pollLoop() }
-            } catch (e: Exception) { say("✗ " + (e.message ?: "error"), C.BAD); runOnUiThread { openCloud() } }
+            } catch (e: Exception) { val m = e.message ?: "error"; say("✗ $m", C.BAD); ui.post { showError(m) } }
         }.start()
+    }
+
+    /** Shows the real Railway error (the panel is NOT reopened). */
+    private fun showError(m: String) {
+        try {
+            android.app.AlertDialog.Builder(this).setTitle("Railway error").setMessage(m + "\n\n(Account token লাগবে — Workspace: No workspace)")
+                .setPositiveButton("OK", null).setNeutralButton("Copy") { _, _ ->
+                    (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("err", m)) }.show()
+        } catch (_: Exception) {}
+    }
+
+    private fun <T> runOnUiThreadResult(f: () -> T): T {
+        if (Looper.myLooper() == Looper.getMainLooper()) return f()
+        var r: T? = null; val l = java.util.concurrent.CountDownLatch(1)
+        runOnUiThread { try { r = f() } finally { l.countDown() } }; l.await()
+        @Suppress("UNCHECKED_CAST") return r as T
     }
 
     private fun stopCloud(after: (() -> Unit)? = null) {
