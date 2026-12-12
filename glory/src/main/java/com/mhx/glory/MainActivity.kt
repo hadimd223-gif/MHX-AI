@@ -229,9 +229,9 @@ class MainActivity : Activity() {
             val t = text.trim(); val l = t.lowercase()
             when {
                 t.isNotEmpty() && t.all { it.isDigit() } -> cloudStart(t)
-                l == "stop" || l == "/stop" -> if (Railway.running(this@MainActivity)) stopCloud()
+                l == "stop" || l == "/stop" -> { if (Railway.running(this@MainActivity)) { stopCloud() } }
                 l == "restart" -> { val g = Railway.guild(this@MainActivity).ifEmpty { "" }
-                    if (Railway.running(this@MainActivity)) stopCloud { if (g.isNotEmpty()) cloudStart(g) } else if (g.isNotEmpty()) cloudStart(g) }
+                    if (Railway.running(this@MainActivity)) { stopCloud({ if (g.isNotEmpty()) cloudStart(g) }) } else { if (g.isNotEmpty()) cloudStart(g) } }
             }
         }
         @JavascriptInterface fun logs(since: Int): String = Railway.logsJson(this@MainActivity, since, stateStr())

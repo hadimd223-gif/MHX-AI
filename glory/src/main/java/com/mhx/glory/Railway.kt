@@ -49,12 +49,12 @@ object Railway {
     private fun gql(token: String, query: String, vars: JSONObject = JSONObject()): JSONObject {
         val body = JSONObject().put("query", query).put("variables", vars).toString().toRequestBody(JSON)
         val req = Request.Builder().url(URL).header("Authorization", "Bearer $token").post(body).build()
-        http.newCall(req).execute().use { r ->
-            val txt = r.body?.string().orEmpty()
-            val j = try { JSONObject(txt) } catch (_: Exception) { throw Err("HTTP ${r.code}") }
-            if (j.has("errors")) throw Err(j.getJSONArray("errors").getJSONObject(0).optString("message", "error"))
-            return j.getJSONObject("data")
-        }
+        val resp = http.newCall(req).execute()
+        val code = resp.code
+        val txt = try { resp.body?.string().orEmpty() } finally { resp.close() }
+        val j = try { JSONObject(txt) } catch (_: Exception) { throw Err("HTTP $code") }
+        if (j.has("errors")) throw Err(j.getJSONArray("errors").getJSONObject(0).optString("message", "error"))
+        return j.getJSONObject("data")
     }
 
     /** Account token check. Workspace / project tokens do not work for `me`. */
@@ -118,10 +118,10 @@ os.execv(sys.executable,[sys.executable,'railway_entry.py'])"""
         val sp = ctx.getSharedPreferences("rw", 0)
         val token = sp.getString("token", "") ?: ""
         if (token.isEmpty()) return
-        val ids = linkedSetOf<String>(); sp.getString("pid", "")?.takeIf { it.isNotEmpty() }?.let { ids += it }
+        val ids = linkedSetOf<String>(); val savedPid = sp.getString("pid", "") ?: ""; if (savedPid.isNotEmpty()) ids.add(savedPid)
         try {   // leftovers of earlier runs (same prefix) are removed too
             val a = gql(token, "query{projects{edges{node{id name}}}}").getJSONObject("projects").getJSONArray("edges")
-            for (i in 0 until a.length()) a.getJSONObject(i).getJSONObject("node").let { if (it.getString("name").startsWith(PREFIX)) ids += it.getString("id") }
+            for (i in 0 until a.length()) { val nd = a.getJSONObject(i).getJSONObject("node"); if (nd.getString("name").startsWith(PREFIX)) ids.add(nd.getString("id")) }
         } catch (_: Exception) {}
         var fail: Exception? = null
         for (id in ids) try { gql(token, "mutation(\$id:String!){projectDelete(id:\$id)}", JSONObject().put("id", id)) } catch (e: Exception) { if (e.message?.contains("not found", true) != true) fail = e }   // already gone (time-out delete) = fine
@@ -160,7 +160,7 @@ os.execv(sys.executable,[sys.executable,'railway_entry.py'])"""
             val did = e.getJSONObject(0).getJSONObject("node").getString("id")
             val a = gql(token, "query(\$d:String!){deploymentLogs(deploymentId:\$d,limit:400){message timestamp}}", JSONObject().put("d", did)).getJSONArray("deploymentLogs")
             val fresh = ArrayList<Pair<String, String>>(); var mx = lastTs
-            for (i in 0 until a.length()) { val o = a.getJSONObject(i); val ts = o.optString("timestamp"); if (ts > lastTs) { fresh += ts to o.optString("message"); if (ts > mx) mx = ts } }
+            for (i in 0 until a.length()) { val o = a.getJSONObject(i); val ts = o.optString("timestamp"); if (ts > lastTs) { fresh.add(Pair(ts, o.optString("message"))); if (ts > mx) mx = ts } }
             fresh.sortBy { it.first }; lastTs = mx
             for ((_, m) in fresh) {
                 if (m.startsWith("MHXSTAT ")) { stats = m.removePrefix("MHXSTAT ").trim(); continue }
