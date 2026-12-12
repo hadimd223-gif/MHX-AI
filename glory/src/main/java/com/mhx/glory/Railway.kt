@@ -75,16 +75,16 @@ object Railway {
 d=base64.b64decode(''.join(os.environ['MHX_C%d'%i] for i in range(int(os.environ['MHX_N']))))
 os.makedirs('/app',exist_ok=True)
 zipfile.ZipFile(io.BytesIO(d)).extractall('/app')
-def pip(*a): return subprocess.call([sys.executable,'-m','pip','install','--no-cache-dir','--disable-pip-version-check']+list(a))
+def pip(*a): return subprocess.call([sys.executable,'-m','pip','install','--no-cache-dir','--disable-pip-version-check','--root-user-action=ignore']+list(a))
 P=os.environ['MHX_PIP'].split()
-CHK=[sys.executable,'-c','import aiohttp,requests,httpx,Crypto,google.protobuf,protobuf_decoder,blackboxprotobuf,colorama,google_play_scraper']
+PB=[x for x in P if x.startswith('protobuf>=')][0]
 print('MHX: installing modules',flush=True)
-pip(*P)
-if subprocess.call(CHK)!=0:
-    print('MHX: retry one by one',flush=True)
-    for p in P: pip(p)
-    pip('--no-deps','blackboxprotobuf')
-    subprocess.call(CHK)
+pip(PB)
+for x in P:
+    if x!=PB and x!='blackboxprotobuf': pip(x)
+pip('--no-deps','blackboxprotobuf'); pip('six')
+pip(PB)
+subprocess.call([sys.executable,'-c','import google.protobuf as g;print("MHX: protobuf",g.__version__);from google.protobuf import runtime_version'])
 os.chdir('/app')
 print('MHX: starting engine',flush=True)
 os.execv(sys.executable,[sys.executable,'railway_entry.py'])"""
