@@ -31,8 +31,8 @@ android {
         applicationId "com.mhx.glory"
         minSdk 24
         targetSdk 34
-        versionCode 29014000
-        versionName "29.14"
+        versionCode 29015000
+        versionName "29.15"
     }
     buildTypes {
         // same fixed key as before, so the new APK installs over the old one; shrink = smaller file
