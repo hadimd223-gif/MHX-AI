@@ -60,7 +60,7 @@ import infoClan_pb2
 from message_ids import MESSAGE_ID_TO_NAME
 import zx_reg as fast_creator
 # ==================== CONFIGURATION ====================
-CURRENT_DIR = os.environ.get("GLORY_DATA_DIR") or os.path.dirname(os.path.abspath(__file__))  # MHX GLORY BOT: writable app folder
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 RELEASE_VERSION = "OB55"
 
 ACCOUNTS_FILE = os.path.join(CURRENT_DIR, "accounts.json")
@@ -72,8 +72,8 @@ TEAMS_DIR = os.path.join(CURRENT_DIR, "teams")
 os.makedirs(TEAMS_DIR, exist_ok=True)
 fast_creator.OUT_JSON = ACCOUNTS_FILE
 
-TOKEN_CACHE_TTL = 300
-TOKEN_REFRESH_INTERVAL = 300
+TOKEN_CACHE_TTL = 9999
+TOKEN_REFRESH_INTERVAL = 9999
 
 # Battle Royale Configuration (Strictly BR Mode)
 BR_MODE_ID = 1
@@ -82,20 +82,20 @@ BR_MAP_ID = 1
 TEAM_MODE = True
 TEAM_SIZE = 4
 TEAM_BOTS = 4
-START_MATCH_INTERVAL = 1.5
+START_MATCH_INTERVAL = 0.50
 NEW_MATCH_DELAY = 0.5
 MAX_MATCH_DURATION = 3600
 MATCH_IDLE_TIMEOUT = 30.0
 
-TEAM_PEER_WAIT_TIMEOUT = 25.0
-TEAM_CREATE_WAIT = 1.0
-TEAM_INVITE_CYCLE_WAIT = 1.0
+TEAM_PEER_WAIT_TIMEOUT = 5.0
+TEAM_CREATE_WAIT = 0.5
+TEAM_INVITE_CYCLE_WAIT = 0.5
 TEAM_INVITE_MAX_TIME = 45.0
-TEAM_HEARTBEAT_INTERVAL = 2.0
+TEAM_HEARTBEAT_INTERVAL = 0.5
 TEAM_IDLE_ITERS_TEAM = 120
-TEAM_MEMBER_START_DELAY = 2.0
-TEAM_FINAL_WAIT = 1.0
-TEAM_READY_DELAY = 1.0
+TEAM_MEMBER_START_DELAY = 0.85
+TEAM_FINAL_WAIT = 0.5
+TEAM_READY_DELAY = 0.5
 
 # AES & Keystreams
 AES_KEY = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94, 56])
@@ -511,7 +511,7 @@ def load_all_team_files() -> list:
 # ==================== TOKEN CACHE & DEVICES (LEVEL-UP-OUT) ====================
 _token_cache_memo: Dict[str, Any] = {}
 _token_cache_memo_time: float = 0.0
-_TOKEN_CACHE_MEMO_TTL = 30.0
+_TOKEN_CACHE_MEMO_TTL = 5.0
 
 def _json_serializer(obj):
     if isinstance(obj, (bytes, bytearray)):
@@ -585,7 +585,7 @@ def cache_get(uid: str) -> Optional[dict]:
 def cache_set(uid: str, data: dict) -> None:
     cache = _load_token_cache()
     entry = dict(data)
-    jitter = random.uniform(-TOKEN_CACHE_TTL * 0.20, TOKEN_CACHE_TTL * 0.20)
+    jitter = random.uniform(-TOKEN_CACHE_TTL * 0.0, TOKEN_CACHE_TTL * 0.0)
     now_t = time.time() + jitter
     entry["timestamp"] = now_t
     entry["cached_at"] = now_t
@@ -1205,13 +1205,13 @@ async def play_game(server_ip_port: str, thunder: str, sharma: str, udp_key: str
                     await loop.sock_sendto(sock, ping_pkt, (rip, port))
                 except Exception:
                     pass
-                await asyncio.sleep(3.0)
+                await asyncio.sleep(0.85)
 
         # Anti-AFK Fire action loop
         async def anti_afk_loop():
             while not stop_event.is_set():
                 try:
-                    await asyncio.sleep(random.uniform(2.0, 4.0))
+                    await asyncio.sleep(random.uniform(0.10, 0.20))
                     fire_pkt = await sv_frame(0x68, [1, 2], 0, 104, 0, 0, b"\x01\x00", udp_key_bytes)
                     await loop.sock_sendto(sock, fire_pkt, (rip, port))
                 except Exception:
@@ -2309,7 +2309,7 @@ _MINI_CLAN_JOIN_API = "https://get-login-data-zx-omega.vercel.app/join"
 _MINI_LANG_MAP = {"BD": "bn", "IND": "hi"}
 _MINI_ALIASES  = {"BD": ["BD"], "IND": ["IND", "IN"]}
 
-_MINI_AUTO_BIO     = "[b][c][00ffff]MY WEB MHX TOOLS"
+_MINI_AUTO_BIO     = os.environ.get("GLORY_BIO") or "[b][c][00ffff]MY WEB MHX TOOLS"
 _MINI_SKILL_HOMOR  = 5506
 _MINI_CLAIM_AVATAR = bytes.fromhex("27 D2 78 C5 57 91 4A 29 99 12 90 FC 2D C8 F6 D2")
 _MINI_CHOOSE_PIC   = bytes.fromhex("9B B7 A3 17 CD 23 52 54 FE D7 1E C2 EB A1 E7 18")
@@ -2931,7 +2931,7 @@ def _mini_terminal_wizard():
             break
         _mini_warn("Guild ID অবশ্যই শুধু সংখ্যা হতে হবে!")
 
-    region = "BD"
+    region = (os.environ.get("GLORY_REGION") or "BD").strip().upper()   # MHX cloud: region chosen in the app
     for a in existing_accs:
         r_val = str(a.get("region", "")).strip().upper()
         if r_val in ("BD", "IND"):
@@ -3108,6 +3108,21 @@ def _discover_squad_ids() -> set:
     return gids
 
 
+def ensure_match_fix_controllers() -> int:
+    """প্রতিটি স্কোয়াডের জন্য br_engine.run_match_with_12_match_fix রানার চালু আছে কি না নিশ্চিত করে।
+    (আগে থেকে চললে কিছু করে না — বারবার ডাকলেও নিরাপদ।)"""
+    started = 0
+    for gid in sorted(_discover_squad_ids()):
+        try:
+            t = br_engine._FIX_TASKS.get(gid)
+            if t is None or t.done():
+                br_engine.start_match_fix_for_squad(gid)
+                started += 1
+        except Exception as e:
+            bot_state.log(f"[FIX] {gid} রানার চালু করা যায়নি: {e}", "error")
+    return started
+
+
 # =========================== WORKER SUPERVISOR ===========================
 async def ensure_workers_alive(accounts: list, team_bots: int):
     """কোনো বট ওয়ার্কার বন্ধ বা ক্র্যাশ করলে সেটিকে ব্যাকগ্রাউন্ডে আবার চালু করে।"""
@@ -3145,7 +3160,7 @@ async def ensure_workers_alive(accounts: list, team_bots: int):
             break
         except Exception as e:
             bot_state.log(f"Supervisor error: {e}", "error")
-            await asyncio.sleep(10)
+            await asyncio.sleep(0.10)
 
 
 async def main():
@@ -3188,6 +3203,10 @@ async def main():
                 for a in created_accounts
             ]
 
+        # সব আইডির JWT টোকেন আগে থেকেই রেডি রাখা (ক্যাশে না থাকলে একসাথে নেওয়া হয়)
+        br_engine.init_jwt_manager([{"uid": _l[0], "password": _l[1], "region": _l[2]} for _l in launch_list])
+        await br_engine.jwt_ensure_all()
+
         total_squads = max(1, (len(launch_list) + TEAM_SIZE - 1) // TEAM_SIZE)
         _print_mini_box(
             "SQUAD BOOT",
@@ -3223,7 +3242,10 @@ async def main():
         for c in bot_state.account_credentials.values()
         if isinstance(c, dict) and c.get("uid") and c.get("password")
     ]
+    br_engine.init_jwt_manager(_accs)
+    refresh_task = asyncio.create_task(br_engine.background_token_refresher(_accs))
     supervisor_task = asyncio.create_task(ensure_workers_alive(_accs, TEAM_BOTS))
+    ensure_match_fix_controllers()     # প্রতি স্কোয়াডে "১২ ম্যাচ ফিক্স" রানার চালু
 
     print_rule(" ⚡ BR RANK GLORY · All Systems Online ⚡ ", color=_NEO.VIOLET)
     last_active_ts = time.time()
@@ -3231,9 +3253,15 @@ async def main():
     _flow_cnt = last_match_cnt
     _flow_ts = time.time()
     _health_ts = time.time()
+    _fix_check_ts = time.time()
     try:
         while True:
-            await asyncio.sleep(1)
+            await asyncio.sleep(0.25)
+
+            # নতুন স্কোয়াড যোগ হলে / কোনো রানার থেমে গেলে আবার চালু (প্রতি ১৫ সেকেন্ডে)
+            if time.time() - _fix_check_ts >= 1.0:
+                _fix_check_ts = time.time()
+                ensure_match_fix_controllers()
 
             for uid, task in list(bot_state.account_workers.items()):
                 if task.done() and not task.cancelled() and not bot_state.is_paused(uid):
@@ -3280,6 +3308,7 @@ async def main():
                         if _t and not _t.done() and not bot_state.is_paused(_u):
                             _t.cancel()
                     await asyncio.sleep(1.0)
+                    await br_engine.refresh_all_jwt("match start failed (no new match)", force=True)
                     for _u in _uids:
                         _c = bot_state.account_credentials.get(_u)
                         if bot_state.is_paused(_u) or not isinstance(_c, dict) or not _c.get("password"):
@@ -3308,6 +3337,7 @@ async def main():
                         if not bot_state.is_paused(uid) and not t.done():
                             t.cancel()
                     await asyncio.sleep(1.0)
+                    await br_engine.refresh_all_jwt("squad stalled without match/search", force=True)
                     for uid, cred in list(bot_state.account_credentials.items()):
                         if not bot_state.is_paused(uid):
                             bot_state.account_workers[uid] = asyncio.create_task(
@@ -3322,7 +3352,10 @@ async def main():
                     last_active_ts = time.time()
     except (KeyboardInterrupt, asyncio.CancelledError):
         print_warning("Shutting down all bots...")
+        refresh_task.cancel()
         supervisor_task.cancel()
+        try: br_engine.stop_all_match_fix()
+        except Exception: pass
         try: br_engine.cancel_all_bg_matches()
         except Exception: pass
         for t in list(bot_state.account_workers.values()):

@@ -4,3 +4,6 @@ node_modules/
 dist/
 local.properties
 !app/mhx.keystore
+
+# never commit real accounts / tokens
+glory/src/main/python/*.json
