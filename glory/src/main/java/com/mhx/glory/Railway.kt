@@ -92,10 +92,12 @@ os.execv(sys.executable,[sys.executable,'railway_entry.py'])"""
         chunks.forEachIndexed { i, c -> vars.put("MHX_C$i", c) }
 
         val pin = JSONObject().put("name", "$PREFIX-${System.currentTimeMillis() % 100000}")
-        try {   // an account token may need an explicit workspace: use the first (personal) one
-            val ws = gql(token, "query{workspaces{id}}").getJSONArray("workspaces")
-            if (ws.length() > 0) pin.put("workspaceId", ws.getJSONObject(0).getString("id"))
-        } catch (_: Exception) {}
+        // Railway requires a workspaceId: take the first workspace of the account
+        var wsId = ""
+        try { val ws = gql(token, "query{me{workspaces{id name}}}").getJSONObject("me").getJSONArray("workspaces"); if (ws.length() > 0) wsId = ws.getJSONObject(0).getString("id") } catch (_: Exception) {}
+        if (wsId.isEmpty()) try { val ws = gql(token, "query{workspaces{id}}").getJSONArray("workspaces"); if (ws.length() > 0) wsId = ws.getJSONObject(0).getString("id") } catch (_: Exception) {}
+        if (wsId.isEmpty()) throw Err("Workspace পাওয়া যায়নি — Railway-তে একটা workspace আছে কিনা দেখুন, তারপর নতুন Account token বানান")
+        pin.put("workspaceId", wsId)
         val p = gql(token, "mutation(\$i:ProjectCreateInput!){projectCreate(input:\$i){id environments{edges{node{id}}}}}",
             JSONObject().put("i", pin)).getJSONObject("projectCreate")
         val pid = p.getString("id")
