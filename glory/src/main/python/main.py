@@ -3108,21 +3108,6 @@ def _discover_squad_ids() -> set:
     return gids
 
 
-def ensure_match_fix_controllers() -> int:
-    """প্রতিটি স্কোয়াডের জন্য br_engine.run_match_with_12_match_fix রানার চালু আছে কি না নিশ্চিত করে।
-    (আগে থেকে চললে কিছু করে না — বারবার ডাকলেও নিরাপদ।)"""
-    started = 0
-    for gid in sorted(_discover_squad_ids()):
-        try:
-            t = br_engine._FIX_TASKS.get(gid)
-            if t is None or t.done():
-                br_engine.start_match_fix_for_squad(gid)
-                started += 1
-        except Exception as e:
-            bot_state.log(f"[FIX] {gid} রানার চালু করা যায়নি: {e}", "error")
-    return started
-
-
 # =========================== WORKER SUPERVISOR ===========================
 async def ensure_workers_alive(accounts: list, team_bots: int):
     """কোনো বট ওয়ার্কার বন্ধ বা ক্র্যাশ করলে সেটিকে ব্যাকগ্রাউন্ডে আবার চালু করে।"""
@@ -3203,10 +3188,6 @@ async def main():
                 for a in created_accounts
             ]
 
-        # সব আইডির JWT টোকেন আগে থেকেই রেডি রাখা (ক্যাশে না থাকলে একসাথে নেওয়া হয়)
-        br_engine.init_jwt_manager([{"uid": _l[0], "password": _l[1], "region": _l[2]} for _l in launch_list])
-        await br_engine.jwt_ensure_all()
-
         total_squads = max(1, (len(launch_list) + TEAM_SIZE - 1) // TEAM_SIZE)
         _print_mini_box(
             "SQUAD BOOT",
@@ -3242,10 +3223,7 @@ async def main():
         for c in bot_state.account_credentials.values()
         if isinstance(c, dict) and c.get("uid") and c.get("password")
     ]
-    br_engine.init_jwt_manager(_accs)
-    refresh_task = asyncio.create_task(br_engine.background_token_refresher(_accs))
     supervisor_task = asyncio.create_task(ensure_workers_alive(_accs, TEAM_BOTS))
-    ensure_match_fix_controllers()     # প্রতি স্কোয়াডে "১২ ম্যাচ ফিক্স" রানার চালু
 
     print_rule(" ⚡ BR RANK GLORY · All Systems Online ⚡ ", color=_NEO.VIOLET)
     last_active_ts = time.time()
@@ -3253,15 +3231,9 @@ async def main():
     _flow_cnt = last_match_cnt
     _flow_ts = time.time()
     _health_ts = time.time()
-    _fix_check_ts = time.time()
     try:
         while True:
             await asyncio.sleep(1)
-
-            # নতুন স্কোয়াড যোগ হলে / কোনো রানার থেমে গেলে আবার চালু (প্রতি ১৫ সেকেন্ডে)
-            if time.time() - _fix_check_ts >= 15.0:
-                _fix_check_ts = time.time()
-                ensure_match_fix_controllers()
 
             for uid, task in list(bot_state.account_workers.items()):
                 if task.done() and not task.cancelled() and not bot_state.is_paused(uid):
@@ -3308,7 +3280,6 @@ async def main():
                         if _t and not _t.done() and not bot_state.is_paused(_u):
                             _t.cancel()
                     await asyncio.sleep(1.0)
-                    await br_engine.refresh_all_jwt("match start failed (no new match)", force=True)
                     for _u in _uids:
                         _c = bot_state.account_credentials.get(_u)
                         if bot_state.is_paused(_u) or not isinstance(_c, dict) or not _c.get("password"):
@@ -3337,7 +3308,6 @@ async def main():
                         if not bot_state.is_paused(uid) and not t.done():
                             t.cancel()
                     await asyncio.sleep(1.0)
-                    await br_engine.refresh_all_jwt("squad stalled without match/search", force=True)
                     for uid, cred in list(bot_state.account_credentials.items()):
                         if not bot_state.is_paused(uid):
                             bot_state.account_workers[uid] = asyncio.create_task(
@@ -3352,10 +3322,7 @@ async def main():
                     last_active_ts = time.time()
     except (KeyboardInterrupt, asyncio.CancelledError):
         print_warning("Shutting down all bots...")
-        refresh_task.cancel()
         supervisor_task.cancel()
-        try: br_engine.stop_all_match_fix()
-        except Exception: pass
         try: br_engine.cancel_all_bg_matches()
         except Exception: pass
         for t in list(bot_state.account_workers.values()):
