@@ -367,6 +367,33 @@ def _purge():
         sys.modules.pop(m, None)
 
 
+def _check_modules():
+    """Shows in the console which Python modules are installed in the app (so a missing one is seen at once, not as a crash later)."""
+    need = [("Crypto", "pycryptodome"), ("aiohttp", "aiohttp"), ("yarl", "yarl"), ("multidict", "multidict"), ("frozenlist", "frozenlist"),
+            ("aiosignal", "aiosignal"), ("attrs", "attrs"), ("httpx", "httpx"), ("httpcore", "httpcore"), ("h11", "h11"),
+            ("anyio", "anyio"), ("sniffio", "sniffio"), ("idna", "idna"), ("certifi", "certifi"), ("requests", "requests"),
+            ("charset_normalizer", "charset-normalizer"), ("urllib3", "urllib3"), ("typing_extensions", "typing_extensions"),
+            ("google.protobuf", "protobuf"), ("protobuf_decoder", "protobuf-decoder"), ("colorama", "colorama"),
+            ("google_play_scraper", "google-play-scraper"), ("six", "six")]
+    missing = []
+    for mod, pipname in need:
+        try:
+            importlib.import_module(mod)
+        except Exception as e:
+            missing.append(pipname)
+            _push("[ERROR] module '%s' (pip: %s) failed: %s" % (mod, pipname, str(e)[:160]))
+    try:
+        import google.protobuf as _pb
+        sys_msg("protobuf %s" % getattr(_pb, "__version__", "?"))
+    except Exception:
+        pass
+    if missing:
+        sys_msg("Modules MISSING: " + ", ".join(missing))
+    else:
+        sys_msg("Modules OK (%d/%d installed)" % (len(need), len(need)))
+    return not missing
+
+
 def _worker():
     global _loop, _state, _started_at, _force_new
     try:        # the engine thread gets a better CPU priority and quicker thread switching -> constant match speed
@@ -380,6 +407,7 @@ def _worker():
         pass
     try:
         _purge()
+        _check_modules()
         sys_msg("Loading engine ...")
         m = importlib.import_module("main")
         try:
