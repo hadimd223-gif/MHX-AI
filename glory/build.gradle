@@ -39,7 +39,7 @@ chaquopy {
             install "attrs"
             install "frozenlist"
             install "multidict"
-            install "yarl"
+            install "yarl==1.18.3"       // aiohttp does "from yarl import Query": this yarl has it (the newest yarl broke it)
             install "propcache"
             install "httpx"
             install "httpcore"
@@ -60,6 +60,13 @@ chaquopy {
             install "colorama"
             install "google-play-scraper"
             install "six"
+            // extra pure-python modules (optional features of httpx / requests / aiohttp) - installed so nothing can be missing
+            install "h2"
+            install "hpack"
+            install "hyperframe"
+            install "pysocks"
+            install "async-timeout"
+            install "exceptiongroup"
         }
     }
 }

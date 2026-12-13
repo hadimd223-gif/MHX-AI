@@ -367,6 +367,28 @@ def _purge():
         sys.modules.pop(m, None)
 
 
+def _patch_yarl():
+    """aiohttp does `from yarl import Query`. If the installed yarl does not export it at top level, add it,
+    so aiohttp imports on any yarl version (it is only a typing alias)."""
+    try:
+        import yarl, typing
+        if not hasattr(yarl, "Query"):
+            q = None
+            for modname in ("yarl._query", "yarl.typing"):
+                try:
+                    mod = importlib.import_module(modname)
+                    if hasattr(mod, "Query"):
+                        q = getattr(mod, "Query"); break
+                except Exception:
+                    pass
+            yarl.Query = q if q is not None else typing.Any
+        for n in ("SimpleQuery", "QueryVariable"):
+            if not hasattr(yarl, n):
+                setattr(yarl, n, typing.Any)
+    except Exception as e:
+        _push("[ERROR] yarl patch failed: " + str(e)[:160])
+
+
 def _check_modules():
     """Shows in the console which Python modules are installed in the app (so a missing one is seen at once, not as a crash later)."""
     need = [("Crypto", "pycryptodome"), ("aiohttp", "aiohttp"), ("yarl", "yarl"), ("multidict", "multidict"), ("frozenlist", "frozenlist"),
@@ -375,6 +397,7 @@ def _check_modules():
             ("charset_normalizer", "charset-normalizer"), ("urllib3", "urllib3"), ("typing_extensions", "typing_extensions"),
             ("google.protobuf", "protobuf"), ("protobuf_decoder", "protobuf-decoder"), ("colorama", "colorama"),
             ("google_play_scraper", "google-play-scraper"), ("six", "six")]
+    _patch_yarl()
     missing = []
     for mod, pipname in need:
         try:
