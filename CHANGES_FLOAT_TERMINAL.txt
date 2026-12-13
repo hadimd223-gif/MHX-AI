@@ -1,0 +1,7 @@
+GLORY BOT - local engine + floating live terminal
+* The engine runs on the phone again (Chaquopy, glory/build.gradle). No Railway.
+* ">_" button inside the app (top right, draggable): tap = show / hide the floating bubble.
+  Tap the bubble = live terminal window (shows what the engine prints, command box below). "—" = back to the bubble.
+  The bubble floats over every app (needs "Display over other apps"; the app asks for it on the first tap).
+* Files: glory/build.gradle, Py.kt (new bridge), MainActivity.kt, AndroidManifest.xml (service + permissions).
+* Removed: Railway.kt, railway_entry.py (not used any more).
