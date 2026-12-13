@@ -99,8 +99,8 @@ TOKEN_CACHE_TTL = 900          # ৫ মিনিট (৩০০ সেকেন�
 TOKEN_REFRESH_INTERVAL = 900   # ব্যাকগ্রাউন্ডে প্রতি ৫ মিনিট পর পর রিফ্রেশ
 TOKEN_RETRY_DELAY = 1         # ব্যর্থ হলে ১৫ সেকেন্ড পর আবার চেষ্টা
 
-START_MATCH_INTERVAL    = 1.0
-NEW_MATCH_DELAY         = 1.0     # match started -> offline exactly 1s -> back online -> start again
+START_MATCH_INTERVAL    = 1
+NEW_MATCH_DELAY         = 1
 MAX_CONCURRENT_MATCHES  = 0       # 0 = unlimited, no match cap
 MAX_MATCH_DURATION      = 3600    # 60m max safety cap per UDP match
 MATCH_IDLE_TIMEOUT      = 120.0
@@ -116,7 +116,7 @@ BR_MAP_ID              = 1
 ANTI_AFK_MIN_INTERVAL  = 1.8
 ANTI_AFK_MAX_INTERVAL  = 3.5
 
-MATCH_SEARCH_TIMEOUT   = 10.0
+MATCH_SEARCH_TIMEOUT   = 45.0
 MATCH_WATCHDOG_CHECK   = 5.0
 REGION_ROTATION_LIST   = ["ID", "SG", "TH", "MY", "VN", "PH"]
 REGION_ROTATE_EVERY_N  = 2
@@ -159,11 +159,10 @@ TEAM_BOTS               = 4          # 4 bots per team
 USER_GAME_UID           = ""         #  menu se set (option 1)
 CLAN_ID                 = ""         #  menu se clan UID
 AUTO_JOIN_CLAN          = False
-TEAM_PEER_WAIT_TIMEOUT  = 2.0
-TEAM_CREATE_WAIT        = 0.0
+TEAM_PEER_WAIT_TIMEOUT  = 5.0
+TEAM_CREATE_WAIT        = 0.5
 TEAM_INVITE_CYCLE_WAIT  = 0.5
-TEAM_INVITE_MAX_TIME    = 0.2
-INVITE_FAIL_TIMEOUT     = 0.5        # ইনভাইট দেওয়ার পরও এতক্ষণে ৪/৪ না হলে স্কোয়াড নিজে থেকে নতুন করে শুরু হবে
+TEAM_INVITE_MAX_TIME    = 2.0
 TEAM_HEARTBEAT_INTERVAL = 0.5
 TEAM_IDLE_ITERS_TEAM    = 340
 TEAM_MEMBER_START_DELAY = 0.5
@@ -3786,7 +3785,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
 
             invite_start = time.time()
             cycle = 0
-            while time.time() - invite_start < INVITE_FAIL_TIMEOUT:     # 4/4 হলেই break; না হলে নিচে অটো-রিস্টার্ট
+            while time.time() - invite_start < TEAM_INVITE_MAX_TIME:
                 if not _team_active["flag"] or ts.get("epoch") != my_epoch or bot_state.is_paused(uid_str):
                     break
                 cnt = await _team_member_count(ts=ts)
@@ -3833,8 +3832,8 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
             except Exception: pass
 
             if final_cnt < TEAM_SIZE:
-                if _team_active["flag"] and ts.get("epoch") == my_epoch and not bot_state.is_paused(uid_str):
-                    await _trigger_squad_restart(ts, f"Invite not accepted ({final_cnt}/{TEAM_SIZE}) -> auto restart")
+                if _team_active["flag"] and ts.get("epoch") == my_epoch:
+                    await _trigger_squad_restart(ts, f"Incomplete squad ({final_cnt}/{TEAM_SIZE}) -> auto-rebuilding team")
                 return
 
             await asyncio.sleep(TEAM_FINAL_WAIT)
@@ -3852,8 +3851,12 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         if ts["leader_uid"] != uid_str: break
                     _tcnt = await _team_member_count(ts=ts)
                     if _tcnt < TEAM_SIZE:
-                        incomplete_since = incomplete_since or time.time()
-                        await asyncio.sleep(0.3)
+                        if incomplete_since is None:
+                            incomplete_since = time.time()
+                        elif (time.time() - incomplete_since) >= 8.0:
+                            await _trigger_squad_restart(ts, f"Member dropped ({_tcnt}/{TEAM_SIZE}) -> auto-rebuilding team")
+                            break
+                        await asyncio.sleep(1.0)
                         continue
                     incomplete_since = None
 
@@ -4125,11 +4128,32 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                         no_response_count = 0
                     elif forming_team or _search_started_at["t"] is None:
                         no_response_count = 0
+                        if (now - connection_start_time) >= (MATCH_SEARCH_TIMEOUT + 30.0):
+                            await _trigger_squad_restart(ts, f"Team wait >{int(MATCH_SEARCH_TIMEOUT+30)}s -> restarting squad")
+                            _fix_emit_match_fail(ts, uid_str, f"lobby stalled: team wait >{int(MATCH_SEARCH_TIMEOUT+30)}s without search")
+                            raise ConnectionError("Team wait restart")
+                    elif now - last_watchdog_check >= MATCH_WATCHDOG_CHECK:
+                        last_watchdog_check = now
+                        search_attempts += 1
+                        sd = now - _search_started_at["t"]
+                        if sd >= 45 and (not TEAM_MODE or ts.get("leader_uid") == uid_str):
+                            print_info(f"⏳ [SEARCH] Still searching {int(sd)}s / {int(MATCH_SEARCH_TIMEOUT)}s...")
+                        if sd >= MATCH_SEARCH_TIMEOUT or search_attempts >= MAX_SEARCH_ATTEMPTS:
+                            await _trigger_squad_restart(ts, f"No match in {int(MATCH_SEARCH_TIMEOUT)}s -> restarting search")
+                            _fix_emit_match_fail(ts, uid_str, f"match not found: no match in {int(sd)}s (search timeout)")
+                            raise ConnectionError("Search timeout 90s - restart")
+
                     try:
                         data = await _read_next_frame()
                     except asyncio.TimeoutError:
                         if not holding_max and not forming_team and _search_started_at["t"] is not None:
-                            no_response_count += 1      # SIMPLE MODE: keep waiting, never time out
+                            no_response_count += 1
+                            if TEAM_MODE:
+                                if no_response_count > TEAM_IDLE_ITERS_TEAM:
+                                    raise ConnectionError("Team idle timeout")
+                            else:
+                                if no_response_count > 120:
+                                    raise ConnectionError("idle")
                         continue
 
                     if not data: raise ConnectionError("closed")
@@ -4304,7 +4328,20 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                     await asyncio.sleep(0.7)
                     continue
                 reconnect_count_total += 1
-                await asyncio.sleep(1.0)
+                reconnects += 1
+                if reconnects >= 3:
+                    print_warning(f"[AUTO-FIX] {uid_str}: {reconnects} বার রিকানেক্ট ফেইল -> ক্যাশ টোকেন মুছে নতুন টোকেন দিয়ে চালু হচ্ছে")
+                    _purge_account_cache(current_account_data.get('auth_uid') or uid_str if isinstance(current_account_data, dict) else uid_str, current_account_data)
+                    try:
+                        _JWT_REFRESH_REQUESTS[str((current_account_data.get('auth_uid') if isinstance(current_account_data, dict) else None) or uid_str)] = f"{uid_str}: repeated reconnect failures"
+                    except Exception: pass
+                    reconnects = 0
+                    break
+                if reconnects > max_reconnects:
+                    reconnects = 0
+                    await asyncio.sleep(1)
+                    continue
+                await asyncio.sleep(bypass_human_reconnect_delay(reconnects))
             finally:
                 _team_active["flag"] = False
                 for tk in (team_coord_task, member_trigger_task):
@@ -4932,7 +4969,7 @@ async def account_loop_guest(uid, password, region_override=None, clan_override=
             _t_sess = time.time()
             await run_account_worker(ad, uid, group_id=group_id, clan_override=clan_override)
             _jwt_req = _JWT_REFRESH_REQUESTS.pop(str(uid), None)
-            _quick_end = (time.time() - _t_sess) < 1.0
+            _quick_end = (time.time() - _t_sess) < 20.0
             if _quick_end:
                 print_warning(f"[AUTO-FIX] Session {uid} খুব তাড়াতাড়ি শেষ -> ক্যাশ টোকেন মুছে নতুন লগইন")
                 _purge_account_cache(uid, ad)
@@ -5031,7 +5068,7 @@ def init_jwt_manager(accounts):
         jwt_manager = JWTTokenManager(
             accs, _jwt_login_for_account,
             cache_file=JWT_CACHE_FILE,
-            min_refresh_interval=1.0, per_account_delay=0.8, token_ttl_sec=1800.0,
+            min_refresh_interval=10.0, per_account_delay=0.8, token_ttl_sec=1800.0,
         )
     else:
         jwt_manager.accounts = accs
@@ -5162,7 +5199,7 @@ async def background_token_refresher(accounts_list: list):
                             await cb(uid, refreshed)
                 except Exception as e:
                     print_error(f"[TOKEN-REFRESH] {uid} error: {e}")
-                await asyncio.sleep(0.5)
+                await asyncio.sleep(1.0)
         except asyncio.CancelledError:
             break
         except Exception as e:
@@ -5178,13 +5215,13 @@ async def background_token_refresher(accounts_list: list):
 #     পরপর ৩ বার হলে JWT রিফ্রেশ + ২৬s বিরতি
 # প্রতিটি স্কোয়াডের (group_id) জন্য একটি করে রানার চলে -> start_match_fix_for_squad()
 
-FIX_RESET_EVERY_N_MATCHES = 999
-FIX_MAX_NOT_FOUND_RETRIES = 999
+FIX_RESET_EVERY_N_MATCHES = 10
+FIX_MAX_NOT_FOUND_RETRIES = 3
 FIX_EVENT_WAIT        = 240.0   # এতক্ষণ স্কোয়াড থেকে কোনো ম্যাচ-রেজাল্ট না এলে "ম্যাচ পাওয়া যায়নি" ধরা হয়
 FIX_SETTLE_SECONDS    = 2.0     # রিসেটের পর নতুন টিম/সার্চ শুরুর আগে অপেক্ষা
 FIX_RESTART_DEBOUNCE  = 10.0    # ওয়ার্কার এইমাত্র স্কোয়াড রিস্টার্ট করে থাকলে দ্বিতীয়বার করা হবে না
-FIX_LONG_PAUSE        = 1.0    # run_match_with_12_match_fix এর ২৬s বিরতির সাথে মেলানো (JWT রিফ্রেশের পর)
-FIX_JWT_DEBOUNCE      = 1.0
+FIX_LONG_PAUSE        = 26.0    # run_match_with_12_match_fix এর ২৬s বিরতির সাথে মেলানো (JWT রিফ্রেশের পর)
+FIX_JWT_DEBOUNCE      = 20.0
 
 MATCH_NOT_FOUND_KEYWORDS = (
     "match not found",
@@ -5226,7 +5263,7 @@ async def run_match_with_12_match_fix(
                 await cleanup_sockets_fn()
             gc.collect()
             matches_done_in_streak = 0
-            await asyncio.sleep(1)
+            await asyncio.sleep(15)
 
         try:
             result = await start_match_fn()
@@ -5382,7 +5419,6 @@ _FIX_TASKS: Dict[str, "asyncio.Task"] = {}
 
 def start_match_fix_for_squad(group_id) -> "asyncio.Task":
     """একটি স্কোয়াডের জন্য run_match_with_12_match_fix চালু করে (আগে থেকে চললে সেটাই ফেরত দেয়)।"""
-    return None      # SIMPLE MODE: no deep reset, no lobby reset, no JWT refresh pause, no 240s watchdog
     gid = str(group_id or "default")
     old = _FIX_TASKS.get(gid)
     if old is not None and not old.done():
@@ -5532,7 +5568,7 @@ async def main():
 
     _refresher_task = asyncio.create_task(background_token_refresher(_accs))
     for _gi in range(max(1, (len(_accs) + TEAM_BOTS - 1) // TEAM_BOTS)):
-        pass     # SIMPLE MODE: কোনো fix/reset রানার নেই
+        start_match_fix_for_squad(f"squad_{_gi + 1}")     # 12-match fix (প্রতি স্কোয়াডে একটি)
 
     try:
         while True: await asyncio.sleep(1)
