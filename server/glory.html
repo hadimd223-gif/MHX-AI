@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="bn"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>MHX GLORY BOT</title><link rel="icon" href="/icon.png"><meta name="theme-color" content="#070a12">
+<title>MHX GLORY BOT</title><link rel="icon" href="/icon.png"><meta name="theme-color" content="#05050b">
 <style>
 :root{--bg:#070a12;--p:#0e1424;--p2:#141b30;--line:#2a3350;--tx:#fff7e6;--mu:#9a98ad;--gold:#ffc857;--amb:#ff9f1c;--rose:#ff4d7a;--teal:#37e6bf;--red:#ff3b57;--sky:#6ab7ff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -144,13 +144,61 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
 .stats b{display:block;font-size:18px;color:var(--tx);font-variant-numeric:tabular-nums}
 .stats span{font:700 8.5px ui-monospace,monospace;letter-spacing:.8px;color:var(--mu)}
 #sL{color:var(--teal)}#sT{color:var(--gold)}
-</style></head><body>
+</style><style id="premium">
+/* ===== MHX PREMIUM — obsidian · champagne gold · royal violet ===== */
+:root{--bg:#05050b;--p:#0c0a18;--p2:#13102a;--line:#2c2654;--tx:#f7f2ff;--mu:#a29bc6;--gold:#f6d48c;--amb:#e9b24f;--rose:#9d6bff;--teal:#42e8bb;--red:#ff5f7e;--sky:#7fa9ff}
+body{background:var(--bg)}
+#floatBtn,#bgBtn{display:none!important}
+.bgfx{background:radial-gradient(110% 60% at 90% -10%,rgba(123,77,255,.34) 0,transparent 60%),radial-gradient(90% 55% at -10% 108%,rgba(233,178,79,.20) 0,transparent 60%),#05050b}
+.bgfx:before{background:#6a3dff;opacity:.22}.bgfx:after{background:#e9b24f;opacity:.12}
+.card{background:linear-gradient(165deg,rgba(24,19,50,.78),rgba(10,8,22,.86));border:1px solid rgba(246,212,140,.14);box-shadow:0 18px 50px -24px #000,inset 0 1px 0 rgba(255,255,255,.07);backdrop-filter:blur(14px)}
+.head:before{background:linear-gradient(120deg,#f6d48c,#9d6bff 55%,transparent 85%)}
+.logo{box-shadow:0 10px 28px -8px rgba(157,107,255,.8)}
+.ttl b{background:linear-gradient(90deg,#fff2cf,#f6d48c 50%,#c9a0ff);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:1.2px}
+.rnd,.prof{background:linear-gradient(160deg,#1c1740,#100c26);border-color:rgba(246,212,140,.28);color:var(--gold)}
+.rnd.on{background:linear-gradient(135deg,rgba(246,212,140,.25),rgba(157,107,255,.2));box-shadow:0 0 18px -4px var(--gold)}
+.vipb{background:linear-gradient(135deg,#8b5cf6,#5b2fd6);box-shadow:0 8px 22px -8px #8b5cf6;letter-spacing:1.5px}
+.vipb.act{background:linear-gradient(135deg,#fbe3a4,#e9b24f 60%,#b9822a);color:#2a1a00;box-shadow:0 8px 24px -8px #e9b24f}
+.delb{background:linear-gradient(135deg,#ff5f7e,#c01f4a);box-shadow:0 8px 20px -8px #ff5f7e}
+.bots button{background:linear-gradient(160deg,#1c1740,#110d29);border-color:rgba(246,212,140,.25)}
+.bots button.sel{background:linear-gradient(135deg,rgba(246,212,140,.18),rgba(157,107,255,.12));box-shadow:0 0 22px -8px var(--gold)}
+.hl{color:var(--gold)}.hl:before{background:linear-gradient(90deg,#f6d48c,#9d6bff)}
+.rgb,.gb{background:linear-gradient(160deg,#1b1640,#100c26);border-color:rgba(246,212,140,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.rgb.has{border-color:rgba(246,212,140,.7);box-shadow:0 12px 30px -14px rgba(233,178,79,.7),inset 0 1px 0 rgba(255,255,255,.1)}
+.gb:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px rgba(246,212,140,.14)}
+.rgl{background:rgba(12,9,26,.98);border-color:rgba(246,212,140,.4)}
+.cf{color:#2a1a00;background:linear-gradient(135deg,#fdeab4,#f0bd5b 45%,#c58f2e);background-size:200% 100%;box-shadow:0 14px 34px -12px rgba(233,178,79,.75),inset 0 1px 0 rgba(255,255,255,.55);text-shadow:0 1px 0 rgba(255,255,255,.35);animation:shine 4.5s linear infinite}
+@keyframes shine{0%{background-position:0 0}100%{background-position:-200% 0}}
+.cf:disabled{animation:none}
+.gcard:before{background:radial-gradient(circle,rgba(157,107,255,.28),transparent 70%)}
+.gem{background:linear-gradient(135deg,rgba(246,212,140,.25),rgba(157,107,255,.2));border-color:rgba(246,212,140,.5)}
+.glr{background:linear-gradient(135deg,rgba(246,212,140,.15),rgba(157,107,255,.10));border-color:rgba(246,212,140,.35)}
+.glr b{text-shadow:0 0 26px rgba(246,212,140,.5)}
+.chip,.stats div{background:linear-gradient(160deg,#1a1540,#100c26);border-color:rgba(246,212,140,.18)}
+.stats b{font-size:19px}#sL{color:var(--teal)}#sT{color:var(--gold)}
+.tools button{background:linear-gradient(160deg,#1a1540,#100c26);border-color:rgba(246,212,140,.2)}
+.ctl button{border-width:1.2px;backdrop-filter:blur(6px)}
+#bStop{color:var(--red);border-color:rgba(255,95,126,.7);background:rgba(255,95,126,.08)}#bRe{color:var(--gold);border-color:rgba(246,212,140,.7);background:rgba(246,212,140,.08)}
+.ov{background:rgba(3,2,10,.88)}
+.box{box-shadow:0 40px 90px -30px #000,0 0 0 1px rgba(246,212,140,.12)}
+.box img.big{box-shadow:0 18px 44px -10px rgba(157,107,255,.8)}
+.in{background:linear-gradient(160deg,#1a1540,#100c26);border-color:rgba(246,212,140,.22)}
+.bt{color:#2a1a00;background:linear-gradient(135deg,#fdeab4,#f0bd5b 50%,#c58f2e);box-shadow:0 12px 28px -12px rgba(233,178,79,.7)}
+.bt.g{color:var(--gold);background:linear-gradient(160deg,#1a1540,#100c26);border:1px solid rgba(246,212,140,.25);box-shadow:none}
+.bt.red{color:#fff;background:linear-gradient(135deg,#ff5f7e,#c01f4a)}
+.pi{background:linear-gradient(160deg,#1a1540,#100c26);border-color:rgba(246,212,140,.2)}
+.toast{background:linear-gradient(160deg,#1c1740,#100c26);border-color:var(--gold);box-shadow:0 18px 40px -16px #000}
+#god{background:linear-gradient(90deg,#fdeab4,#e9b24f)}
+body.vip #head{border-color:#f6d48c;box-shadow:0 0 30px -8px #f6d48c}
+</style>
+</head><body>
 <div class="bgfx"></div>
 <div class="app" id="app">
   <div class="card head" id="head">
     <img class="logo" src="/logo.jpg" alt="">
     <div class="ttl"><b>MHX GLORY BOT</b><span class="pill"><span class="dot"></span><span id="st">Idle</span></span></div>
     <button class="vipb" id="vipBtn">VIP</button>
+    <button class="rnd" id="nameBtn" type="button" title="Bot name"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
     <button class="rnd" id="floatBtn" title="Floating window"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="3"/><rect x="11" y="10" width="8" height="6" rx="1.5"/></svg></button>
     <button class="delb" id="delBtn" title="Delete all accounts"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
     <button class="prof" id="profBtn" title="Profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7"/></svg></button>
@@ -210,6 +258,15 @@ body{background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,"Noto Sans Ben
   <button class="bt g" id="vX">Close</button>
 </div></div>
 
+
+<!-- BOT NAME -->
+<div class="ov" id="nameOv"><div class="card box">
+  <h2 style="color:var(--gold)">✎ Bot Name</h2><p id="nmInfo"></p>
+  <input class="in" id="nmIn" maxlength="7" placeholder="NAME (max 7)" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="er" id="nmE"></div>
+  <button class="bt" id="nmOk">Confirm</button>
+  <button class="bt g" id="nmX">Close</button>
+</div></div>
 
 <!-- PROFILE -->
 <div class="ov psh" id="profOv"><div class="card pbox">
@@ -345,18 +402,34 @@ async function prep(){
   const j=await api('check',{count:COUNT,cid:devId()});
   if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show');return false}
   if(!j._ok){toast(j.error||'Error');return false}
+  let nm='';const nt=localStorage.mhxgNameTok;
+  if(nt){const r=await api('name/use',{nt,cid:devId()});localStorage.removeItem('mhxgNameTok');drawName();if(r._ok){nm=r.name;LASTNAME=nm;toast('✎ বটের নাম: '+nm)}else toast(r.error||'নাম আনলক হয়নি')}
+  else if(LASTNAME)nm=LASTNAME;                          // restart keeps the name of this run
   CFG=Object.assign({},j.cfg||CFG,{region:REGION});     // the server the user picked decides where the bots are created
+  if(nm)CFG.name=nm;
   B.configure(JSON.stringify(ACC),COUNT,JSON.stringify(CFG));return true}
 $('#cfBtn').onclick=async()=>{
   if(!RN[REGION]){toast('আগে Region সিলেক্ট করুন');$('#rg').classList.add('open');return}
   const g=$('#gid').value.trim();
   if(!/^\d{4,}$/.test(g)){toast('সঠিক Guild ID দিন (শুধু সংখ্যা)');$('#gid').focus();return}
   if(STATE=='RUNNING'||STATE=='STOPPING'){toast('বট চলছে — আগে STOP করুন');return}
+  LASTNAME='';
   if(!await prep())return;
   shownGlory=null;B.command(g)};
 $('#gid').onkeydown=e=>{if(e.key=='Enter')$('#cfBtn').click()};
 $('#bStop').onclick=()=>B.command('stop');
 $('#bRe').onclick=async()=>{if(STATE=='RUNNING'||JSON.parse(B.status()).guild){if(await prep())B.command('restart')}else{toast('আগে Region ও Guild ID দিয়ে Confirm করুন')}};
+
+/* ---------- bot name: unlocked once per run through the shortener ---------- */
+const NM=/^[A-Za-z0-9_]{2,7}$/;let LASTNAME='';
+function drawName(){const t=localStorage.mhxgNameTok;$('#nameBtn').classList.toggle('on',!!t);$('#nameBtn').title=t?('Name: '+(localStorage.mhxgName||'')):'Bot name'}
+$('#nameBtn').onclick=()=>{if(STATE=='RUNNING'){toast('আগে STOP করুন');return}const t=localStorage.mhxgNameTok;
+  $('#nmInfo').textContent=t?('✓ নাম তৈরি: '+(localStorage.mhxgName||'')+' — এবার Guild ID দিয়ে Confirm করুন। এই নাম একবারই কাজ করবে।'):'সর্বোচ্চ ৭ অক্ষর। Confirm চাপলে একটি লিংক খুলবে — শেষ করলে এই নামে বট তৈরি হবে।';
+  $('#nmIn').value=localStorage.mhxgName||'';$('#nmE').textContent='';$('#nameOv').classList.add('show')};
+$('#nmX').onclick=()=>$('#nameOv').classList.remove('show');
+$('#nmOk').onclick=()=>{const v=$('#nmIn').value.trim();if(!NM.test(v)){$('#nmE').textContent='২–৭টি অক্ষর (ইংরেজি অক্ষর / সংখ্যা / _)';return}
+  sessionStorage.mhxNameWant=v;localStorage.removeItem('mhxgNameTok');localStorage.mhxgName=v;location.href='/glorynamekey'};
+drawName();
 
 /* ---------- profile ---------- */
 function openUrl(u){try{if(B&&typeof B.openUrl!=='undefined'){B.openUrl(u);return}}catch(e){}location.href=u}
@@ -382,7 +455,7 @@ $('#floatBtn').onclick=()=>{B.toggleFloat();setTimeout(()=>{fl=B.isFloatOn();$('
 $('#bgBtn').onclick=()=>{B.setBackground(!bgOn());setTimeout(()=>{$('#bgs').textContent=bgTxt()},300);toast(bgOn()?'ব্যাকগ্রাউন্ডে চলবে — অ্যাপ বন্ধ করলেও (Battery: Unrestricted দিন)':'অ্যাপ বন্ধ করলে বট থেমে যাবে')};
 const bgTxt=()=>{if(!bgOn())return'OFF';return(B.isBatteryOk&&!B.isBatteryOk())?'ON ⚠':'ON'};
 document.addEventListener('visibilitychange',()=>{if(B&&!document.hidden)$('#bgs').textContent=bgTxt()});
-window.addEventListener('load',()=>{boot();if(B){$('#bgs').textContent=bgTxt();$('#floatBtn').classList.toggle('on',B.isFloatOn())}});
+window.addEventListener('load',()=>{boot();drawName()});
 </script><style>
 #god{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 4px);z-index:30;font:800 10px system-ui;color:#1a1000;background:linear-gradient(90deg,#ffe27a,#ff9d2e);padding:4px 10px;border-radius:99px;box-shadow:0 0 14px #ffb23e;display:none}
 body.god{padding-top:26px}body.god #god{display:block}body.vip #head{border-color:#ffc857;box-shadow:0 0 22px -6px #ffc857}

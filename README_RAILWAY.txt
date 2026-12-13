@@ -14,3 +14,10 @@ v2 notes
   Timer, STOP, Restart, matches/live/done come from the Railway logs (engine prints MHXSTAT every 15 s).
 * Container deletes its own project when session_min is over (MHX_TTL), even if the phone app is closed.
 * accounts.json / token_cache.json etc. are NOT shipped (only .py). Do not commit them to GitHub.
+
+v18 (Railway + runner.py)
+* The container runs runner.py (same engine/timer/guild info as the old phone version) via glory/src/main/python/railway_entry.py.
+* Name option: header pencil button -> name (2-7 chars) -> shortener (admin: Shortener tab -> "Name" API link) -> name used for the bot accounts, once per run.
+* Shortener pages open inside the app (no URL bar / menu), copy + screenshot are blocked there.
+* Matches counter now counts every started room (a room code that comes back counts again).
+* Run  python server/embed.py  after editing html files, then upload server.py.

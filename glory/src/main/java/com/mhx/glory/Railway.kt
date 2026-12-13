@@ -96,8 +96,7 @@ os.execv(sys.executable,[sys.executable,'railway_entry.py'])"""
         val chunks = b64.chunked(24000)
         val vars = JSONObject().put("MHX_KEY", PASSWORD).put("GUILD_UID", guild).put("BOT_COUNT", bots.toString())
             .put("MHX_PIP", PIP).put("MHX_BOOT", BOOT).put("MHX_N", chunks.size.toString()).put("PYTHONUNBUFFERED", "1")
-            .put("GLORY_REGION", cfg.optString("region", "BD").ifBlank { "BD" }).put("GLORY_BIO", cfg.optString("bio", ""))
-            .put("MHX_TTL", ((cfg.optInt("session_min", 35).coerceAtLeast(1)) * 60 + 90).toString()).put("MHX_RW_TOKEN", token)
+            .put("MHX_CFG", cfg.toString()).put("MHX_TTL", ((cfg.optInt("session_min", 35).coerceAtLeast(1)) * 60 + 240).toString()).put("MHX_RW_TOKEN", token)
         if (accounts.length > 2 && accounts.length < 20000) vars.put("MHX_ACCOUNTS", accounts)
         chunks.forEachIndexed { i, c -> vars.put("MHX_C$i", c) }
 
@@ -162,9 +161,22 @@ os.execv(sys.executable,[sys.executable,'railway_entry.py'])"""
     private val cache = java.util.Collections.synchronizedList(ArrayList<String>())
     private val total = java.util.concurrent.atomic.AtomicInteger(0)
     @Volatile private var lastTs = ""
-    @Volatile private var stats = "{\"matches\":0,\"live\":0,\"done\":0}"
+    @Volatile private var runnerState = JSONObject()
 
-    fun resetLogs() { cache.clear(); total.set(0); lastTs = ""; stats = "{\"matches\":0,\"live\":0,\"done\":0}" }
+    fun runnerStateStr(): String = runnerState.optString("state", "")
+
+    /** Floating terminal: returns (total, lines newer than `since`). total < since means the log was reset. */
+    fun linesSince(since: Int): Pair<Int, List<String>> {
+        val t = total.get()
+        val n = (t - since).coerceIn(0, cache.size)
+        val out = ArrayList<String>(n)
+        synchronized(cache) { val sz = cache.size; for (i in (sz - n) until sz) out.add(cache[i]) }
+        return Pair(t, out)
+    }
+    fun runnerStats(): JSONObject = runnerState.optJSONObject("stats") ?: JSONObject()
+    fun runnerUp(): Int = runnerState.optInt("up", 0)
+
+    fun resetLogs() { cache.clear(); total.set(0); lastTs = ""; runnerState = JSONObject() }
 
     fun pollLogs(ctx: Context) {
         val sp = ctx.getSharedPreferences("rw", 0)
@@ -180,7 +192,7 @@ os.execv(sys.executable,[sys.executable,'railway_entry.py'])"""
             for (i in 0 until a.length()) { val o = a.getJSONObject(i); val ts = o.optString("timestamp"); if (ts > lastTs) { fresh.add(Pair(ts, o.optString("message"))); if (ts > mx) mx = ts } }
             fresh.sortBy { it.first }; lastTs = mx
             for ((_, m) in fresh) {
-                if (m.startsWith("MHXSTAT ")) { stats = m.removePrefix("MHXSTAT ").trim(); continue }
+                if (m.startsWith("MHXSTATE ")) { try { runnerState = JSONObject(m.removePrefix("MHXSTATE ").trim()) } catch (_: Exception) {}; continue }
                 cache.add(m.take(300)); total.incrementAndGet(); if (cache.size > 1500) cache.removeAt(0)
             }
         } catch (_: Exception) {}
@@ -193,8 +205,14 @@ os.execv(sys.executable,[sys.executable,'railway_entry.py'])"""
     fun logsJson(ctx: Context, since: Int, state: String): String {
         val t = total.get(); val n = (t - since).coerceIn(0, cache.size)
         val lines = org.json.JSONArray(); synchronized(cache) { cache.takeLast(n).forEach { lines.put(it) } }
-        if (state == "IDLE" && since == 0) lines.put("ENTER YOUR GUILD UID")
-        return JSONObject().put("last", t).put("state", state).put("up", upSeconds(ctx)).put("lines", lines).put("stats", JSONObject(stats)).toString()
+        val rs = runnerState
+        val st = if (state == "RUNNING" && rs.optString("state") == "STOPPING") "STOPPING" else state
+        val up = if (state == "RUNNING" && rs.has("up") && rs.optInt("up") > 0) rs.optInt("up") else upSeconds(ctx)
+        val o = JSONObject().put("last", t).put("state", st).put("up", up).put("lines", lines)
+            .put("stats", rs.optJSONObject("stats") ?: JSONObject().put("matches", 0).put("live", 0).put("done", 0))
+        if (rs.has("ginfo")) o.put("ginfo", rs.get("ginfo"))
+        if (rs.has("guild")) o.put("guild", rs.get("guild"))
+        return o.toString()
     }
 
     fun running(ctx: Context) = !ctx.getSharedPreferences("rw", 0).getString("pid", "").isNullOrEmpty()
