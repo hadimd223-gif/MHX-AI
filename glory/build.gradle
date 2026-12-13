@@ -28,17 +28,21 @@ chaquopy {
     defaultConfig {
         version = "3.11"
         pip {
-            install "aiohttp"
-            install "httpx"
-            install "requests"
-            install "urllib3"
+            // blackboxprotobuf must NOT pull an old protobuf (the engine needs a new one), so pip runs with --no-deps
+            // and every needed package (with its own dependencies) is listed here.
+            options "--no-deps"
+            install "aiohttp"; install "aiohappyeyeballs"; install "aiosignal"; install "attrs"; install "frozenlist"
+            install "multidict"; install "yarl"; install "propcache"; install "idna"
+            install "httpx"; install "httpcore"; install "h11"; install "anyio"; install "sniffio"; install "certifi"
+            install "requests"; install "charset-normalizer"; install "urllib3"
+            install "typing_extensions"
             install "pycryptodome"
             install "protobuf"
             install "protobuf-decoder"
             install "six"
             install "colorama"
             install "google-play-scraper"
-            install "--no-deps", "blackboxprotobuf"
+            install "blackboxprotobuf"
         }
     }
 }
