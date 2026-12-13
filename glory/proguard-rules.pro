@@ -1,3 +1,0 @@
--keepclassmembers class com.mhx.glory.MainActivity$Bridge { @android.webkit.JavascriptInterface <methods>; }
--dontwarn okhttp3.**
--dontwarn okio.**
