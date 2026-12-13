@@ -28,21 +28,38 @@ chaquopy {
     defaultConfig {
         version = "3.11"
         pip {
-            // blackboxprotobuf must NOT pull an old protobuf (the engine needs a new one), so pip runs with --no-deps
-            // and every needed package (with its own dependencies) is listed here.
-            options "--no-deps"
-            install "aiohttp"; install "aiohappyeyeballs"; install "aiosignal"; install "attrs"; install "frozenlist"
-            install "multidict"; install "yarl"; install "propcache"; install "idna"
-            install "httpx"; install "httpcore"; install "h11"; install "anyio"; install "sniffio"; install "certifi"
-            install "requests"; install "charset-normalizer"; install "urllib3"
+            // ALL modules the engine imports (main.py, br_engine.py, zx_reg.py, homor_rudp.py, runner.py, *_pb2.py),
+            // plus their dependencies. Versions are left free so pip picks a matching set (aiohttp needs the right yarl/multidict).
+            // blackboxprotobuf is NOT installed: it is optional (zx_reg.py, inside try/except) and its old protobuf pin would break the *_pb2 files.
+
+            // network
+            install "aiohttp"
+            install "aiohappyeyeballs"
+            install "aiosignal"
+            install "attrs"
+            install "frozenlist"
+            install "multidict"
+            install "yarl"
+            install "propcache"
+            install "httpx"
+            install "httpcore"
+            install "h11"
+            install "anyio"
+            install "sniffio"
+            install "idna"
+            install "certifi"
+            install "requests"
+            install "charset-normalizer"
+            install "urllib3"
             install "typing_extensions"
+            // crypto / protobuf (the generated *_pb2.py files need protobuf >= 7.35.1)
             install "pycryptodome"
-            install "protobuf"
+            install "protobuf>=7.35.1"
             install "protobuf-decoder"
-            install "six"
+            // misc
             install "colorama"
             install "google-play-scraper"
-            install "blackboxprotobuf"
+            install "six"
         }
     }
 }
