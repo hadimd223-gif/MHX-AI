@@ -165,17 +165,6 @@ os.execv(sys.executable,[sys.executable,'railway_entry.py'])"""
 
     fun runnerStateStr(): String = runnerState.optString("state", "")
 
-    /** Floating terminal: returns (total, lines newer than `since`). total < since means the log was reset. */
-    fun linesSince(since: Int): Pair<Int, List<String>> {
-        val t = total.get()
-        val n = (t - since).coerceIn(0, cache.size)
-        val out = ArrayList<String>(n)
-        synchronized(cache) { val sz = cache.size; for (i in (sz - n) until sz) out.add(cache[i]) }
-        return Pair(t, out)
-    }
-    fun runnerStats(): JSONObject = runnerState.optJSONObject("stats") ?: JSONObject()
-    fun runnerUp(): Int = runnerState.optInt("up", 0)
-
     fun resetLogs() { cache.clear(); total.set(0); lastTs = ""; runnerState = JSONObject() }
 
     fun pollLogs(ctx: Context) {
