@@ -70,11 +70,10 @@ class MainActivity : Activity() {
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false }
         web.setBackgroundColor(BG)
         web.overScrollMode = View.OVER_SCROLL_NEVER
-        val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
-            .addPathHandler("/files/", WebViewAssetLoader.InternalStoragePathHandler(this, filesDir))
-            .addPathHandler("/cache/", WebViewAssetLoader.InternalStoragePathHandler(this, cacheDir))
-            .build()
+        val lb = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+        try { lb.addPathHandler("/files/", WebViewAssetLoader.InternalStoragePathHandler(this, filesDir)) } catch (_: Throwable) {}
+        try { lb.addPathHandler("/cache/", WebViewAssetLoader.InternalStoragePathHandler(this, cacheDir)) } catch (_: Throwable) {}
+        val loader = lb.build()
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(r.url)
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean = true
@@ -85,7 +84,7 @@ class MainActivity : Activity() {
         Engine.applyVolume(prefs().getInt("vol", 100) / 100f)
         Engine.listeners.add(engineListener)
         try { Shizuku.addRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
-        Update.check(this, getString(R.string.server_url)) { web.visibility = View.INVISIBLE }
+        try { Update.check(this, getString(R.string.server_url)) { web.visibility = View.INVISIBLE } } catch (_: Throwable) {}
     }
 
     override fun onResume() { super.onResume(); js("window.__resume&&window.__resume()") }
