@@ -57,15 +57,31 @@ object Inject {
     private fun useRoute(r: Route) { ctl = r.ctl; n = r.n; dev = r.dev }
 
     /** Returns "OK:<mode>" or "NOPERM". Never blocks longer than a few seconds. */
-    fun connect(ctx: Context): String {
-        connected = false; info = ""; report = ""
+    fun connect(ctx: Context): String = try { connect2(ctx) } catch (t: Throwable) {
+        info = "Connect error: " + (t.message ?: t.javaClass.simpleName)
+        // permission itself was fine -> stay connected with defaults, so playing can still be tried
+        if (mode.isNotEmpty()) { connected = true; "OK:$mode" } else "NOPERM"
+    }
+
+    private fun connect2(ctx: Context): String {
+        connected = false; info = ""; report = ""; mode = ""
         val pref = p(ctx).getString("cfg_mode", "auto") ?: "auto"
         val m = when (pref) {
             "shizuku" -> if (Priv.shizukuGranted()) "shizuku" else ""
             "root" -> if (Priv.rootOk(true)) "root" else ""
             else -> if (Priv.shizukuGranted()) "shizuku" else if (Priv.rootOk(true)) "root" else ""
         }
-        if (m.isEmpty()) return "NOPERM"
+        if (m.isEmpty()) {
+            val why = StringBuilder()
+            if (pref != "root") {
+                why.append(if (!Priv.shizukuInstalled(ctx)) "Shizuku app is not installed. "
+                    else if (!Priv.shizukuRunning()) "Shizuku is NOT running - open Shizuku and start it. "
+                    else "Shizuku is running but MHX VOICE is not allowed - open Shizuku > Authorized apps and allow it. ")
+            }
+            if (pref != "shizuku") why.append("Root (su) was denied or not found - allow M H X VOICE in Magisk / KernelSU superuser list.")
+            info = why.toString().trim()
+            return "NOPERM"
+        }
         mode = m
         // root: SELinux often blocks the audio device for the shell domain -> permissive (user's own rooted phone)
         if (m == "root" && seEnabled(ctx)) Priv.run("setenforce 0", m, 4000)
@@ -84,8 +100,12 @@ for t in tinymix tinymix_stock /vendor/bin/tinymix /system/bin/tinymix /system/v
 done
 echo NOTM
 """.trimIndent()
-        val res = Priv.run(scan, m, 20000).second
+        val res = try { Priv.run(scan, m, 20000).second } catch (t: Throwable) { "" }
         report = res.trim()
+        if (!res.contains("uid=")) {
+            info = "Permission is granted but the privileged shell did not start (" + res.trim().take(100).ifEmpty { "no output" } + ")"
+            return "NOPERM"
+        }
 
         fun section(name: String): String {
             val a = res.indexOf("##$name"); if (a < 0) return ""

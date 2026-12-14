@@ -23,7 +23,7 @@ object Priv {
         if (!force && rootState >= 0) return rootState == 1
         val r = try {
             val p = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
-            val res = finish(p, 8000)
+            val res = finish(p, 25000)
             if (res.second.contains("uid=0")) true else {
                 // some su builds only read commands from stdin
                 val p2 = ProcessBuilder("su").redirectErrorStream(true).start()

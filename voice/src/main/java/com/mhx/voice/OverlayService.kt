@@ -358,13 +358,13 @@ class OverlayService : Service() {
     private fun paintNoPerm() {
         connBtn.text = "✕  Permission not allowed"
         connBtn.setTextColor(Color.WHITE); connBtn.background = grad(BAD, Color.parseColor("#FFB02A55"), 16)
-        say("Give Shizuku or Root permission to M H X VOICE, then tap again", MUTED)
+        say(Inject.info.ifEmpty { "Give Shizuku or Root permission to M H X VOICE, then tap again" }, BAD)
     }
 
     private fun connect() {
         connBtn.text = "Connecting…"; connBtn.isEnabled = false
         Thread {
-            val r = try { Inject.connect(this) } catch (t: Throwable) { "NOPERM" }
+            val r = try { Inject.connect(this) } catch (t: Throwable) { Inject.info = "Error: " + (t.message ?: ""); "NOPERM" }
             ui.post {
                 connBtn.isEnabled = true
                 if (r.startsWith("OK:")) paintConnected(r) else paintNoPerm()
@@ -433,7 +433,7 @@ class OverlayService : Service() {
         // not connected yet -> connect automatically, then play
         say("Connecting…", MUTED)
         Thread {
-            val r = try { Inject.connect(this) } catch (t: Throwable) { "NOPERM" }
+            val r = try { Inject.connect(this) } catch (t: Throwable) { Inject.info = "Error: " + (t.message ?: ""); "NOPERM" }
             ui.post {
                 if (r.startsWith("OK:")) { paintConnected(r); Engine.toggle(this, v, true, soundOn) }
                 else { paintNoPerm() }
