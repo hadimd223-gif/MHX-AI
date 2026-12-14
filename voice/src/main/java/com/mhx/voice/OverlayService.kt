@@ -1,0 +1,376 @@
+package com.mhx.voice
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONObject
+
+/** The floating soundboard that sits above every app (games, calls ...). */
+class OverlayService : Service() {
+    companion object {
+        @Volatile var running = false
+        private var inst: OverlayService? = null
+        private const val CH = "mhxvoice"
+        fun start(ctx: Context) {
+            val i = Intent(ctx, OverlayService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+        }
+        fun stop(ctx: Context) { ctx.stopService(Intent(ctx, OverlayService::class.java)) }
+        fun canDraw(ctx: Context) = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(ctx)
+        fun refresh(ctx: Context) { inst?.let { s -> s.ui.post { s.fill() } } }
+    }
+
+    private val BG = Color.parseColor("#F2081322")
+    private val LINE = Color.parseColor("#FF1F4A78")
+    private val CYAN = Color.parseColor("#FF35C8FF")
+    private val BLUE = Color.parseColor("#FF2F7BFF")
+    private val TXT = Color.parseColor("#FFEAF6FF")
+    private val MUTED = Color.parseColor("#FF8FA9C2")
+    private val OK = Color.parseColor("#FF37E6BF")
+    private val BAD = Color.parseColor("#FFFF4D7A")
+
+    val ui = Handler(Looper.getMainLooper())
+    private lateinit var wm: WindowManager
+    private var panel: LinearLayout? = null
+    private var bubble: ImageView? = null
+    private var panelLp: WindowManager.LayoutParams? = null
+    private var bubbleLp: WindowManager.LayoutParams? = null
+    private lateinit var connBtn: TextView
+    private lateinit var soundChip: TextView
+    private lateinit var status: TextView
+    private lateinit var rows: LinearLayout
+    private val rings = HashMap<String, View>()
+    private var voices: List<Voice> = emptyList()
+    private var soundOn = false
+    private val listener: (String) -> Unit = { id ->
+        ui.post {
+            refreshPlaying(id)
+            if (id.isEmpty() && Engine.lastError.isNotEmpty()) { say("⚠ " + Engine.lastError, BAD); Engine.lastError = "" }
+        }
+    }
+    private val tick = object : Runnable {
+        override fun run() {
+            checkSession()
+            ui.postDelayed(this, 45000)
+        }
+    }
+
+    private fun prefs() = getSharedPreferences("voice", 0)
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun shape(color: Int, r: Int, stroke: Int = 0, sw: Int = 1) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(r).toFloat(); if (stroke != 0) setStroke(dp(sw), stroke)
+    }
+    private fun grad(c1: Int, c2: Int, r: Int) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(c1, c2)).apply { cornerRadius = dp(r).toFloat() }
+
+    override fun onBind(i: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        inst = this
+        wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "STOP") { stopSelf(); return START_NOT_STICKY }
+        goForeground()
+        if (!sessionOk()) { Toast.makeText(this, "Login first / Key expired", Toast.LENGTH_LONG).show(); stopSelf(); return START_NOT_STICKY }
+        if (!canDraw(this)) { stopSelf(); return START_NOT_STICKY }
+        if (panel == null) {
+            try {
+                soundOn = prefs().getBoolean("soundon", false)
+                build()
+                Engine.listeners.add(listener)
+                running = true
+                ui.postDelayed(tick, 45000)
+            } catch (e: Throwable) {
+                Toast.makeText(this, "Overlay failed: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+                stopSelf()
+            }
+        } else fill()
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        inst = null
+        ui.removeCallbacksAndMessages(null)
+        Engine.listeners.remove(listener)
+        try { Engine.stopAll(this) } catch (_: Throwable) {}
+        try { panel?.let { wm.removeView(it) } } catch (_: Throwable) {}
+        try { bubble?.let { wm.removeView(it) } } catch (_: Throwable) {}
+        panel = null; bubble = null
+        super.onDestroy()
+    }
+
+    private fun goForeground() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "M H X VOICE", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val stop = PendingIntent.getService(this, 1, Intent(this, OverlayService::class.java).setAction("STOP"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else @Suppress("DEPRECATION") Notification.Builder(this)
+        b.setContentTitle("M H X VOICE").setContentText("Floating soundboard is on").setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentIntent(open).setOngoing(true)
+        if (Build.VERSION.SDK_INT >= 23) b.addAction(Notification.Action.Builder(null, "Stop", stop).build())
+        else @Suppress("DEPRECATION") b.addAction(0, "Stop", stop)
+        val n = b.build()
+        if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(7, n)
+    }
+
+    private fun sessionOk(): Boolean {
+        val u = prefs().getLong("until", 0L) * 1000L + prefs().getLong("skew", 0L)
+        return prefs().getString("token", "").orEmpty().isNotEmpty() && u > System.currentTimeMillis()
+    }
+
+    private fun checkSession() {
+        if (!sessionOk()) { ui.post { Toast.makeText(this, "M H X VOICE: key expired", Toast.LENGTH_LONG).show(); stopSelf() }; return }
+        Thread {
+            val tok = prefs().getString("token", "").orEmpty()
+            val r = Net.post(this, "/api/voice/me", "{}", tok)
+            if (r.first == 401 || r.first == 403) {
+                prefs().edit().remove("token").apply()
+                ui.post { Toast.makeText(this, "M H X VOICE: logged out by server", Toast.LENGTH_LONG).show(); stopSelf() }
+            }
+        }.start()
+    }
+
+    private fun lp(w: Int, h: Int): WindowManager.LayoutParams {
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+        return WindowManager.LayoutParams(w, h, type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT)
+            .apply { gravity = Gravity.TOP or Gravity.START }
+    }
+
+    private fun drag(handle: View, params: () -> WindowManager.LayoutParams, target: () -> View?, onTap: (() -> Unit)? = null) {
+        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
+        handle.setOnTouchListener { _, e ->
+            val p = params()
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = p.x; oy = p.y; moved = false }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (e.rawX - sx).toInt(); val dy = (e.rawY - sy).toInt()
+                    if (!moved && (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6))) moved = true
+                    if (moved) {
+                        p.x = ox + dx; p.y = oy + dy
+                        target()?.let { try { wm.updateViewLayout(it, p) } catch (_: Throwable) {} }
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) onTap?.invoke()
+                    else prefs().edit().putInt("ox", p.x).putInt("oy", p.y).apply()
+                }
+            }
+            true
+        }
+    }
+
+    private fun build() {
+        val dm = resources.displayMetrics
+        val w = minOf(dp(312), dm.widthPixels - dp(20))
+        val ox = prefs().getInt("ox", dp(10)); val oy = prefs().getInt("oy", dp(80))
+
+        val p = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(BG, 22, LINE)
+            setPadding(dp(10), dp(8), dp(10), dp(10)); elevation = dp(16).toFloat()
+        }
+        // ---- header: logo + name (drag here) ... SOUND chip, minimize, close
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val logo = ImageView(this).apply { setImageResource(R.drawable.logo_round) }
+        head.addView(logo, LinearLayout.LayoutParams(dp(34), dp(34)))
+        val title = TextView(this).apply {
+            text = "M H X VOICE"; setTextColor(CYAN); textSize = 12.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            letterSpacing = 0.06f; maxLines = 1
+        }
+        head.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(8) })
+        soundChip = TextView(this).apply {
+            textSize = 10.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); gravity = Gravity.CENTER
+            setPadding(dp(9), dp(5), dp(9), dp(5)); setOnClickListener { setSound(!soundOn) }
+        }
+        head.addView(soundChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        fun iconBtn(t: String, click: () -> Unit) = TextView(this).apply {
+            text = t; setTextColor(TXT); textSize = 15f; gravity = Gravity.CENTER; setOnClickListener { click() }
+            background = shape(Color.parseColor("#33406A90"), 12)
+        }
+        head.addView(iconBtn("–") { minimize() }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { leftMargin = dp(6) })
+        head.addView(iconBtn("✕") { stopSelf() }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { leftMargin = dp(5) })
+        p.addView(head, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // ---- connect button
+        connBtn = TextView(this).apply {
+            gravity = Gravity.CENTER; textSize = 13.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setPadding(dp(10), dp(11), dp(10), dp(11)); setOnClickListener { connect() }
+        }
+        idleConn()
+        p.addView(connBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(9) })
+        status = TextView(this).apply { textSize = 10.5f; setTextColor(MUTED); gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(5)); maxLines = 2 }
+        p.addView(status, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        say("Tap a voice to play · tap again to stop", MUTED)
+
+        // ---- voices
+        val sv = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sv.addView(rows, FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        p.addView(sv, LinearLayout.LayoutParams(-1, minOf(dp(270), (dm.heightPixels * 0.42f).toInt())))
+
+        panel = p
+        panelLp = lp(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { x = ox; y = oy }
+        drag(head, { panelLp!! }, { panel })
+        wm.addView(p, panelLp)
+        setSound(soundOn)
+        fill()
+
+        // ---- minimized bubble
+        val b = ImageView(this).apply {
+            setImageResource(R.drawable.logo_round); background = shape(Color.parseColor("#E6081322"), 30, CYAN, 2)
+            setPadding(dp(4), dp(4), dp(4), dp(4)); elevation = dp(10).toFloat(); visibility = View.GONE
+        }
+        bubble = b
+        bubbleLp = lp(dp(58), dp(58)).apply { x = ox; y = oy }
+        drag(b, { bubbleLp!! }, { bubble }) { expand() }
+        wm.addView(b, bubbleLp)
+    }
+
+    private fun minimize() {
+        val bl = bubbleLp ?: return; val pl = panelLp ?: return
+        bl.x = pl.x; bl.y = pl.y
+        panel?.visibility = View.GONE
+        bubble?.let { it.visibility = View.VISIBLE; try { wm.updateViewLayout(it, bl) } catch (_: Throwable) {} }
+    }
+
+    private fun expand() {
+        val bl = bubbleLp ?: return; val pl = panelLp ?: return
+        pl.x = bl.x; pl.y = bl.y
+        bubble?.visibility = View.GONE
+        panel?.let { it.visibility = View.VISIBLE; try { wm.updateViewLayout(it, pl) } catch (_: Throwable) {} }
+        fill()
+    }
+
+    private fun say(t: String, c: Int) { status.text = t; status.setTextColor(c) }
+
+    private fun setSound(on: Boolean) {
+        soundOn = on
+        prefs().edit().putBoolean("soundon", on).apply()
+        soundChip.text = if (on) "🔊 SOUND ON" else "🔇 SOUND OFF"
+        soundChip.setTextColor(if (on) Color.parseColor("#FF04101C") else MUTED)
+        soundChip.background = if (on) grad(CYAN, BLUE, 12) else shape(Color.parseColor("#33406A90"), 12, LINE)
+    }
+
+    private fun idleConn() {
+        connBtn.text = "⚡  Connecting"
+        connBtn.setTextColor(Color.parseColor("#FF04101C"))
+        connBtn.background = grad(CYAN, BLUE, 14)
+    }
+
+    private fun connect() {
+        connBtn.text = "Connecting…"; connBtn.isEnabled = false
+        Thread {
+            val r = try { Inject.connect(this) } catch (t: Throwable) { "NOPERM" }
+            ui.post {
+                connBtn.isEnabled = true
+                if (r.startsWith("OK:")) {
+                    val m = if (r.endsWith("shizuku")) "Shizuku" else "Root"
+                    connBtn.text = "✓  Connected • $m"
+                    connBtn.setTextColor(Color.parseColor("#FF04140E")); connBtn.background = grad(OK, Color.parseColor("#FF19B88C"), 14)
+                    say(Inject.info.lines().lastOrNull().orEmpty(), if (Inject.info.contains("⚠")) BAD else MUTED)
+                } else {
+                    connBtn.text = "✕  Permission not allowed"
+                    connBtn.setTextColor(Color.WHITE); connBtn.background = grad(BAD, Color.parseColor("#FFB02A55"), 14)
+                    say("Give Shizuku or Root permission to M H X VOICE, then tap again", MUTED)
+                }
+            }
+        }.start()
+    }
+
+    private fun decode(path: String): Bitmap? = try {
+        val o = BitmapFactory.Options().apply { inSampleSize = 4 }
+        BitmapFactory.decodeFile(path, o)
+    } catch (_: Throwable) { null }
+
+    /** (re)builds the voice grid */
+    fun fill() {
+        voices = VoiceStore.list(this)
+        rows.removeAllViews(); rings.clear()
+        if (voices.isEmpty()) {
+            rows.addView(TextView(this).apply {
+                text = "No voices yet.\nOpen the app → ➕ Add voice"; setTextColor(MUTED); textSize = 12f; gravity = Gravity.CENTER; setPadding(0, dp(26), 0, dp(26))
+            }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return
+        }
+        val inner = (panelLp?.width ?: dp(312)) - dp(20)
+        val gap = dp(6)
+        val size = (inner - gap * 2) / 3
+        var i = 0
+        while (i < voices.size) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0 until 3) {
+                val v = voices.getOrNull(i + k)
+                if (v != null) row.addView(tile(v, size), LinearLayout.LayoutParams(size, size).apply { rightMargin = if (k < 2) gap else 0 })
+                else row.addView(View(this), LinearLayout.LayoutParams(size, size).apply { rightMargin = if (k < 2) gap else 0 })
+            }
+            rows.addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap })
+            i += 3
+        }
+        refreshPlaying(Engine.current)
+    }
+
+    private fun tile(v: Voice, size: Int): View {
+        val f = FrameLayout(this)
+        f.background = shape(Color.parseColor("#FF0F2038"), 14, LINE)
+        f.clipToOutline = true
+        val bm = if (v.img) decode(VoiceStore.img(this, v.id).absolutePath) else null
+        if (bm != null) {
+            val iv = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bm) }
+            f.addView(iv, FrameLayout.LayoutParams(-1, -1))
+        } else {
+            f.addView(TextView(this).apply { text = "🎙"; textSize = 24f; gravity = Gravity.CENTER; alpha = 0.85f }, FrameLayout.LayoutParams(-1, -1))
+        }
+        f.addView(TextView(this).apply {
+            text = v.name; setTextColor(Color.WHITE); textSize = 10f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER
+            setPadding(dp(4), dp(3), dp(4), dp(3)); setBackgroundColor(Color.parseColor("#B8050B14"))
+        }, FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        val ring = FrameLayout(this).apply { background = shape(Color.parseColor("#2235C8FF"), 14, CYAN, 3); visibility = View.GONE }
+        ring.addView(TextView(this).apply { text = "■"; setTextColor(CYAN); textSize = 16f; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(-1, -1))
+        f.addView(ring, FrameLayout.LayoutParams(-1, -1))
+        rings[v.id] = ring
+        f.setOnClickListener { toggle(v) }
+        return f
+    }
+
+    private fun toggle(v: Voice) {
+        if (!Inject.connected) { say("⚠ Tap “Connecting” first", BAD); return }
+        if (!sessionOk()) { stopSelf(); return }
+        Engine.toggle(this, v, true, soundOn)
+    }
+
+    private fun refreshPlaying(id: String) {
+        for ((k, r) in rings) r.visibility = if (k == id && id.isNotEmpty()) View.VISIBLE else View.GONE
+    }
+}

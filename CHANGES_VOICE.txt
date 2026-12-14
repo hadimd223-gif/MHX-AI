@@ -1,0 +1,15 @@
+M H X VOICE  (new app: module "voice", package com.mhx.voice)
+=============================================================
+APP   voice/  - UI = voice/src/main/assets/index.html (login, main, menu, edit, Shizuku/Root options)
+              - Overlay.kt: OverlayService (floating window with logo, "Connecting" button, SOUND ON/OFF, voice grid)
+              - Inject.kt / Priv.kt: Shizuku or root -> shell commands (tinymix + tinyplay) that put the voice into the mic/uplink path
+              - Store.kt: audio/video -> WAV, names + pictures, Export / Import ZIP
+SERVER server/server.py: /api/voice/*, /voicekey (+/done), admin routes /api/admin/voice/*, APK slot "voice"
+       server/voiceshortener.html: logos are embedded INSIDE the html (no loading from the server)
+       server/admin.html: new "M H X VOICE" and "Voice APK Update" buttons
+       Shortener = same system as the other apps (API link with {url}, min time = bypass check, Cheater Detected)
+DEPLOY 1) cd server && python embed.py   (server.py already embedded, run again only after editing html)
+       2) upload server.py  3) upload this whole folder to GitHub -> Actions builds MHX-VOICE-apk
+       4) Admin -> Shortener: M H X VOICE page -> paste shortener API link
+IMPORTANT: mic injection depends on the phone's audio chip. Test "Connecting" + one voice on your phone first;
+if nothing is heard, edit the 3 commands in Shizuku / Root options.

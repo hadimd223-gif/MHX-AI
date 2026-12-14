@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">M H X VOICE</string>
+    <!-- same server as the other MHX apps (it serves /api/voice/*, /voicekey and the admin panel) -->
+    <string name="server_url">https://zkeftuyj7t.apps.bot-hosting.cloud</string>
+</resources>
