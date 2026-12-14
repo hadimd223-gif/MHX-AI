@@ -82,7 +82,7 @@ class MainActivity : Activity() {
         web.webChromeClient = WebChromeClient()
         web.addJavascriptInterface(Bridge(), "MHX")
         web.loadUrl("$HOST/assets/index.html")
-        Engine.setVolume(prefs().getInt("vol", 100) / 100f)
+        Engine.applyVolume(prefs().getInt("vol", 100) / 100f)
         Engine.listeners.add(engineListener)
         try { Shizuku.addRequestPermissionResultListener(permListener) } catch (_: Throwable) {}
         Update.check(this, getString(R.string.server_url)) { web.visibility = View.INVISIBLE }
@@ -198,7 +198,7 @@ class MainActivity : Activity() {
                 runOnUiThread { OverlayService.stop(this); Engine.stopAll(this) }
                 respond(id, JSONObject().put("ok", true))
             }
-            "setPref" -> { p.edit().putString(a.optString("k"), a.optString("v")).apply(); if (a.optString("k") == "vol") { val v = a.optString("v").toIntOrNull() ?: 100; p.edit().putInt("vol", v).apply(); Engine.setVolume(v / 100f) }; respond(id, JSONObject().put("ok", true)) }
+            "setPref" -> { p.edit().putString(a.optString("k"), a.optString("v")).apply(); if (a.optString("k") == "vol") { val v = a.optString("v").toIntOrNull() ?: 100; p.edit().putInt("vol", v).apply(); Engine.applyVolume(v / 100f) }; respond(id, JSONObject().put("ok", true)) }
             "http" -> {
                 val r = Net.post(this, a.optString("path"), a.opt("body")?.toString() ?: "{}", if (a.optBoolean("auth")) p.getString("token", "").orEmpty() else "")
                 respond(id, JSONObject().put("code", r.first).put("body", r.second))
@@ -237,7 +237,7 @@ class MainActivity : Activity() {
             "maxVol" -> {
                 val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0)
-                p.edit().putInt("vol", 100).apply(); Engine.setVolume(1f)
+                p.edit().putInt("vol", 100).apply(); Engine.applyVolume(1f)
                 respond(id, JSONObject().put("ok", true))
             }
             "export" -> runOnUiThread {

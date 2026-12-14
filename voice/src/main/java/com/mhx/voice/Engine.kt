@@ -62,5 +62,5 @@ object Engine {
         if (notify) fire()
     }
 
-    fun setVolume(v: Float) { volume = v; try { mp?.setVolume(v, v) } catch (_: Throwable) {} }
+    fun applyVolume(v: Float) { volume = v; try { mp?.setVolume(v, v) } catch (_: Throwable) {} }
 }
