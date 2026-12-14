@@ -12,9 +12,11 @@ import java.io.File
  * goes into the call. Audio chips differ between phones, so every command can be edited in Shizuku / Root options.
  */
 object Inject {
-    const val DEF_PREP = "tinymix set 'Incall_Music Audio Mixer MultiMedia{n}' 1 || tinymix 'Incall_Music Audio Mixer MultiMedia{n}' 1"
+    private const val OLD_PREP = "tinymix set 'Incall_Music Audio Mixer MultiMedia{n}' 1 || tinymix 'Incall_Music Audio Mixer MultiMedia{n}' 1"
+    private const val OLD_STOP = "pkill tinyplay; tinymix set 'Incall_Music Audio Mixer MultiMedia{n}' 0 || tinymix 'Incall_Music Audio Mixer MultiMedia{n}' 0"
+    const val DEF_PREP = "{tm} set '{ctl}' 1 || {tm} set-value '{ctl}' 1 || {tm} '{ctl}' 1"
     const val DEF_PLAY = "tinyplay {file} -D 0 -d {dev}"
-    const val DEF_STOP = "pkill tinyplay; tinymix set 'Incall_Music Audio Mixer MultiMedia{n}' 0 || tinymix 'Incall_Music Audio Mixer MultiMedia{n}' 0"
+    const val DEF_STOP = "pkill tinyplay; {tm} set '{ctl}' 0 || {tm} set-value '{ctl}' 0 || {tm} '{ctl}' 0"
     const val DEF_FMT = "48000:2"
     private const val DIR = "/data/local/tmp/mhxv"
 
@@ -22,16 +24,19 @@ object Inject {
     @Volatile var mode = ""
     @Volatile var n = 2
     @Volatile var dev = 1
+    @Volatile var tm = "tinymix"
+    @Volatile var ctl = "Incall_Music Audio Mixer MultiMedia2"
     @Volatile var info = ""
     @Volatile private var cur: Process? = null
     @Volatile private var prevMute: Boolean? = null
     private val pushed = HashSet<String>()
 
     private fun p(ctx: Context) = ctx.getSharedPreferences("voice", 0)
-    fun cfg(ctx: Context, k: String, def: String): String = p(ctx).getString("cfg_$k", null)?.takeIf { it.isNotBlank() } ?: def
+    fun cfg(ctx: Context, k: String, def: String): String =
+        p(ctx).getString("cfg_$k", null)?.takeIf { it.isNotBlank() && it != OLD_PREP && it != OLD_STOP } ?: def
     fun micMuteEnabled(ctx: Context) = p(ctx).getBoolean("cfg_mutemic", true)
 
-    private fun tpl(s: String, file: String = "") = s.replace("{n}", n.toString()).replace("{dev}", dev.toString()).replace("{file}", file)
+    private fun tpl(s: String, file: String = "") = s.replace("{tm}", tm).replace("{ctl}", ctl).replace("{n}", n.toString()).replace("{dev}", dev.toString()).replace("{file}", file)
 
     /** Returns "OK:<mode>" or "NOPERM". Never blocks longer than a few seconds. */
     fun connect(ctx: Context): String {
@@ -47,13 +52,21 @@ object Inject {
         val sb = StringBuilder()
         val who = Priv.run("id", m, 5000)
         sb.append(who.second.trim().take(80)).append('\n')
-        val tm = Priv.run("tinymix 2>&1 | grep -i incall | head -n 20", m, 7000)
-        val mt = Regex("Incall_Music Audio Mixer MultiMedia(\\d+)").find(tm.second)
-        if (mt != null) {
-            n = mt.groupValues[1].toInt(); dev = maxOf(0, n - 1)
-            sb.append("Mixer: Incall_Music MultiMedia").append(n).append(" ✓")
+        val scan = "for t in tinymix tinymix_stock /vendor/bin/tinymix /system/bin/tinymix /system/vendor/bin/tinymix /vendor/bin/hw/tinymix /odm/bin/tinymix; do " +
+            "for a in '' contents 'get-controls'; do o=\$(\$t \$a 2>&1); if echo \"\$o\" | grep -qi 'incall'; then echo \"TM=\$t\"; echo \"\$o\" | grep -i incall | head -n 40; exit 0; fi; done; done; echo NOTM"
+        val res = Priv.run(scan, m, 15000).second
+        val tmLine = Regex("TM=(\\S+)").find(res)
+        val names = Regex("(Incall_Music\\w* Audio Mixer MultiMedia(\\d+))", RegexOption.IGNORE_CASE).findAll(res).toList()
+        val pick = names.firstOrNull { !it.groupValues[1].contains("_") } ?: names.firstOrNull()
+        if (pick != null) {
+            tm = tmLine?.groupValues?.get(1) ?: "tinymix"
+            ctl = pick.groupValues[1]
+            n = pick.groupValues[2].toInt(); dev = maxOf(0, n - 1)
+            sb.append("Mixer: ").append(ctl).append(" ✓")
         } else {
-            sb.append("⚠ Incall_Music mixer not found (tinymix missing or other audio chip) — edit the commands in Shizuku / Root options")
+            val noTm = res.contains("NOTM")
+            sb.append("⚠ ").append(if (noTm) "tinymix / Incall_Music mixer not found on this phone" else "Incall_Music mixer not found")
+                .append(" — voice will still try to play; edit the commands in Shizuku / Root options if there is no sound")
         }
         info = sb.toString()
         Priv.run("mkdir -p $DIR && chmod 777 $DIR", m, 5000)

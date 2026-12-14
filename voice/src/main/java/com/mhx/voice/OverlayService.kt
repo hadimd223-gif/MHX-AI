@@ -67,6 +67,10 @@ class OverlayService : Service() {
     private lateinit var soundChip: TextView
     private lateinit var status: TextView
     private lateinit var rows: LinearLayout
+    private var scroll: ScrollView? = null
+    private var titleTv: TextView? = null
+    private val sizeChips = ArrayList<TextView>()
+    private var sizeIdx = 1   // 0 = Small, 1 = Medium, 2 = Large
     private val rings = HashMap<String, View>()
     private var voices: List<Voice> = emptyList()
     private var soundOn = false
@@ -193,7 +197,8 @@ class OverlayService : Service() {
 
     private fun build() {
         val dm = resources.displayMetrics
-        val w = minOf(dp(312), dm.widthPixels - dp(20))
+        sizeIdx = prefs().getInt("size", 1).coerceIn(0, 2)
+        val w = panelW()
         val ox = prefs().getInt("ox", dp(10)); val oy = prefs().getInt("oy", dp(80))
 
         val p = LinearLayout(this).apply {
@@ -209,6 +214,8 @@ class OverlayService : Service() {
             text = "M H X VOICE"; setTextColor(CYAN); textSize = 12.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             letterSpacing = 0.06f; maxLines = 1
         }
+        titleTv = title
+        title.visibility = if (sizeIdx == 0) View.GONE else View.VISIBLE
         head.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(8) })
         soundChip = TextView(this).apply {
             textSize = 10.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); gravity = Gravity.CENTER
@@ -216,11 +223,11 @@ class OverlayService : Service() {
         }
         head.addView(soundChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         fun iconBtn(t: String, click: () -> Unit) = TextView(this).apply {
-            text = t; setTextColor(TXT); textSize = 15f; gravity = Gravity.CENTER; setOnClickListener { click() }
-            background = shape(Color.parseColor("#33406A90"), 12)
+            text = t; setTextColor(TXT); textSize = 19f; gravity = Gravity.CENTER; setOnClickListener { click() }
+            background = shape(Color.parseColor("#33406A90"), 14)
         }
-        head.addView(iconBtn("–") { minimize() }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { leftMargin = dp(6) })
-        head.addView(iconBtn("✕") { stopSelf() }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { leftMargin = dp(5) })
+        head.addView(iconBtn("–") { minimize() }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(12) })
+        head.addView(iconBtn("✕") { stopSelf() }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(14) })
         p.addView(head, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // ---- connect button
@@ -234,11 +241,27 @@ class OverlayService : Service() {
         p.addView(status, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         say("Tap a voice to play · tap again to stop", MUTED)
 
+        // ---- window size: Small / Medium / Large
+        val sizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        sizeRow.addView(TextView(this).apply { text = "Size"; setTextColor(MUTED); textSize = 11f }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        sizeChips.clear()
+        listOf("Small", "Medium", "Large").forEachIndexed { i, t ->
+            val c = TextView(this).apply {
+                text = t; textSize = 11f; gravity = Gravity.CENTER; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setPadding(dp(11), dp(6), dp(11), dp(6)); setOnClickListener { setSize(i) }
+            }
+            sizeChips.add(c)
+            sizeRow.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
+        }
+        p.addView(sizeRow, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+        paintSizeChips()
+
         // ---- voices
         val sv = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         sv.addView(rows, FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
-        p.addView(sv, LinearLayout.LayoutParams(-1, minOf(dp(270), (dm.heightPixels * 0.42f).toInt())))
+        scroll = sv
+        p.addView(sv, LinearLayout.LayoutParams(-1, scrollH()))
 
         panel = p
         panelLp = lp(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { x = ox; y = oy }
@@ -256,6 +279,40 @@ class OverlayService : Service() {
         bubbleLp = lp(dp(58), dp(58)).apply { x = ox; y = oy }
         drag(b, { bubbleLp!! }, { bubble }) { expand() }
         wm.addView(b, bubbleLp)
+    }
+
+    private fun panelW(): Int {
+        val maxW = resources.displayMetrics.widthPixels - dp(20)
+        return minOf(maxW, dp(when (sizeIdx) { 0 -> 250; 2 -> 390; else -> 312 }))
+    }
+
+    private fun scrollH(): Int {
+        val maxH = resources.displayMetrics.heightPixels
+        return when (sizeIdx) {
+            0 -> minOf(dp(190), (maxH * 0.30f).toInt())
+            2 -> minOf(dp(440), (maxH * 0.58f).toInt())
+            else -> minOf(dp(270), (maxH * 0.42f).toInt())
+        }
+    }
+
+    private fun paintSizeChips() {
+        sizeChips.forEachIndexed { i, c ->
+            val on = i == sizeIdx
+            c.setTextColor(if (on) Color.parseColor("#FF04101C") else MUTED)
+            c.background = if (on) grad(CYAN, BLUE, 12) else shape(Color.parseColor("#33406A90"), 12, LINE)
+        }
+    }
+
+    private fun setSize(i: Int) {
+        sizeIdx = i
+        prefs().edit().putInt("size", i).apply()
+        paintSizeChips()
+        titleTv?.visibility = if (i == 0) View.GONE else View.VISIBLE
+        val pl = panelLp ?: return
+        pl.width = panelW()
+        scroll?.let { it.layoutParams = (it.layoutParams as LinearLayout.LayoutParams).apply { height = scrollH() } }
+        panel?.let { try { wm.updateViewLayout(it, pl) } catch (_: Throwable) {} }
+        fill()
     }
 
     private fun minimize() {
