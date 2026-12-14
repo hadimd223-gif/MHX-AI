@@ -48,12 +48,12 @@ class OverlayService : Service() {
         fun refresh(ctx: Context) { inst?.let { s -> s.ui.post { s.fill() } } }
     }
 
-    private val BG = Color.parseColor("#F2081322")
-    private val LINE = Color.parseColor("#FF1F4A78")
-    private val CYAN = Color.parseColor("#FF35C8FF")
-    private val BLUE = Color.parseColor("#FF2F7BFF")
-    private val TXT = Color.parseColor("#FFEAF6FF")
-    private val MUTED = Color.parseColor("#FF8FA9C2")
+    private val BG = Color.parseColor("#F507090F")
+    private val LINE = Color.parseColor("#FF4A3A1C")
+    private val CYAN = Color.parseColor("#FFF6D27F")
+    private val BLUE = Color.parseColor("#FFC8912F")
+    private val TXT = Color.parseColor("#FFF4F1E8")
+    private val MUTED = Color.parseColor("#FF9AA3B5")
     private val OK = Color.parseColor("#FF37E6BF")
     private val BAD = Color.parseColor("#FFFF4D7A")
 
@@ -77,7 +77,9 @@ class OverlayService : Service() {
     private val listener: (String) -> Unit = { id ->
         ui.post {
             refreshPlaying(id)
-            if (id.isEmpty() && Engine.lastError.isNotEmpty()) { say("⚠ " + Engine.lastError, BAD); Engine.lastError = "" }
+            if (Engine.lastError.isNotEmpty()) { say("⚠ " + Engine.lastError, BAD) }
+            else if (id.isNotEmpty()) say("▶ Playing…", OK)
+            else say("Tap a voice to play · tap again to stop", MUTED)
         }
     }
     private val tick = object : Runnable {
@@ -203,7 +205,7 @@ class OverlayService : Service() {
 
         val p = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = shape(BG, 22, LINE)
+            background = shape(BG, 26, LINE, 2)
             setPadding(dp(10), dp(8), dp(10), dp(10)); elevation = dp(16).toFloat()
         }
         // ---- header: logo + name (drag here) ... SOUND chip, minimize, close
@@ -211,7 +213,7 @@ class OverlayService : Service() {
         val logo = ImageView(this).apply { setImageResource(R.drawable.logo_round) }
         head.addView(logo, LinearLayout.LayoutParams(dp(34), dp(34)))
         val title = TextView(this).apply {
-            text = "M H X VOICE"; setTextColor(CYAN); textSize = 12.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            text = "M H X  VOICE  ♛"; setTextColor(CYAN); textSize = 12.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             letterSpacing = 0.06f; maxLines = 1
         }
         titleTv = title
@@ -224,7 +226,7 @@ class OverlayService : Service() {
         head.addView(soundChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         fun iconBtn(t: String, click: () -> Unit) = TextView(this).apply {
             text = t; setTextColor(TXT); textSize = 19f; gravity = Gravity.CENTER; setOnClickListener { click() }
-            background = shape(Color.parseColor("#33406A90"), 14)
+            background = shape(Color.parseColor("#26FFFFFF"), 14)
         }
         head.addView(iconBtn("–") { minimize() }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(12) })
         head.addView(iconBtn("✕") { stopSelf() }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(14) })
@@ -272,7 +274,7 @@ class OverlayService : Service() {
 
         // ---- minimized bubble
         val b = ImageView(this).apply {
-            setImageResource(R.drawable.logo_round); background = shape(Color.parseColor("#E6081322"), 30, CYAN, 2)
+            setImageResource(R.drawable.logo_round); background = shape(Color.parseColor("#EE07090F"), 30, CYAN, 2)
             setPadding(dp(4), dp(4), dp(4), dp(4)); elevation = dp(10).toFloat(); visibility = View.GONE
         }
         bubble = b
@@ -298,8 +300,8 @@ class OverlayService : Service() {
     private fun paintSizeChips() {
         sizeChips.forEachIndexed { i, c ->
             val on = i == sizeIdx
-            c.setTextColor(if (on) Color.parseColor("#FF04101C") else MUTED)
-            c.background = if (on) grad(CYAN, BLUE, 12) else shape(Color.parseColor("#33406A90"), 12, LINE)
+            c.setTextColor(if (on) Color.parseColor("#FF1A1204") else MUTED)
+            c.background = if (on) grad(CYAN, BLUE, 12) else shape(Color.parseColor("#26FFFFFF"), 12, LINE)
         }
     }
 
@@ -336,14 +338,27 @@ class OverlayService : Service() {
         soundOn = on
         prefs().edit().putBoolean("soundon", on).apply()
         soundChip.text = if (on) "🔊 SOUND ON" else "🔇 SOUND OFF"
-        soundChip.setTextColor(if (on) Color.parseColor("#FF04101C") else MUTED)
-        soundChip.background = if (on) grad(CYAN, BLUE, 12) else shape(Color.parseColor("#33406A90"), 12, LINE)
+        soundChip.setTextColor(if (on) Color.parseColor("#FF1A1204") else MUTED)
+        soundChip.background = if (on) grad(CYAN, BLUE, 12) else shape(Color.parseColor("#26FFFFFF"), 12, LINE)
     }
 
     private fun idleConn() {
         connBtn.text = "⚡  Connecting"
-        connBtn.setTextColor(Color.parseColor("#FF04101C"))
-        connBtn.background = grad(CYAN, BLUE, 14)
+        connBtn.setTextColor(Color.parseColor("#FF1A1204"))
+        connBtn.background = grad(CYAN, BLUE, 16)
+    }
+
+    private fun paintConnected(r: String) {
+        val m = if (r.endsWith("shizuku")) "Shizuku" else "Root"
+        connBtn.text = "✓  Connected • $m"
+        connBtn.setTextColor(Color.parseColor("#FF04140E")); connBtn.background = grad(OK, Color.parseColor("#FF19B88C"), 16)
+        say(Inject.info.lines().lastOrNull().orEmpty(), if (Inject.info.contains("⚠")) BAD else MUTED)
+    }
+
+    private fun paintNoPerm() {
+        connBtn.text = "✕  Permission not allowed"
+        connBtn.setTextColor(Color.WHITE); connBtn.background = grad(BAD, Color.parseColor("#FFB02A55"), 16)
+        say("Give Shizuku or Root permission to M H X VOICE, then tap again", MUTED)
     }
 
     private fun connect() {
@@ -352,16 +367,7 @@ class OverlayService : Service() {
             val r = try { Inject.connect(this) } catch (t: Throwable) { "NOPERM" }
             ui.post {
                 connBtn.isEnabled = true
-                if (r.startsWith("OK:")) {
-                    val m = if (r.endsWith("shizuku")) "Shizuku" else "Root"
-                    connBtn.text = "✓  Connected • $m"
-                    connBtn.setTextColor(Color.parseColor("#FF04140E")); connBtn.background = grad(OK, Color.parseColor("#FF19B88C"), 14)
-                    say(Inject.info.lines().lastOrNull().orEmpty(), if (Inject.info.contains("⚠")) BAD else MUTED)
-                } else {
-                    connBtn.text = "✕  Permission not allowed"
-                    connBtn.setTextColor(Color.WHITE); connBtn.background = grad(BAD, Color.parseColor("#FFB02A55"), 14)
-                    say("Give Shizuku or Root permission to M H X VOICE, then tap again", MUTED)
-                }
+                if (r.startsWith("OK:")) paintConnected(r) else paintNoPerm()
             }
         }.start()
     }
@@ -400,7 +406,7 @@ class OverlayService : Service() {
 
     private fun tile(v: Voice, size: Int): View {
         val f = FrameLayout(this)
-        f.background = shape(Color.parseColor("#FF0F2038"), 14, LINE)
+        f.background = shape(Color.parseColor("#FF111522"), 16, LINE)
         f.clipToOutline = true
         val bm = if (v.img) decode(VoiceStore.img(this, v.id).absolutePath) else null
         if (bm != null) {
@@ -413,7 +419,7 @@ class OverlayService : Service() {
             text = v.name; setTextColor(Color.WHITE); textSize = 10f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER
             setPadding(dp(4), dp(3), dp(4), dp(3)); setBackgroundColor(Color.parseColor("#B8050B14"))
         }, FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        val ring = FrameLayout(this).apply { background = shape(Color.parseColor("#2235C8FF"), 14, CYAN, 3); visibility = View.GONE }
+        val ring = FrameLayout(this).apply { background = shape(Color.parseColor("#22F6D27F"), 16, CYAN, 3); visibility = View.GONE }
         ring.addView(TextView(this).apply { text = "■"; setTextColor(CYAN); textSize = 16f; gravity = Gravity.CENTER }, FrameLayout.LayoutParams(-1, -1))
         f.addView(ring, FrameLayout.LayoutParams(-1, -1))
         rings[v.id] = ring
@@ -422,9 +428,17 @@ class OverlayService : Service() {
     }
 
     private fun toggle(v: Voice) {
-        if (!Inject.connected) { say("⚠ Tap “Connecting” first", BAD); return }
         if (!sessionOk()) { stopSelf(); return }
-        Engine.toggle(this, v, true, soundOn)
+        if (Inject.connected) { Engine.toggle(this, v, true, soundOn); return }
+        // not connected yet -> connect automatically, then play
+        say("Connecting…", MUTED)
+        Thread {
+            val r = try { Inject.connect(this) } catch (t: Throwable) { "NOPERM" }
+            ui.post {
+                if (r.startsWith("OK:")) { paintConnected(r); Engine.toggle(this, v, true, soundOn) }
+                else { paintNoPerm() }
+            }
+        }.start()
     }
 
     private fun refreshPlaying(id: String) {

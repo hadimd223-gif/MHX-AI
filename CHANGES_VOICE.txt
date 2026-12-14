@@ -13,3 +13,10 @@ DEPLOY 1) cd server && python embed.py   (server.py already embedded, run again 
        4) Admin -> Shortener: M H X VOICE page -> paste shortener API link
 IMPORTANT: mic injection depends on the phone's audio chip. Test "Connecting" + one voice on your phone first;
 if nothing is heard, edit the 3 commands in Shizuku / Root options.
+
+v19  (mic injection rebuild + premium VIP look)
+- Inject.kt: full phone scan on Connect (sound card, /proc/asound/pcm map, every Incall_Music route, player binary, SELinux)
+- voice-call audio mode switched on while injecting (the DSP uplink only exists in that mode), mic muted, routes tried automatically one by one
+- root: SELinux permissive option, su fallback; auto-connect on first tap; speaker->mic backup if all routes fail
+- new: Diagnostic report (copy and send), RECORD_AUDIO + battery-unrestricted buttons, new toggles in Shizuku / Root options
+- UI: black + gold VIP theme (app, overlay), membership key card, mic-engine status row

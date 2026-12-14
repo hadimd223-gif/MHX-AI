@@ -34,18 +34,34 @@ object Engine {
         synchronized(this) { gen++; g = gen; current = v.id; lastError = ""; active.clear(); if (local) active.add("local"); if (inject) active.add("inject") }
         if (local) startLocal(ctx, v, g)
         if (inject) Thread {
-            val err = try { Inject.play(ctx, v) { e -> if (e != null) lastError = e; ended(g, "inject") } } catch (t: Throwable) { t.message ?: "error" }
-            if (err != null) { lastError = err; ended(g, "inject") }
+            // fallback = the phone speaker plays the voice loudly and the mic hears it (used only when the injection route fails)
+            fun fallback(e: String) {
+                if (local || !Inject.fallbackEnabled(ctx) || gen != g) { lastError = e; ended(g, "inject"); return }
+                lastError = "$e → speaker fallback"
+                synchronized(this) { active.add("local") }
+                startLocal(ctx, v, g, true)
+                ended(g, "inject")
+                fire()
+            }
+            val err = try { Inject.play(ctx, v) { e -> if (e != null) fallback(e) else ended(g, "inject") } } catch (t: Throwable) { t.message ?: "error" }
+            if (err != null) fallback(err)
         }.start()
         fire()
     }
 
-    private fun startLocal(ctx: Context, v: Voice, g: Int) {
+    private fun startLocal(ctx: Context, v: Voice, g: Int, mic: Boolean = false) {
         try {
             val p = MediaPlayer()
-            p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            val usage = if (mic) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
+            val ct = if (mic) AudioAttributes.CONTENT_TYPE_SPEECH else AudioAttributes.CONTENT_TYPE_MUSIC
+            p.setAudioAttributes(AudioAttributes.Builder().setUsage(usage).setContentType(ct).build())
             p.setDataSource(VoiceStore.wav(ctx, v.id).absolutePath)
-            p.setVolume(volume, volume)
+            if (mic) try {
+                val a = ctx.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                a.setStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL, a.getStreamMaxVolume(android.media.AudioManager.STREAM_VOICE_CALL), 0)
+                a.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, a.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC), 0)
+            } catch (_: Throwable) {}
+            p.setVolume(if (mic) 1f else volume, if (mic) 1f else volume)
             p.setOnCompletionListener { ended(g, "local") }
             p.setOnErrorListener { _, _, _ -> ended(g, "local"); true }
             p.prepare(); p.start()

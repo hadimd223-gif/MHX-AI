@@ -37,7 +37,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private val BG = Color.parseColor("#060D17")
+    private val BG = Color.parseColor("#05070D")
     private val HOST = "https://appassets.androidplatform.net"
     private val RC_AUDIO = 101; private val RC_IMAGE = 102; private val RC_EXPORT = 103; private val RC_IMPORT = 104; private val RC_SHIZ = 106
 
@@ -62,7 +62,12 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         window.statusBarColor = BG; window.navigationBarColor = BG
-        try { if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 11) } catch (_: Throwable) {}
+        try {
+            val need = ArrayList<String>()
+            if (Build.VERSION.SDK_INT >= 33) need.add("android.permission.POST_NOTIFICATIONS")
+            if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission("android.permission.RECORD_AUDIO") != android.content.pm.PackageManager.PERMISSION_GRANTED) need.add("android.permission.RECORD_AUDIO")
+            if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), 11)
+        } catch (_: Throwable) {}
         root = FrameLayout(this).apply { setBackgroundColor(BG) }
         setContentView(root)
         web = WebView(this)
@@ -181,6 +186,8 @@ class MainActivity : Activity() {
         .put("root", Priv.rootCached())
         .put("mode", prefs().getString("cfg_mode", "auto")).put("prep", Inject.cfg(this, "prep", Inject.DEF_PREP)).put("play", Inject.cfg(this, "play", Inject.DEF_PLAY))
         .put("stop", Inject.cfg(this, "stop", Inject.DEF_STOP)).put("fmt", Inject.cfg(this, "fmt", Inject.DEF_FMT)).put("mutemic", Inject.micMuteEnabled(this))
+        .put("selinux", Inject.seEnabled(this)).put("callmode", Inject.callModeEnabled(this)).put("fallback", Inject.fallbackEnabled(this))
+        .put("micPerm", Build.VERSION.SDK_INT < 23 || checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED)
 
     private fun handle(id: Int, op: String, a: JSONObject) {
         val p = prefs()
@@ -272,7 +279,17 @@ class MainActivity : Activity() {
                 val e = p.edit()
                 for (k in arrayOf("mode", "prep", "play", "stop", "fmt")) if (a.has(k)) e.putString("cfg_$k", a.optString(k).trim())
                 if (a.has("mutemic")) e.putBoolean("cfg_mutemic", a.optBoolean("mutemic"))
+                for (k in arrayOf("selinux", "callmode", "fallback")) if (a.has(k)) e.putBoolean("cfg_$k", a.optBoolean(k))
                 e.apply(); respond(id, privStatus())
+            }
+            "privDiag" -> { val r = Inject.diagnose(this); respond(id, JSONObject().put("text", r)) }
+            "micPerm" -> runOnUiThread {
+                try { if (Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf("android.permission.RECORD_AUDIO"), 12) } catch (_: Throwable) {}
+                respond(id, JSONObject().put("ok", true))
+            }
+            "battery" -> runOnUiThread {
+                try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (_: Throwable) {}
+                respond(id, JSONObject().put("ok", true))
             }
             "privReset" -> { Inject.resetCfg(this); respond(id, privStatus()) }
             "privTest" -> {

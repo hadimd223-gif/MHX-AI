@@ -19,7 +19,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 /**
- * Keeps H41 GLORY BOT alive in the background (foreground service + wake lock) and owns the FLOATING WINDOW:
+ * Keeps MHX GLORY BOT alive in the background (foreground service + wake lock) and owns the FLOATING WINDOW:
  * a round bubble over every app; tap it -> a small live console opens, tap again (or the X) -> back to the bubble.
  */
 class GloryService : Service() {
@@ -75,7 +75,7 @@ class GloryService : Service() {
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mhxglory:run").apply { setReferenceCounted(false); acquire() }
         if (Build.VERSION.SDK_INT >= 26) {
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
-                .createNotificationChannel(NotificationChannel(CH, "H41 GLORY BOT", NotificationManager.IMPORTANCE_LOW))
+                .createNotificationChannel(NotificationChannel(CH, "MHX GLORY BOT", NotificationManager.IMPORTANCE_LOW))
         }
         try {
             val w = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
@@ -95,7 +95,7 @@ class GloryService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 1, Intent(this, GloryService::class.java).setAction(ACT_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else Notification.Builder(this)
-        val n = b.setContentTitle("H41 GLORY BOT").setContentText(text).setSmallIcon(android.R.drawable.ic_media_play)
+        val n = b.setContentTitle("MHX GLORY BOT").setContentText(text).setSmallIcon(android.R.drawable.ic_media_play)
             .setContentIntent(open).setOngoing(true)
             .addAction(Notification.Action.Builder(android.R.drawable.ic_delete, "Stop", stop).build()).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(7, n)
@@ -147,7 +147,7 @@ class GloryService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 1, Intent(this, GloryService::class.java).setAction(ACT_STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else Notification.Builder(this)
-        return b.setContentTitle("H41 GLORY BOT").setContentText(text).setSmallIcon(android.R.drawable.ic_media_play)
+        return b.setContentTitle("MHX GLORY BOT").setContentText(text).setSmallIcon(android.R.drawable.ic_media_play)
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(android.R.drawable.ic_delete, "Stop", stop).build()).build()
     }
@@ -201,7 +201,7 @@ class GloryService : Service() {
             true
         }
         // ----- panel (small live console) -----
-        val title = TextView(this).apply { text = "● H41 GLORY BOT"; setTextColor(0xFFFFC857.toInt()); textSize = 12f; typeface = android.graphics.Typeface.MONOSPACE; setPadding(dp(10), dp(8), 0, dp(8)) }
+        val title = TextView(this).apply { text = "● MHX GLORY BOT"; setTextColor(0xFFFFC857.toInt()); textSize = 12f; typeface = android.graphics.Typeface.MONOSPACE; setPadding(dp(10), dp(8), 0, dp(8)) }
         val close = TextView(this).apply { text = "—"; setTextColor(Color.WHITE); textSize = 18f; gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(14), 0); setOnClickListener { closePanel() } }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)); addView(close) }
