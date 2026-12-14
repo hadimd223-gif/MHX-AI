@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="bn"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>MHX GLORY BOT</title><link rel="icon" href="/icon.png"><meta name="theme-color" content="#05050b">
+<title>H41 GLORY BOT</title><link rel="icon" href="/glory_icon.png"><meta name="theme-color" content="#05050b">
 <style>
 :root{--bg:#070a12;--p:#0e1424;--p2:#141b30;--line:#2a3350;--tx:#fff7e6;--mu:#9a98ad;--gold:#ffc857;--amb:#ff9f1c;--rose:#ff4d7a;--teal:#37e6bf;--red:#ff3b57;--sky:#6ab7ff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -195,8 +195,8 @@ body.vip #head{border-color:#f6d48c;box-shadow:0 0 30px -8px #f6d48c}
 <div class="bgfx"></div>
 <div class="app" id="app">
   <div class="card head" id="head">
-    <img class="logo" src="/logo.jpg" alt="">
-    <div class="ttl"><b>MHX GLORY BOT</b><span class="pill"><span class="dot"></span><span id="st">Idle</span></span></div>
+    <img class="logo" src="/glory_logo.jpg" alt="">
+    <div class="ttl"><b>H41 GLORY BOT</b><span class="pill"><span class="dot"></span><span id="st">Idle</span></span></div>
     <button class="vipb" id="vipBtn">VIP</button>
     <button class="rnd" id="nameBtn" type="button" title="Bot name"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
     <button class="rnd" id="floatBtn" title="Floating window"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="3"/><rect x="11" y="10" width="8" height="6" rx="1.5"/></svg></button>
@@ -241,7 +241,7 @@ body.vip #head{border-color:#f6d48c;box-shadow:0 0 30px -8px #f6d48c}
 
 <!-- ACCESS GATE -->
 <div class="ov show" id="gate"><div class="card box">
-  <img class="big" src="/logo.jpg" alt=""><h2>MHX GLORY BOT</h2><p>অ্যাপে ঢুকতে Access Key দিন</p>
+  <img class="big" src="/glory_logo.jpg" alt=""><h2>H41 GLORY BOT</h2><p>অ্যাপে ঢুকতে Access Key দিন</p>
   <input class="in" id="gk" placeholder="GLR-XXXXXXXX" autocomplete="off" autocapitalize="characters">
   <div class="er" id="ge"></div>
   <button class="bt" id="gOk">Confirm</button>
@@ -312,7 +312,7 @@ function applyMe(j){ME=j;CFG=j.cfg||CFG;$('#gate').classList.remove('show');
   $('#vipBtn').classList.toggle('act',!!j.vip);$('#vipBtn').textContent=j.vip?'VIP ✓':'VIP';
   if(!j.vip&&COUNT>4)COUNT=4;drawBots();extras(j)}
 async function boot(){
-  if(!B){document.body.insertAdjacentHTML('beforeend','<div class="ov show"><div class="card box"><h2>MHX GLORY BOT</h2><p>এই পেজ শুধু MHX GLORY BOT অ্যাপের ভেতরে কাজ করে।</p></div></div>');return}
+  if(!B){document.body.insertAdjacentHTML('beforeend','<div class="ov show"><div class="card box"><h2>H41 GLORY BOT</h2><p>এই পেজ শুধু H41 GLORY BOT অ্যাপের ভেতরে কাজ করে।</p></div></div>');return}
   B.init();drawAcc();drawBots();
   if(localStorage.mhxgTok){const j=await api('me',{cid:devId(),dev:devInfo()});if(j._ok)applyMe(j);else if(j._s==401){localStorage.removeItem('mhxgTok');$('#gate').classList.add('show')}else{$('#gate').classList.add('show');$('#ge').textContent='সার্ভারে কানেক্ট হচ্ছে না'}}
   setInterval(poll,700);poll();

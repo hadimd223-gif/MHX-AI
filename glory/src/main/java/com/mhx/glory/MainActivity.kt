@@ -157,7 +157,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun clearAccounts(): String = Py.clearAccounts()
         @JavascriptInterface fun openUrl(u: String) { runOnUiThread { this@MainActivity.openUrl(u) } }
         @JavascriptInterface fun copyText(s: String) = runOnUiThread {
-            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("MHX GLORY", s))
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("H41 GLORY", s))
         }
         @JavascriptInterface fun getClipboard(): String = try {
             (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.text?.toString()?.trim().orEmpty()
