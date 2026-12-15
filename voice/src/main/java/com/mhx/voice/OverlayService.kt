@@ -130,6 +130,7 @@ class OverlayService : Service() {
         ui.removeCallbacksAndMessages(null)
         Engine.listeners.remove(listener)
         try { Engine.stopAll(this) } catch (_: Throwable) {}
+        try { Inject.disarm() } catch (_: Throwable) {}
         try { panel?.let { wm.removeView(it) } } catch (_: Throwable) {}
         try { bubble?.let { wm.removeView(it) } } catch (_: Throwable) {}
         panel = null; bubble = null
@@ -147,7 +148,12 @@ class OverlayService : Service() {
         if (Build.VERSION.SDK_INT >= 23) b.addAction(Notification.Action.Builder(null, "Stop", stop).build())
         else @Suppress("DEPRECATION") b.addAction(0, "Stop", stop)
         val n = b.build()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(7, n)
+        if (Build.VERSION.SDK_INT >= 34) {
+            var t = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            // the microphone type is only allowed once RECORD_AUDIO is granted (else the system throws)
+            if (checkSelfPermission("android.permission.RECORD_AUDIO") == android.content.pm.PackageManager.PERMISSION_GRANTED) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            try { startForeground(7, n, t) } catch (_: Throwable) { startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) }
+        } else startForeground(7, n)
     }
 
     private fun sessionOk(): Boolean {

@@ -1,0 +1,207 @@
+package com.mhx.voice
+
+import android.app.Application
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import android.os.Build
+import android.os.Looper
+
+/**
+ * Runs in a PRIVILEGED process (root or Shizuku shell), started by the app with:
+ *   CLASSPATH=<base.apk> app_process /system/bin com.mhx.voice.PolicyHelper <appUid>
+ *
+ * It registers an Android "AudioPolicy" mix that captures every app's MICROPHONE recording
+ * (MIC / VOICE_COMMUNICATION / CAMCORDER / VOICE_RECOGNITION ...) except the MHX app itself,
+ * and feeds them the PCM that the app writes to this process' stdin (real mic + voice, mixed by the app).
+ * This works on Qualcomm / MediaTek / Exynos alike because it lives above the hardware.
+ *
+ * Everything touching hidden APIs is reflection, so one build runs on Android 10 .. 16.
+ * stdout protocol:  "LOG ..." diagnostics, then "READY <rate> <channels> <uidExcluded 0|1>" or "FAIL <reason>".
+ * When stdin closes (app died / disarmed) the policy is removed again, so the real mic is never left hijacked.
+ */
+object PolicyHelper {
+    private const val ROUTE_FLAG_LOOP_BACK = 2
+    private val PRESETS = intArrayOf(1, 5, 6, 7, 9, 10)   // MIC, CAMCORDER, VOICE_RECOGNITION, VOICE_COMMUNICATION, UNPROCESSED, VOICE_PERFORMANCE
+
+    private fun out(s: String) { println(s); System.out.flush() }
+    private fun why(t: Throwable): String {
+        var e: Throwable = t
+        var i = 0
+        while (e.cause != null && e.cause !== e && i++ < 8) e = e.cause!!
+        return e.javaClass.simpleName + ": " + (e.message ?: "")
+    }
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val uid = args.getOrNull(0)?.toIntOrNull() ?: -1
+        try { run(uid) } catch (t: Throwable) { out("FAIL " + why(t)) }
+        System.out.flush()
+        Runtime.getRuntime().halt(0)
+    }
+
+    // ---------------------------------------------------------------- context (same trick scrcpy uses on shell)
+    private fun fld(c: Class<*>, n: String) = c.getDeclaredField(n).also { it.isAccessible = true }
+
+    private fun systemContext(): Context {
+        try { Looper.prepareMainLooper() } catch (_: Throwable) {}
+        val atc = Class.forName("android.app.ActivityThread")
+        val ctor = atc.getDeclaredConstructor().also { it.isAccessible = true }
+        val at = ctor.newInstance()
+        try { fld(atc, "sCurrentActivityThread").set(null, at) } catch (t: Throwable) { out("LOG sCurrentActivityThread: " + why(t)) }
+        try { fld(atc, "mSystemThread").setBoolean(at, true) } catch (t: Throwable) { out("LOG mSystemThread: " + why(t)) }
+        try {   // a bound "app" so that AttributionSource / opPackageName is not null (needed on Android 12+)
+            val bd = Class.forName("android.app.ActivityThread\$AppBindData")
+            val bdc = bd.getDeclaredConstructor().also { it.isAccessible = true }
+            val data = bdc.newInstance()
+            val ai = ApplicationInfo(); ai.packageName = "com.android.shell"
+            fld(bd, "appInfo").set(data, ai)
+            fld(atc, "mBoundApplication").set(at, data)
+        } catch (t: Throwable) { out("LOG appBindData: " + why(t)) }
+        val ctx = atc.getDeclaredMethod("getSystemContext").also { it.isAccessible = true }.invoke(at) as Context
+        try {
+            val m = Class.forName("android.app.Instrumentation").getDeclaredMethod("newApplication", Class::class.java, Context::class.java)
+            val app = m.invoke(null, Application::class.java, ctx)
+            fld(atc, "mInitialApplication").set(at, app)
+        } catch (t: Throwable) { out("LOG initialApplication: " + why(t)) }
+        return ctx
+    }
+
+    private fun constInt(c: Class<*>, name: String, def: Int): Int =
+        try { fld(c, name).getInt(null) } catch (_: Throwable) { def }
+
+    // ---------------------------------------------------------------- policy
+    private class Built(val policy: Any, val mix: Any, val track: AudioTrack, val uidExcluded: Boolean)
+
+    private fun capturePreset(p: Int): AudioAttributes {
+        val b = AudioAttributes.Builder()
+        val m = AudioAttributes.Builder::class.java.declaredMethods.firstOrNull { it.name == "setInternalCapturePreset" }
+            ?: AudioAttributes.Builder::class.java.declaredMethods.firstOrNull { it.name == "setCapturePreset" }
+            ?: throw NoSuchMethodException("AudioAttributes.Builder.setCapturePreset")
+        m.isAccessible = true
+        m.invoke(b, p)
+        return b.build()
+    }
+
+    private fun build(ctx: Context, am: AudioManager, uid: Int, rate: Int, ch: Int, inMask: Boolean): Built {
+        val ruleCls = Class.forName("android.media.audiopolicy.AudioMixingRule")
+        val rbC = Class.forName("android.media.audiopolicy.AudioMixingRule\$Builder")
+        val rb = rbC.getDeclaredConstructor().newInstance()
+        val rulePreset = constInt(ruleCls, "RULE_MATCH_ATTRIBUTE_CAPTURE_PRESET", 2)
+        val ruleUid = constInt(ruleCls, "RULE_MATCH_UID", 4)
+
+        val addMix = rbC.methods.firstOrNull { it.name == "addMixRule" && it.parameterTypes.size == 2 }
+        val addRule = rbC.methods.firstOrNull { it.name == "addRule" && it.parameterTypes.size == 2 }
+        var added = 0
+        for (p in PRESETS) {
+            try {
+                val attrs = capturePreset(p)
+                if (addMix != null) addMix.invoke(rb, rulePreset, attrs) else addRule!!.invoke(rb, attrs, rulePreset)
+                added++
+            } catch (t: Throwable) { out("LOG preset $p skipped: " + why(t)) }
+        }
+        if (added == 0) throw IllegalStateException("no capture-preset rule could be added")
+
+        // keep the MHX app itself out of the mix, otherwise its own real-mic recording would be hijacked too
+        var excluded = false
+        if (uid >= 0) {
+            try {
+                val ex = rbC.methods.firstOrNull { it.name == "excludeMixRule" && it.parameterTypes.size == 2 }
+                if (ex != null) { ex.invoke(rb, ruleUid, uid); excluded = true }
+            } catch (t: Throwable) { out("LOG excludeMixRule: " + why(t)) }
+            if (!excluded) try {
+                addMix!!.invoke(rb, ruleUid or 0x8000, uid); excluded = true
+            } catch (t: Throwable) { out("LOG exclude uid fallback: " + why(t)) }
+        }
+        val rule = rbC.getMethod("build").invoke(rb)
+
+        val mask = if (inMask) (if (ch == 1) AudioFormat.CHANNEL_IN_MONO else AudioFormat.CHANNEL_IN_STEREO)
+                   else (if (ch == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO)
+        val fmt = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(mask).build()
+
+        val mixCls = Class.forName("android.media.audiopolicy.AudioMix")
+        val mbC = Class.forName("android.media.audiopolicy.AudioMix\$Builder")
+        val mb = mbC.getConstructor(ruleCls).newInstance(rule)
+        mbC.getMethod("setFormat", AudioFormat::class.java).invoke(mb, fmt)
+        mbC.getMethod("setRouteFlags", Int::class.javaPrimitiveType).invoke(mb, constInt(mixCls, "ROUTE_FLAG_LOOP_BACK", ROUTE_FLAG_LOOP_BACK))
+        val mix = mbC.getMethod("build").invoke(mb)!!
+
+        val polCls = Class.forName("android.media.audiopolicy.AudioPolicy")
+        val pbC = Class.forName("android.media.audiopolicy.AudioPolicy\$Builder")
+        val pb = pbC.getConstructor(Context::class.java).newInstance(ctx)
+        pbC.getMethod("addMix", mixCls).invoke(pb, mix)
+        val policy = pbC.getMethod("build").invoke(pb)!!
+
+        val reg = AudioManager::class.java.getMethod("registerAudioPolicy", polCls).invoke(am, policy) as Int
+        if (reg != 0) throw IllegalStateException("registerAudioPolicy returned $reg (permission MODIFY_AUDIO_ROUTING missing?)")
+        try {
+            val track = polCls.getMethod("createAudioTrackSource", mixCls).invoke(policy, mix) as AudioTrack
+            track.play()
+            return Built(policy, mix, track, excluded)
+        } catch (t: Throwable) {
+            unregister(am, policy)
+            throw t
+        }
+    }
+
+    private fun unregister(am: AudioManager, policy: Any) {
+        try {
+            val m = AudioManager::class.java.methods.firstOrNull { it.name == "unregisterAudioPolicyAsync" && it.parameterTypes.size == 1 }
+                ?: AudioManager::class.java.methods.firstOrNull { it.name == "unregisterAudioPolicy" && it.parameterTypes.size == 1 }
+            m?.invoke(am, policy)
+        } catch (_: Throwable) {}
+    }
+
+    private fun run(uid: Int) {
+        val t0 = System.currentTimeMillis()
+        val ctx = systemContext()
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        out("LOG sdk=" + Build.VERSION.SDK_INT + " device=" + Build.MANUFACTURER + " " + Build.MODEL + " hw=" + Build.HARDWARE + " uid=" + android.os.Process.myUid())
+
+        // (rate, channels, input-style mask?)  - tried in this order until one registers; every failure is logged for the diagnostic report
+        val tries = listOf(
+            Triple(48000, 1, true), Triple(48000, 1, false), Triple(48000, 2, true), Triple(48000, 2, false),
+            Triple(44100, 1, true), Triple(44100, 1, false), Triple(16000, 1, true), Triple(16000, 1, false)
+        )
+        var built: Built? = null
+        var rate = 48000; var ch = 1
+        for ((r, c, inMask) in tries) {
+            try {
+                built = build(ctx, am, uid, r, c, inMask)
+                rate = r; ch = c
+                out("LOG ok: rate=$r ch=$c " + (if (inMask) "IN" else "OUT") + " mask")
+                break
+            } catch (t: Throwable) {
+                out("LOG try rate=$r ch=$c " + (if (inMask) "IN" else "OUT") + " failed: " + why(t))
+                // a permission failure will not change with another format -> stop early
+                if (why(t).contains("MODIFY_AUDIO_ROUTING") || why(t).contains("SecurityException")) break
+            }
+        }
+        if (built == null) { out("FAIL no AudioPolicy configuration worked on this phone"); return }
+
+        out("READY $rate $ch " + (if (built.uidExcluded) 1 else 0) + " " + (System.currentTimeMillis() - t0))
+
+        val buf = ByteArray(rate / 50 * ch * 2)   // 20 ms
+        val inp = System.`in`
+        var werr = false
+        try {
+            while (true) {
+                var off = 0
+                while (off < buf.size) {
+                    val n = inp.read(buf, off, buf.size - off)
+                    if (n < 0) return
+                    off += n
+                }
+                val w = built.track.write(buf, 0, buf.size)
+                if (w < 0 && !werr) { werr = true; out("LOG track.write error $w") }
+            }
+        } finally {
+            try { built.track.stop() } catch (_: Throwable) {}
+            try { built.track.release() } catch (_: Throwable) {}
+            unregister(am, built.policy)
+        }
+    }
+}

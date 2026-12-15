@@ -50,6 +50,8 @@ object Inject {
     fun seEnabled(ctx: Context) = p(ctx).getBoolean("cfg_selinux", true)
     fun callModeEnabled(ctx: Context) = p(ctx).getBoolean("cfg_callmode", true)
     fun fallbackEnabled(ctx: Context) = p(ctx).getBoolean("cfg_fallback", true)
+    fun policyEnabled(ctx: Context) = p(ctx).getBoolean("cfg_policy", true)
+    fun disarm() { PolicyRoute.disarm() }
 
     private fun tpl(s: String, file: String = "") = s.replace("{tm}", tm).replace("{ctl}", ctl).replace("{n}", n.toString())
         .replace("{dev}", dev.toString()).replace("{card}", card.toString()).replace("{player}", player).replace("{file}", file)
@@ -149,6 +151,16 @@ echo NOTM
         }
         info = sb.toString()
         connected = true
+        // Route 1: AudioPolicy (works in Telegram / WhatsApp / games on any chipset). Route 2 = Incall_Music above. Route 3 = speaker.
+        if (policyEnabled(ctx)) {
+            PolicyRoute.muteMicWhilePlaying = micMuteEnabled(ctx)
+            val e = PolicyRoute.arm(ctx, m, true)
+            val line = if (e == null) PolicyRoute.summary() else {
+                val hint = if (e.contains("MODIFY_AUDIO_ROUTING") || e.contains("SecurityException")) " (Shizuku shell is not allowed here - use Root)" else ""
+                PolicyRoute.summary() + hint + " → " + (if (routes.isNotEmpty()) "Incall_Music" else "speaker") + " fallback"
+            }
+            info = info.lines().filter { !it.startsWith("⚠") || e != null }.joinToString("\n").trim() + "\n" + (if (e != null) "⚠ " else "") + line
+        }
         return "OK:$m"
     }
 
@@ -160,6 +172,8 @@ echo NOTM
         sb.append("Mode: ").append(mode).append(" • card=").append(card).append(" • player=").append(player).append(" • tinymix=").append(tm).append('\n')
         sb.append("Routes: ").append(if (routes.isEmpty()) "none" else routes.joinToString(" | ") { "${it.ctl}→dev${it.dev}" }).append("\n\n")
         sb.append(report.take(2500))
+        sb.append("\n\n##POLICY ").append(if (PolicyRoute.ready) "ready" else "not ready").append(" ").append(PolicyRoute.error).append('\n')
+        sb.append(PolicyRoute.log.toString().takeLast(3000))
         return sb.toString()
     }
 
@@ -213,6 +227,11 @@ echo NOTM
     /** Starts injecting the voice. Returns an error text, or null when it started. onEnd(err) is called when it finishes. */
     fun play(ctx: Context, v: Voice, onEnd: (String?) -> Unit): String? {
         if (!connected) return "Not connected"
+        if (policyEnabled(ctx)) {
+            PolicyRoute.muteMicWhilePlaying = micMuteEnabled(ctx)
+            if (!PolicyRoute.ready) PolicyRoute.arm(ctx, mode)          // helper died? start it again (rate-limited after a failure)
+            if (PolicyRoute.ready && PolicyRoute.inject(ctx, v, onEnd) == null) return null
+        }
         val (rate, ch) = fmtOf(ctx)
         val (remote, err) = pushFile(ctx, v, rate, ch)
         if (remote == null) return err ?: "Copy failed"
@@ -249,6 +268,7 @@ echo NOTM
     }
 
     fun stop(ctx: Context) {
+        PolicyRoute.stopVoice()
         val c = cur
         cur = null
         if (c != null) {
@@ -263,6 +283,6 @@ echo NOTM
 
     fun resetCfg(ctx: Context) {
         p(ctx).edit().remove("cfg_prep").remove("cfg_play").remove("cfg_stop").remove("cfg_fmt").remove("cfg_mutemic")
-            .remove("cfg_selinux").remove("cfg_callmode").remove("cfg_fallback").apply()
+            .remove("cfg_selinux").remove("cfg_callmode").remove("cfg_fallback").remove("cfg_policy").apply()
     }
 }
