@@ -11,9 +11,10 @@ import java.util.concurrent.TimeUnit
 /**
  * Route 1 (works for Telegram / WhatsApp / games, any chipset):
  *   [real mic + voice file] --mixed here--> stdin of PolicyHelper (root/Shizuku) --> AudioPolicy mix --> every app's microphone.
- * While armed the helper owns the "microphone" of other apps, so this class keeps feeding it the REAL mic as well,
- * otherwise the other person would hear silence between voices.
- * If the helper dies (or this app dies) the policy is removed by the system and the normal mic is back.
+ *
+ * AUTO mode (default): the helper process stays alive but the AudioPolicy is only registered while a voice is playing
+ * (+ a short tail). The rest of the time NO policy exists, so other apps hear your real microphone directly.
+ * ALWAYS mode (pref cfg_always): policy stays registered and the real mic is passed through by this class.
  */
 object PolicyRoute {
     @Volatile var ready = false
@@ -23,12 +24,18 @@ object PolicyRoute {
     @Volatile var uidExcluded = true
     @Volatile var armMs = 0L
     @Volatile var error = ""
+    @Volatile var always = false
+    @Volatile var muteMicWhilePlaying = true
     @Volatile private var lastFail = 0L
     @Volatile private var proc: Process? = null
-    @Volatile var muteMicWhilePlaying = true
+    @Volatile private var pumping = false
+    @Volatile private var actLatch: CountDownLatch? = null
+    @Volatile private var actErr = ""
     val log = StringBuffer()
 
+    private const val TAIL_MS = 500L
     private val lock = Any()
+    private val sess = Any()
     private val vl = Any()
     private var voice: ShortArray? = null
     private var vpos = 0
@@ -49,7 +56,7 @@ object PolicyRoute {
         log.setLength(0); error = ""
         val fail = { e: String -> error = e; lastFail = System.currentTimeMillis(); e }
         val apk = ctx.applicationInfo.sourceDir
-        val cmd = "CLASSPATH='$apk' exec app_process /system/bin com.mhx.voice.PolicyHelper ${android.os.Process.myUid()}"
+        val cmd = "CLASSPATH='$apk' exec app_process /system/bin com.mhx.voice.PolicyHelper ${android.os.Process.myUid()} ${if (always) "always" else "auto"}"
         val p = Priv.start(cmd, mode) ?: return fail("could not start the helper ($mode)")
         val latch = CountDownLatch(1)
         val res = arrayOf("")
@@ -64,19 +71,35 @@ object PolicyRoute {
                         ch = t.getOrNull(2)?.toIntOrNull() ?: 1
                         uidExcluded = t.getOrNull(3) != "0"
                         res[0] = "OK"; latch.countDown()
-                    } else if (l.startsWith("FAIL")) { res[0] = l; latch.countDown() }
+                    } else if (l.startsWith("FAIL2")) { actErr = l; actLatch?.countDown() }
+                    else if (l.startsWith("FAIL")) { res[0] = l; latch.countDown() }
+                    else if (l.startsWith("ACTIVE")) { actErr = ""; actLatch?.countDown() }
                 }
             } catch (_: Throwable) {}
             if (res[0].isEmpty()) res[0] = "helper exited: " + log.toString().trim().lines().lastOrNull().orEmpty().take(100)
             latch.countDown()
-            if (proc === p) { ready = false; proc = null }
-        }.start()
+            actErr = "helper exited"; actLatch?.countDown()
+            if (proc === p) { ready = false; proc = null; pumping = false }
+        }.also { it.isDaemon = true }.start()
         if (!latch.await(9, TimeUnit.SECONDS)) { try { p.destroy() } catch (_: Throwable) {}; return fail("helper timeout") }
         if (res[0] != "OK") { try { p.destroy() } catch (_: Throwable) {}; return fail(res[0]) }
         proc = p
         ready = true
         armMs = System.currentTimeMillis() - t0
+        if (always) { pumping = true; startPump(ctx, p) }
+        return null
+    }
+
+    /** AUTO mode: asks the helper to register the policy and starts feeding it. */
+    private fun beginSession(ctx: Context, p: Process): String? {
+        val l = CountDownLatch(1)
+        actErr = ""; actLatch = l
+        try { p.outputStream.write(1); p.outputStream.flush() } catch (t: Throwable) { return "helper pipe closed" }
+        if (!l.await(3, TimeUnit.SECONDS)) return "policy activation timeout"
+        if (actErr.isNotEmpty()) return actErr
+        pumping = true
         startPump(ctx, p)
+        try { Thread.sleep(150) } catch (_: Throwable) {}   // pre-roll: let the apps' recorders attach before the voice starts
         return null
     }
 
@@ -85,7 +108,7 @@ object PolicyRoute {
         Thread {
             val frames = r / 50
             val mic = ShortArray(frames)
-            val bytes = ByteArray(frames * c * 2)
+            val bytes = ByteArray(1 + frames * c * 2)       // [0] = tag 0 (PCM frame)
             var rec: AudioRecord? = null
             try {
                 if (ctx.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED && uidExcluded) {
@@ -98,6 +121,8 @@ object PolicyRoute {
             log.append("APP mic=").append(if (micOn) "on" else "off").append('\n')
             val os = p.outputStream
             var next = System.nanoTime()
+            var lastBusy = System.currentTimeMillis()
+            var broken = false
             try {
                 while (proc === p) {
                     var n = 0
@@ -111,13 +136,14 @@ object PolicyRoute {
                     var v: ShortArray?; var vp: Int
                     synchronized(vl) { v = voice; vp = vpos }
                     val cur = v
+                    if (cur != null) lastBusy = System.currentTimeMillis()
                     val muteMic = cur != null && muteMicWhilePlaying
                     var pos = vp
                     for (i in 0 until frames) {
                         var s = if (muteMic) 0 else mic[i].toInt()
                         if (cur != null && pos < cur.size) { s += cur[pos].toInt(); pos++ }
                         if (s > 32767) s = 32767 else if (s < -32768) s = -32768
-                        for (k in 0 until c) { val o = (i * c + k) * 2; bytes[o] = s.toByte(); bytes[o + 1] = (s shr 8).toByte() }
+                        for (k in 0 until c) { val o = 1 + (i * c + k) * 2; bytes[o] = s.toByte(); bytes[o + 1] = (s shr 8).toByte() }
                     }
                     var done = false
                     var cb: ((String?) -> Unit)? = null
@@ -129,26 +155,45 @@ object PolicyRoute {
                     }
                     os.write(bytes); os.flush()
                     if (done) try { cb?.invoke(null) } catch (_: Throwable) {}
+
+                    // AUTO mode: voice finished a moment ago -> remove the policy, the real mic works normally again
+                    if (!always && System.currentTimeMillis() - lastBusy > TAIL_MS) {
+                        var stop = false
+                        synchronized(sess) {
+                            synchronized(vl) { if (voice == null) stop = true }
+                            if (stop) { try { os.write(2); os.flush() } catch (_: Throwable) {}; pumping = false }
+                        }
+                        if (stop) break
+                    }
                 }
             } catch (t: Throwable) {
+                broken = true
                 log.append("APP pump stopped: ").append(t.javaClass.simpleName).append('\n')
             } finally {
                 try { rec?.stop() } catch (_: Throwable) {}
                 try { rec?.release() } catch (_: Throwable) {}
                 micOn = false
-                if (proc === p) { ready = false; proc = null }
+                if (broken && proc === p) { ready = false; proc = null }
+                if (broken || always) pumping = false
             }
         }.also { it.isDaemon = true; it.name = "mhx-pump" }.start()
     }
 
     /** Starts mixing the voice into the microphone. Returns an error text or null. onEnd(null) when it finished by itself. */
     fun inject(ctx: Context, v: Voice, onEnd: (String?) -> Unit): String? {
-        if (!ready) return "AudioPolicy route is not active"
+        val p = proc
+        if (!ready || p == null) return "AudioPolicy route is not active"
         return try {
             val f = VoiceStore.wav(ctx, v.id)
             val key = v.id + "_" + rate + "_" + f.lastModified()
             val pcm = synchronized(cache) { cache.getOrPut(key) { Wav.convert(Wav.read(f), rate, 1) } }
-            synchronized(vl) { voice = null; vpos = 0; vEnd = onEnd; voice = pcm }
+            synchronized(sess) {
+                if (!always && !pumping) {
+                    val e = beginSession(ctx, p)
+                    if (e != null) return e
+                }
+                synchronized(vl) { voice = null; vpos = 0; vEnd = onEnd; voice = pcm }
+            }
             null
         } catch (t: Throwable) { "Voice load failed: " + (t.message ?: t.javaClass.simpleName) }
     }
@@ -158,12 +203,12 @@ object PolicyRoute {
     fun disarm() {
         stopVoice()
         val p = proc
-        proc = null; ready = false
+        proc = null; ready = false; pumping = false
         try { p?.outputStream?.close() } catch (_: Throwable) {}   // helper sees EOF -> removes the policy and exits
         try { p?.destroy() } catch (_: Throwable) {}
     }
 
     fun summary(): String =
-        if (ready) "Mic route: AudioPolicy ✓ ($rate Hz, $ch ch, ${armMs} ms" + (if (micOn) ", real mic mixed" else ", real mic OFF") + ")"
+        if (ready) "Mic route: AudioPolicy ✓ ($rate Hz, $ch ch, ${armMs} ms, " + (if (always) "always on" else "only while a voice plays") + ")"
         else "AudioPolicy unavailable: " + error.take(110)
 }

@@ -38,7 +38,8 @@ object PolicyHelper {
     @JvmStatic
     fun main(args: Array<String>) {
         val uid = args.getOrNull(0)?.toIntOrNull() ?: -1
-        try { run(uid) } catch (t: Throwable) { out("FAIL " + why(t)) }
+        val always = args.getOrNull(1) == "always"
+        try { run(uid, always) } catch (t: Throwable) { out("FAIL " + why(t)) }
         System.out.flush()
         Runtime.getRuntime().halt(0)
     }
@@ -155,7 +156,7 @@ object PolicyHelper {
         } catch (_: Throwable) {}
     }
 
-    private fun run(uid: Int) {
+    private fun run(uid: Int, always: Boolean) {
         val t0 = System.currentTimeMillis()
         val ctx = systemContext()
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -167,11 +168,11 @@ object PolicyHelper {
             Triple(44100, 1, true), Triple(44100, 1, false), Triple(16000, 1, true), Triple(16000, 1, false)
         )
         var built: Built? = null
-        var rate = 48000; var ch = 1
+        var rate = 48000; var ch = 1; var inM = true
         for ((r, c, inMask) in tries) {
             try {
                 built = build(ctx, am, uid, r, c, inMask)
-                rate = r; ch = c
+                rate = r; ch = c; inM = inMask
                 out("LOG ok: rate=$r ch=$c " + (if (inMask) "IN" else "OUT") + " mask")
                 break
             } catch (t: Throwable) {
@@ -182,26 +183,52 @@ object PolicyHelper {
         }
         if (built == null) { out("FAIL no AudioPolicy configuration worked on this phone"); return }
 
-        out("READY $rate $ch " + (if (built.uidExcluded) 1 else 0) + " " + (System.currentTimeMillis() - t0))
+        var cur: Built? = built
+        fun release() {
+            val b = cur ?: return
+            cur = null
+            try { b.track.stop() } catch (_: Throwable) {}
+            try { b.track.release() } catch (_: Throwable) {}
+            unregister(am, b.policy)
+        }
+        // "auto": the policy only exists while the app asks for it (voice playing) -> the normal mic works the rest of the time
+        val excl = built.uidExcluded
+        if (!always) release()
+        out("READY $rate $ch " + (if (excl) 1 else 0) + " " + (System.currentTimeMillis() - t0))
 
-        val buf = ByteArray(rate / 50 * ch * 2)   // 20 ms
+        // stdin protocol, one tag byte each:  0 = a 20 ms PCM frame follows | 1 = activate policy | 2 = deactivate policy
+        val buf = ByteArray(rate / 50 * ch * 2)
         val inp = System.`in`
         var werr = false
         try {
             while (true) {
-                var off = 0
-                while (off < buf.size) {
-                    val n = inp.read(buf, off, buf.size - off)
-                    if (n < 0) return
-                    off += n
+                val tag = inp.read()
+                if (tag < 0) return
+                when (tag) {
+                    0 -> {
+                        var off = 0
+                        while (off < buf.size) {
+                            val n = inp.read(buf, off, buf.size - off)
+                            if (n < 0) return
+                            off += n
+                        }
+                        val b = cur
+                        if (b != null) {
+                            val w = b.track.write(buf, 0, buf.size)
+                            if (w < 0 && !werr) { werr = true; out("LOG track.write error $w") }
+                        }
+                    }
+                    1 -> {
+                        if (cur == null) {
+                            try { cur = build(ctx, am, uid, rate, ch, inM); out("ACTIVE") }
+                            catch (t: Throwable) { out("FAIL2 " + why(t)) }
+                        } else out("ACTIVE")
+                    }
+                    2 -> { release(); out("IDLE") }
                 }
-                val w = built.track.write(buf, 0, buf.size)
-                if (w < 0 && !werr) { werr = true; out("LOG track.write error $w") }
             }
         } finally {
-            try { built.track.stop() } catch (_: Throwable) {}
-            try { built.track.release() } catch (_: Throwable) {}
-            unregister(am, built.policy)
+            release()
         }
     }
 }

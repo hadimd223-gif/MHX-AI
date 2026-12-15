@@ -51,6 +51,7 @@ object Inject {
     fun callModeEnabled(ctx: Context) = p(ctx).getBoolean("cfg_callmode", true)
     fun fallbackEnabled(ctx: Context) = p(ctx).getBoolean("cfg_fallback", true)
     fun policyEnabled(ctx: Context) = p(ctx).getBoolean("cfg_policy", true)
+    fun alwaysOn(ctx: Context) = p(ctx).getBoolean("cfg_always", false)
     fun disarm() { PolicyRoute.disarm() }
 
     private fun tpl(s: String, file: String = "") = s.replace("{tm}", tm).replace("{ctl}", ctl).replace("{n}", n.toString())
@@ -154,6 +155,7 @@ echo NOTM
         // Route 1: AudioPolicy (works in Telegram / WhatsApp / games on any chipset). Route 2 = Incall_Music above. Route 3 = speaker.
         if (policyEnabled(ctx)) {
             PolicyRoute.muteMicWhilePlaying = micMuteEnabled(ctx)
+            if (PolicyRoute.always != alwaysOn(ctx)) { PolicyRoute.disarm(); PolicyRoute.always = alwaysOn(ctx) }
             val e = PolicyRoute.arm(ctx, m, true)
             val line = if (e == null) PolicyRoute.summary() else {
                 val hint = if (e.contains("MODIFY_AUDIO_ROUTING") || e.contains("SecurityException")) " (Shizuku shell is not allowed here - use Root)" else ""
@@ -283,6 +285,6 @@ echo NOTM
 
     fun resetCfg(ctx: Context) {
         p(ctx).edit().remove("cfg_prep").remove("cfg_play").remove("cfg_stop").remove("cfg_fmt").remove("cfg_mutemic")
-            .remove("cfg_selinux").remove("cfg_callmode").remove("cfg_fallback").remove("cfg_policy").apply()
+            .remove("cfg_selinux").remove("cfg_callmode").remove("cfg_fallback").remove("cfg_policy").remove("cfg_always").apply()
     }
 }
