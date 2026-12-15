@@ -43,7 +43,9 @@ object Engine {
                 ended(g, "inject")
                 fire()
             }
+            if (gen != g) return@Thread                      // stop was pressed before this thread even started
             val err = try { Inject.play(ctx, v) { e -> if (e != null) fallback(e) else ended(g, "inject") } } catch (t: Throwable) { t.message ?: "error" }
+            if (gen != g) { try { Inject.stop(ctx) } catch (_: Throwable) {}; return@Thread }   // stop was pressed while it was starting
             if (err != null) fallback(err)
         }.start()
         fire()

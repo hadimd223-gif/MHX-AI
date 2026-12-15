@@ -31,6 +31,8 @@ object PolicyRoute {
     @Volatile private var pumping = false
     @Volatile private var actLatch: CountDownLatch? = null
     @Volatile private var actErr = ""
+    @Volatile private var stopGen = 0      // bumped by every stop; a start that began before a stop must not play
+    @Volatile private var cutNow = false   // stop pressed -> remove the policy immediately (no 0.5 s tail)
     val log = StringBuffer()
 
     private const val TAIL_MS = 500L
@@ -157,7 +159,7 @@ object PolicyRoute {
                     if (done) try { cb?.invoke(null) } catch (_: Throwable) {}
 
                     // AUTO mode: voice finished a moment ago -> remove the policy, the real mic works normally again
-                    if (!always && System.currentTimeMillis() - lastBusy > TAIL_MS) {
+                    if (!always && (cutNow || System.currentTimeMillis() - lastBusy > TAIL_MS)) {
                         var stop = false
                         synchronized(sess) {
                             synchronized(vl) { if (voice == null) stop = true }
@@ -187,18 +189,26 @@ object PolicyRoute {
             val f = VoiceStore.wav(ctx, v.id)
             val key = v.id + "_" + rate + "_" + f.lastModified()
             val pcm = synchronized(cache) { cache.getOrPut(key) { Wav.convert(Wav.read(f), rate, 1) } }
+            val g = stopGen
             synchronized(sess) {
                 if (!always && !pumping) {
                     val e = beginSession(ctx, p)
                     if (e != null) return e
                 }
+                // the user pressed stop while the policy was still being switched on -> do NOT start the voice
+                if (stopGen != g) { cutNow = true; return null }
                 synchronized(vl) { voice = null; vpos = 0; vEnd = onEnd; voice = pcm }
+                cutNow = false
             }
             null
         } catch (t: Throwable) { "Voice load failed: " + (t.message ?: t.javaClass.simpleName) }
     }
 
-    fun stopVoice() { synchronized(vl) { voice = null; vEnd = null; vpos = 0 } }
+    fun stopVoice() {
+        stopGen++
+        synchronized(vl) { voice = null; vEnd = null; vpos = 0 }
+        if (!always) cutNow = true
+    }
 
     fun disarm() {
         stopVoice()
