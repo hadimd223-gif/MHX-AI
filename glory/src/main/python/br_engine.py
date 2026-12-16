@@ -40,8 +40,15 @@ try:
     import JXETeam_pb2 as JXE_XT
     import JXEFF_pb2 as JXE_X
 except ImportError:
-    import JXE_XT
-    import JXE_X
+    # the JXE_* files are not in the app: the same messages ship as ZX*/thunderFF_pb2
+    try:
+        import ZXTeam_pb2 as JXE_XT
+    except ImportError:
+        JXE_XT = None
+    try:
+        import ZXFF_pb2 as JXE_X
+    except ImportError:
+        import thunderFF_pb2 as JXE_X
 import thunderFF_pb2
 try:
     import reqClan_pb2
