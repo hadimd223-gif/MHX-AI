@@ -46,3 +46,30 @@ jobs:
         with:
           name: MHX-VOICE-apk
           path: voice/build/outputs/apk/release/*.apk
+
+  panel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply version
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then V="$(tr -d ' \r\n' < VERSION.txt)"; fi
+          V="${V#v}"
+          IFS=. read -r A B C <<< "$V"; CODE=$(( ${A:-0}*1000000 + ${B:-0}*1000 + ${C:-0} ))
+          sed -i -E "s/versionCode = [0-9]+/versionCode = $CODE/; s/versionName = \"[^\"]*\"/versionName = \"$V\"/" panel/android/app/build.gradle.kts
+      - name: Add Firebase config (from repository secret)
+        env:
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GS" ]; then printf '%s' "$GS" > panel/android/app/google-services.json
+          else echo "::warning::GOOGLE_SERVICES_JSON secret not set - MHX PANEL license check will not work"; fi
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.9 }
+      - run: gradle -p panel/android assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MHX-PANEL-apk
+          path: panel/android/app/build/outputs/apk/debug/*.apk

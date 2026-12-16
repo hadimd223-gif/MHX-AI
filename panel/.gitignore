@@ -1,0 +1,9 @@
+**/build/
+**/.gradle/
+functions/node_modules/
+functions/lib/
+admin/firebase-config.js
+android/app/google-services.json
+*.jks
+*.keystore
+.env

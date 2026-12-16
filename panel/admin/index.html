@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MHX PANEL — Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">MHX</span><div><b>MHX PANEL</b><small>CONTROL CENTER</small></div></div>
+    <nav>
+      <button class="nav active" data-tab="overview">Overview</button>
+      <button class="nav" data-tab="licenses">License keys</button>
+      <button class="nav" data-tab="buttons">Floating buttons</button>
+      <button class="nav" data-tab="packages">Buy packages</button>
+      <button class="nav" data-tab="settings">Settings & links</button>
+      <button class="nav" data-tab="updates">App updates</button>
+    </nav>
+    <button id="signout" class="ghost hidden">Sign out</button>
+  </aside>
+  <main>
+    <header><div><p class="eyebrow">CLOUD ADMINISTRATION</p><h1 id="pageTitle">Overview</h1></div><div class="status"><i></i><span id="connection">Not connected</span></div></header>
+    <section id="login" class="panel login">
+      <h2>Admin sign in</h2><p>Use a Firebase account with the admin custom claim.</p>
+      <input id="email" type="email" placeholder="Email address"><input id="password" type="password" placeholder="Password">
+      <button id="loginBtn" class="primary">Sign in</button><p id="loginMessage" class="muted"></p>
+    </section>
+    <section id="app" class="hidden">
+      <section class="tab" id="overview">
+        <div class="stats"><article class="panel"><small>Active licenses</small><strong id="activeCount">—</strong></article><article class="panel"><small>Configured buttons</small><strong id="buttonCount">—</strong></article><article class="panel"><small>Packages</small><strong id="packageCount">—</strong></article></div>
+        <div class="panel row"><div><h2>Global maintenance</h2><p class="muted">Blocks new license activation while enabled.</p></div><label class="switch"><input id="maintenance" type="checkbox"><span></span></label></div>
+        <div class="panel"><h2>System status</h2><p id="maintStatus" class="muted">Loading configuration…</p></div>
+      </section>
+      <section class="tab hidden" id="licenses">
+        <div class="panel"><h2>Create license</h2><div class="formgrid">
+          <label>Tier<select id="keyTier"><option>basic</option><option>medium</option><option>advance</option></select></label>
+          <label>Validity (days)<input id="keyDays" type="number" min="1" max="3650" value="7"></label>
+          <label class="check"><input id="masterKey" type="checkbox"> Master key (no expiry)</label>
+        </div><button id="createKey" class="primary">Generate key</button><div id="newKey" class="result"></div></div>
+        <div class="panel"><h2>License records</h2><div id="licenseList" class="list muted">Sign in to load licenses.</div></div>
+      </section>
+      <section class="tab hidden" id="buttons">
+        <div class="panel"><h2>Create / update floating button</h2><div class="formgrid">
+          <label>Button ID<input id="buttonId" placeholder="feature_alpha"></label><label>Title<input id="buttonTitle" placeholder="Managed file A"></label>
+          <label>Tier<select id="buttonTier"><option>basic</option><option>medium</option><option>advance</option></select></label>
+          <label>Storage path<input id="storagePath" placeholder="managed-files/file.bin"></label>
+          <label>Target relative path<input id="targetPath" placeholder="profiles/file.bin"></label>
+          <label>SHA-256<input id="fileHash" placeholder="64-character checksum"></label>
+          <label>Auto restore (seconds)<input id="restoreSeconds" type="number" min="0" max="86400" value="0"></label>
+          <label class="check"><input id="buttonEnabled" type="checkbox" checked> Enabled</label>
+        </div><button id="saveButton" class="primary">Save button</button><p id="buttonMessage" class="muted"></p></div>
+        <div class="panel"><h2>Existing buttons</h2><div id="buttonList" class="list muted">No data loaded.</div></div>
+      </section>
+      <section class="tab hidden" id="packages">
+        <div class="panel"><h2>Pricing package</h2><div class="formgrid">
+          <label>Package ID<input id="packageId" placeholder="days_7"></label><label>Title<input id="packageTitle" placeholder="7 Days"></label>
+          <label>Days<input id="packageDays" type="number" min="1" value="7"></label><label>Price<input id="packagePrice" placeholder="৳100"></label>
+          <label>Description<input id="packageDescription" placeholder="7-day access"></label><label class="check"><input id="packageEnabled" type="checkbox" checked> Enabled</label>
+        </div><button id="savePackage" class="primary">Save package</button><p id="packageMessage" class="muted"></p></div>
+        <div class="panel"><h2>Current packages</h2><div id="packageList" class="list muted"></div></div>
+      </section>
+      <section class="tab hidden" id="settings">
+        <div class="panel"><h2>Public configuration</h2>
+          <label>Free key shortener URL<input id="shortenerUrl" placeholder="https://..."></label>
+          <label>Support Telegram URL<input id="telegramUrl" placeholder="https://t.me/..."></label>
+          <label>Official website<input id="websiteUrl" placeholder="https://..."></label>
+          <label>Telegram channel<input id="channelUrl" placeholder="https://t.me/..."></label>
+          <button id="saveSettings" class="primary">Save settings</button><p id="settingsMessage" class="muted"></p>
+        </div>
+      </section>
+      <section class="tab hidden" id="updates">
+        <div class="panel"><h2>Publish app version</h2><div class="formgrid">
+          <label>Version code<input id="versionCode" type="number" min="1"></label><label>Version name<input id="versionName" placeholder="1.1.0"></label>
+          <label>Minimum supported<input id="minimumVersion" type="number" min="1" value="1"></label><label>APK HTTPS URL<input id="apkUrl" placeholder="https://.../app.apk"></label>
+          <label>APK SHA-256<input id="apkHash" placeholder="64-character checksum"></label><label>Changelog<input id="changelog" placeholder="What's new"></label>
+        </div><button id="publishVersion" class="primary">Publish version</button><p id="updateMessage" class="muted"></p></div>
+      </section>
+    </section>
+  </main>
+</div>
+<script type="module" src="app.js"></script>
+</body></html>
