@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version for ALL apps (MHX AI, GLORY BOT, Keyboard, M H X VOICE), e.g. 10 or 10.1"
+        description: "Version for ALL apps (MHX AI, GLORY BOT, Keyboard, M H X VOICE, MHX PANEL), e.g. 10 or 10.1"
         required: false
         default: ""
 jobs:
@@ -19,17 +19,17 @@ jobs:
           echo "Building version $V"
           echo "v$V" > VERSION.txt
           IFS=. read -r A B C <<< "$V"; CODE=$(( ${A:-0}*1000000 + ${B:-0}*1000 + ${C:-0} ))
-          for f in app/build.gradle glory/build.gradle keyboard/build.gradle voice/build.gradle; do
+          for f in app/build.gradle glory/build.gradle keyboard/build.gradle voice/build.gradle panel/build.gradle panel/build.gradle; do
             sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$V\"/" "$f"
           done
-          grep -n "versionCode\|versionName" app/build.gradle glory/build.gradle keyboard/build.gradle voice/build.gradle
+          grep -n "versionCode\|versionName" app/build.gradle glory/build.gradle keyboard/build.gradle voice/build.gradle panel/build.gradle
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }   # Chaquopy needs a build-time Python to download the bundled modules
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
-      - run: gradle assembleDebug :glory:assembleRelease :voice:assembleRelease --no-daemon
+      - run: gradle assembleDebug :glory:assembleRelease :voice:assembleRelease :panel:assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: MHX-AI-android-apk
@@ -47,29 +47,7 @@ jobs:
           name: MHX-VOICE-apk
           path: voice/build/outputs/apk/release/*.apk
 
-  panel:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Apply version
-        run: |
-          V="${{ github.event.inputs.version }}"
-          if [ -z "$V" ]; then V="$(tr -d ' \r\n' < VERSION.txt)"; fi
-          V="${V#v}"
-          IFS=. read -r A B C <<< "$V"; CODE=$(( ${A:-0}*1000000 + ${B:-0}*1000 + ${C:-0} ))
-          sed -i -E "s/versionCode = [0-9]+/versionCode = $CODE/; s/versionName = \"[^\"]*\"/versionName = \"$V\"/" panel/android/app/build.gradle.kts
-      - name: Add Firebase config (from repository secret)
-        env:
-          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -n "$GS" ]; then printf '%s' "$GS" > panel/android/app/google-services.json
-          else echo "::warning::GOOGLE_SERVICES_JSON secret not set - MHX PANEL license check will not work"; fi
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: 8.9 }
-      - run: gradle -p panel/android assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: MHX-PANEL-apk
-          path: panel/android/app/build/outputs/apk/debug/*.apk
+          path: panel/build/outputs/apk/release/*.apk
