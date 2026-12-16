@@ -2617,6 +2617,233 @@ class _MatchUDPProtocol(asyncio.DatagramProtocol):
     def error_received(self, exc):
         self.on_err(exc)
 
+# =========================== APP SUPPORT (main.py / runner.py use these) ===========================
+# ---- match statistics (one squad = ONE match, however many bots are in it) ----
+STAT_SEARCHES = [0]          # squad leader pressed "start match"
+STAT_FOUND = set()           # distinct match rooms that really started
+STAT_DONE = set()            # distinct match rooms that ended
+_STAT_ROOMS = {}             # room code -> [match id, last seen]
+
+def stat_found(code):
+    """A squad can get the same room/team code again for its NEXT match, so the code alone is not unique:
+    packets within 20 s are one match, a later one with the same code is a new match."""
+    code, now = str(code), time.time()
+    r = _STAT_ROOMS.get(code)
+    if not r or now - r[1] > 20:
+        r = _STAT_ROOMS[code] = ["%s#%d" % (code, len(STAT_FOUND) + 1), now]
+        STAT_FOUND.add(r[0])
+    r[1] = now
+    return r[0]
+
+def stats_reset():
+    _STAT_ROOMS.clear()
+    STAT_SEARCHES[0] = 0
+    STAT_FOUND.clear()
+    STAT_DONE.clear()
+
+def stats_snapshot():
+    f, d = len(STAT_FOUND), len(STAT_DONE & STAT_FOUND)
+    return {"searches": STAT_SEARCHES[0], "matches": f, "done": d, "live": max(0, f - d)}
+
+# ---- background match registry: matches keep running while a bot goes offline / reconnects ----
+_BG_MATCHES: set = set()
+
+def spawn_bg_match(coro) -> "asyncio.Task":
+    t = asyncio.create_task(coro)
+    _BG_MATCHES.add(t)
+    t.add_done_callback(_BG_MATCHES.discard)
+    return t
+
+_FD_SOFT_LIMIT = 0
+
+def _raise_fd_limit():
+    global _FD_SOFT_LIMIT
+    try:
+        import resource
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        target = hard if hard != resource.RLIM_INFINITY else 65535
+        target = min(target, 65535)
+        if soft < target:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
+        _FD_SOFT_LIMIT = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+    except Exception:
+        _FD_SOFT_LIMIT = 0
+
+def _fd_count() -> int:
+    try: return len(os.listdir("/proc/self/fd"))
+    except Exception: return -1
+
+def health_snapshot() -> str:
+    try: tasks = len(asyncio.all_tasks())
+    except Exception: tasks = -1
+    return f"live_matches={len(_BG_MATCHES)} open_fds={_fd_count()}/{_FD_SOFT_LIMIT or '?'} asyncio_tasks={tasks}"
+
+_raise_fd_limit()
+
+def cancel_all_bg_matches():
+    for t in list(_BG_MATCHES):
+        if not t.done():
+            t.cancel()
+
+
+GETLOGINDATA_GATEWAY_URL = "https://get-login-data-zx-omega.vercel.app/getlogindata"
+
+
+def _parse_gateway_account_obj(raw: dict, uid: str, password: str, region_hint: str = "BD") -> Optional[Any]:
+    if not isinstance(raw, dict):
+        return None
+    err_s = str(raw.get("error") or raw.get("message") or raw.get("msg") or "").lower()
+    if raw.get("banned") is True or any(w in err_s for w in ("ban", "suspend", "frozen", "protection bypass")):
+        return "BANNED"
+    d = raw.get("data") if isinstance(raw.get("data"), dict) else raw
+    if isinstance(d.get("result"), dict):
+        d = d["result"]
+    elif isinstance(d.get("login_data"), dict):
+        merged = dict(d)
+        merged.update(d["login_data"])
+        d = merged
+
+    jwt_tok = d.get("token") or d.get("jwt") or d.get("jwt_token") or d.get("bearer_token")
+    if not jwt_tok or not isinstance(jwt_tok, str) or len(jwt_tok) < 20:
+        return None
+
+    acc_id = d.get("account_id") or d.get("acc_id") or d.get("game_uid") or d.get("external_id")
+    if not acc_id:
+        try:
+            pb_part = jwt_tok.split(".")[1]
+            dj = json.loads(base64.urlsafe_b64decode(pb_part + "=" * (-len(pb_part) % 4)))
+            acc_id = dj.get("account_id") or dj.get("external_id") or dj.get("uid")
+        except Exception:
+            acc_id = uid
+    acc_id = str(acc_id or uid)
+
+    def _to_16_bytes(val, fallback):
+        if isinstance(val, (bytes, bytearray)) and len(val) == 16:
+            return bytes(val)
+        if isinstance(val, str) and val:
+            try:
+                b = bytes.fromhex(val)
+                if len(b) == 16:
+                    return b
+            except Exception:
+                pass
+            if len(val) == 16:
+                return val.encode("latin1")
+        return fallback
+
+    ak = _to_16_bytes(d.get("aes_ak") or d.get("aes_key") or d.get("key"), AES_KEY)
+    iv = _to_16_bytes(d.get("iv_i") or d.get("aes_iv") or d.get("iv"), AES_IV)
+
+    srv_url = str(d.get("server_url") or d.get("url") or d.get("client_url") or "https://clientbp.ppmainecoonghj.com").strip()
+    if srv_url and not srv_url.startswith(("http://", "https://")):
+        srv_url = "https://" + srv_url
+
+    func_addrs = str(d.get("functional_addrs") or d.get("gateway") or d.get("ip_port") or d.get("ip") or "202.81.106.94:39699").strip()
+    if func_addrs and ":" not in func_addrs:
+        func_addrs = f"{func_addrs}:39699"
+    info_addrs = str(d.get("informational_addrs") or d.get("chat_addrs") or "202.81.106.13:39801").strip()
+
+    try:
+        lvl = int(d.get("level") or 2)
+    except Exception:
+        lvl = 2
+    try:
+        exp_v = int(d.get("exp") or 48)
+    except Exception:
+        exp_v = 48
+    try:
+        likes_v = int(d.get("likes") or 0)
+    except Exception:
+        likes_v = 0
+    try:
+        st_v = int(d.get("server_time") or d.get("timestamp") or time.time())
+    except Exception:
+        st_v = int(time.time())
+
+    nick = str(d.get("nickname") or d.get("name") or f"ZX_{str(uid)[-4:]}")
+    reg = str(d.get("region") or d.get("lock_region") or region_hint or "BD").upper()
+
+    return {
+        "uid": str(uid),
+        "password": str(password),
+        "account_id": int(acc_id) if acc_id.isdigit() else acc_id,
+        "nickname": nick,
+        "region": reg,
+        "level": lvl,
+        "exp": exp_v,
+        "likes": likes_v,
+        "open_id": str(d.get("open_id") or ""),
+        "access_token": str(d.get("access_token") or jwt_tok[:32]),
+        "platform": str(d.get("platform") or "4"),
+        "token": jwt_tok,
+        "server_time": st_v,
+        "aes_ak": ak,
+        "iv_i": iv,
+        "functional_addrs": func_addrs,
+        "informational_addrs": info_addrs,
+        "release_version": str(d.get("release_version") or "OB55"),
+        "client_version": str(d.get("client_version") or "1.132.21"),
+        "server_url": srv_url,
+        "login_host": str(d.get("login_host") or "https://loginbp.ppmainecoonghj.com/"),
+        "login_payload_data": b"",
+        "auth_type": "guest",
+        "auth_uid": str(uid),
+        "auth_password": str(password),
+    }
+
+
+async def fetch_getlogindata_gateway_batch(accounts: list, region_hint: str = "BD") -> Dict[str, Any]:
+    results_map: Dict[str, Any] = {}
+    if not accounts:
+        return results_map
+    payload_list = []
+    pwd_map: Dict[str, str] = {}
+    for a in accounts:
+        if not isinstance(a, dict):
+            continue
+        u = str(a.get("uid") or "").strip()
+        p = str(a.get("password") or a.get("pass") or "").strip()
+        if u and p:
+            payload_list.append({"uid": u, "pass": p})
+            pwd_map[u] = p
+    if not payload_list:
+        return results_map
+    try:
+        r = await client.post(
+            GETLOGINDATA_GATEWAY_URL,
+            json={"accounts": payload_list},
+            timeout=25.0,
+        )
+        if r.status_code == 200:
+            j = r.json()
+            items = []
+            if isinstance(j, list):
+                items = j
+            elif isinstance(j, dict):
+                for key in ("results", "accounts", "data", "items"):
+                    if isinstance(j.get(key), list):
+                        items = j[key]
+                        break
+                if not items and (j.get("uid") or j.get("token") or j.get("jwt") or j.get("jwt_token")):
+                    items = [j]
+            for idx, item in enumerate(items):
+                if not isinstance(item, dict):
+                    continue
+                u_item = str(item.get("uid") or (item.get("data", {}).get("uid") if isinstance(item.get("data"), dict) else "") or (payload_list[idx]["uid"] if idx < len(payload_list) else "")).strip()
+                p_item = pwd_map.get(u_item) or str(item.get("pass") or item.get("password") or "")
+                if not u_item:
+                    continue
+                parsed = _parse_gateway_account_obj(item, u_item, p_item, region_hint=region_hint)
+                if parsed:
+                    results_map[u_item] = parsed
+                    if isinstance(parsed, dict):
+                        _register_credentials(parsed)
+                        cache_set(u_item, parsed)
+    except Exception:
+        pass
+    return results_map
+
+
 async def play_game(server_ip_port, thunder, sharma, udp_key, match_code, account_id, player_region, client_version, key, iv, match_index, on_match_complete=None, bot_uid=None):
     global _LIVE_UDP_GAMES
     _LIVE_UDP_GAMES += 1
@@ -2822,6 +3049,11 @@ async def play_game(server_ip_port, thunder, sharma, udp_key, match_code, accoun
         return f'match #{match_index} error'
     finally:
         _LIVE_UDP_GAMES = max(0, _LIVE_UDP_GAMES - 1)
+        try:
+            _r = _STAT_ROOMS.get(str(match_code))
+            if _r: STAT_DONE.add(_r[0])
+        except Exception:
+            pass
         if completed:
             try:
                 bot_state.increment_match(stat_uid)
@@ -3547,6 +3779,7 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                             _writer_ref['w'].write(sm)
                             await _writer_ref['w'].drain()
                             last_start_sent_at = time.time()
+                            STAT_SEARCHES[0] += 1
                             now_s = asyncio.get_running_loop().time()
                             if _search_started_at['t'] is None:
                                 _search_started_at['t'] = now_s
@@ -3968,11 +4201,13 @@ async def functional_battle_royale(addrs, starter_packet, account_region, client
                                 tag = 'BATTLE_ROYALE'
                                 thunder, sharma = await build_match_startup_packets(token, udp_key, match_code, effective, block_val or 0, server_ip=server_ip_port, region=account_region, client_version=client_version, access_token=acc_tok, mode_id=mid, map_id=mp)
                                 match_index = await _inc_match(uid_str)
+                                try: stat_found(match_code)
+                                except Exception: pass
                                 try:
                                     bot_state.increment_match_started()
                                 except Exception:
                                     pass
-                                new_match = asyncio.create_task(play_game(server_ip_port, thunder, sharma, udp_key, match_code, effective, current_search_region, client_version, current_key, current_iv, match_index=match_index, on_match_complete=trigger_post_match_refresh, bot_uid=uid_str))
+                                new_match = spawn_bg_match(play_game(server_ip_port, thunder, sharma, udp_key, match_code, effective, current_search_region, client_version, current_key, current_iv, match_index=match_index, on_match_complete=trigger_post_match_refresh, bot_uid=uid_str))
                                 register_match_task(uid_str, new_match)
                                 if current_account_data and current_account_data.get('auth_uid'):
                                     register_match_task(str(current_account_data['auth_uid']), new_match)
