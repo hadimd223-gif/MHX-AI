@@ -26,6 +26,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,7 +94,42 @@ class MainActivity : Activity() {
         try { Update.check(this, getString(R.string.server_url)) { web.visibility = View.INVISIBLE } } catch (_: Throwable) {}
     }
 
-    override fun onResume() { super.onResume(); js("window.__resume&&window.__resume()") }
+    override fun onResume() {
+        super.onResume(); js("window.__resume&&window.__resume()")
+        if (claiming) { ui.removeCallbacks(claimTick); ui.post(claimTick) }     // back from Chrome: ask for the key at once
+    }
+
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        setIntent(i)
+        val k = try { i.data?.takeIf { it.scheme == "mhxvoice" }?.getQueryParameter("k") } catch (_: Throwable) { null }
+        if (!k.isNullOrBlank()) deliverKey(k)
+    }
+
+    // ------------------------------------------------ Get Key: shortener opens in Chrome, the key comes back by itself
+    private var claiming = false
+    private var claimUntil = 0L
+    private val claimTick = object : Runnable {
+        override fun run() {
+            if (!claiming) return
+            if (System.currentTimeMillis() > claimUntil) { claiming = false; return }
+            pool.execute { checkClaim() }
+            ui.postDelayed(this, 2500)
+        }
+    }
+
+    private fun deliverKey(key: String) {
+        claiming = false; ui.removeCallbacks(claimTick)
+        runOnUiThread { js("window.__gotKey&&window.__gotKey(${JSONObject.quote(key.trim().uppercase())})") }
+    }
+
+    private fun checkClaim() {
+        if (!claiming) return
+        val r = Net.post(this, "/api/short/claim", JSONObject().put("kind", "voice").put("cid", "a:" + deviceId()).toString())
+        if (r.first != 200) return
+        val key = try { JSONObject(r.second).optString("key") } catch (_: Throwable) { "" }
+        if (key.isNotBlank()) deliverKey(key)
+    }
 
     override fun onDestroy() {
         Engine.listeners.remove(engineListener)
@@ -121,30 +158,25 @@ class MainActivity : Activity() {
     }
     private val NOCOPY = "(function(){var s=document.createElement('style');s.textContent='*{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}';document.head.appendChild(s)})()"
 
+    /** Opens the key page in Chrome (Custom Tab): no share button, no page title, address bar slides away on scroll.
+     *  The page gets this phone's id; when the shortener is finished the key is sent back (deep link) or fetched by claimTick. */
     private fun openShortener() {
-        if (swrap != null) return
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
-        val bar = TextView(this).apply {
-            text = "←  Back"; setTextColor(Color.parseColor("#35C8FF")); textSize = 15f; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, dp(16), 0); setBackgroundColor(Color.parseColor("#0B1626")); setOnClickListener { closeShortener() }
+        val url = Net.base(this) + "/voicekey?c=" + Uri.encode(deviceId())
+        claiming = true; claimUntil = System.currentTimeMillis() + 30 * 60 * 1000L
+        ui.removeCallbacks(claimTick); ui.postDelayed(claimTick, 4000)
+        try {
+            val tab = CustomTabsIntent.Builder()
+                .setShowTitle(false)
+                .setUrlBarHidingEnabled(true)
+                .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                .setInstantAppsEnabled(false)
+                .setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(BG).build())
+                .build()
+            try { packageManager.getPackageInfo("com.android.chrome", 0); tab.intent.setPackage("com.android.chrome") } catch (_: Throwable) {}
+            tab.launchUrl(this, Uri.parse(url))
+        } catch (_: Throwable) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Throwable) {}
         }
-        col.addView(bar, LinearLayout.LayoutParams(-1, dp(46)))
-        val sv = WebView(this)
-        sv.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false }
-        sv.setBackgroundColor(BG)
-        sv.addJavascriptInterface(ShortBridge(), "MHXAndroid")
-        sv.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean { val s = r.url.scheme ?: ""; return !(s == "http" || s == "https") }
-            override fun onPageStarted(v: WebView, u: String?, f: android.graphics.Bitmap?) { lockdown(isExternal(u)) }
-            override fun onPageFinished(v: WebView, u: String?) { if (isExternal(u)) v.evaluateJavascript(NOCOPY, null) }
-        }
-        sv.webChromeClient = WebChromeClient()
-        col.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
-        val w = FrameLayout(this)
-        w.addView(col, FrameLayout.LayoutParams(-1, -1))
-        root.addView(w, FrameLayout.LayoutParams(-1, -1))
-        swrap = w; sweb = sv
-        sv.loadUrl(Net.base(this) + "/voicekey")
     }
 
     private fun closeShortener() {

@@ -1539,9 +1539,12 @@ async def gl_major_login(payload: bytes, login_url: str, release_version: str) -
         ssl_ctx = ssl.create_default_context()
         ssl_ctx.check_hostname = False
         ssl_ctx.verify_mode = ssl.CERT_NONE
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12)) as s:
-            async with s.post(url, headers=hdrs, data=payload, ssl=ssl_ctx) as r:
+        # app.py version: force IPv4 (phone networks often resolve the login host to an IPv6 address that never answers)
+        conn = aiohttp.TCPConnector(family=socket.AF_INET, ssl=ssl_ctx)
+        async with aiohttp.ClientSession(connector=conn, timeout=aiohttp.ClientTimeout(total=12)) as s:
+            async with s.post(url, headers=hdrs, data=payload) as r:
                 if r.status != 200:
+                    print_warning(f"[MAJOR-LOGIN] HTTP {r.status} from {url}")
                     return None
                 resp_bytes = await r.read()
                 low_raw = resp_bytes.decode("latin1", errors="ignore").lower()
@@ -1576,8 +1579,11 @@ async def gl_major_login(payload: bytes, login_url: str, release_version: str) -
                     ak, iv = _extract_raw_key_iv(resp_bytes, best_off)
                     best["__AES_AK__"] = ak
                     best["__IV_I__"] = iv
+                else:
+                    print_warning(f"[MAJOR-LOGIN] unreadable reply ({len(resp_bytes)} bytes)")
                 return best
-    except Exception:
+    except Exception as e:
+        print_warning(f"[MAJOR-LOGIN] {type(e).__name__}: {e}")
         return None
 
 

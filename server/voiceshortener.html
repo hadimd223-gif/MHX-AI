@@ -28,35 +28,40 @@ button:disabled{opacity:.55}
 <div id="main"></div>
 </div>
 <script>
-const CID=(()=>{let d='';try{d=window.MHXAndroid&&MHXAndroid.getDeviceId?String(MHXAndroid.getDeviceId()||''):''}catch(e){}if(d.length>=8)return 'a:'+d;let c=localStorage.mhxvCid;if(!c){c=Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b=>b.toString(16).padStart(2,'0')).join('');localStorage.mhxvCid=c}return 'b:'+c})();
+const QC=new URLSearchParams(location.search).get('c')||'';     /* phone id handed over by the app (page is opened in Chrome) */
+try{if(QC.length>=8)localStorage.mhxvApp=QC}catch(e){}
+const CID=(()=>{let d='';try{d=window.MHXAndroid&&MHXAndroid.getDeviceId?String(MHXAndroid.getDeviceId()||''):''}catch(e){}if(!d)d=QC;if(!d){try{d=localStorage.mhxvApp||''}catch(e){}}if(d.length>=8)return 'a:'+d;let c=localStorage.mhxvCid;if(!c){c=Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b=>b.toString(16).padStart(2,'0')).join('');localStorage.mhxvCid=c}return 'b:'+c})();
 const KIND='voice',DONE=location.pathname.replace(/\/+$/,'').endsWith('/done');
 const $=s=>document.querySelector(s);
 const post=async(p,b)=>{const r=await fetch('/api/short/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}j._ok=r.ok;return j};
 const cp=t=>{try{if(window.MHXAndroid&&MHXAndroid.copyText)MHXAndroid.copyText(t);else navigator.clipboard.writeText(t)}catch(e){}};
-const back=()=>{try{if(window.MHXAndroid&&MHXAndroid.closeShortener){MHXAndroid.closeShortener();return}}catch(e){}history.back()};
+const toApp=k=>{location.href='intent://key'+(k?'?k='+encodeURIComponent(k):'')+'#Intent;scheme=mhxvoice;package=com.mhx.voice;end'};
+const back=()=>{try{if(window.MHXAndroid&&MHXAndroid.closeShortener){MHXAndroid.closeShortener();return}}catch(e){}toApp('')};
 function cheat(){$('#sub').textContent='';$('#err').textContent='';$('#ttl').textContent='';$('#main').innerHTML='<div class="cheat">⚠ Cheater Detected</div><p>Please try again from the beginning.</p><p>Shortener bypass ধরা পড়েছে। কোনো পাসওয়ার্ড দেওয়া হবে না।</p><button class="g" id="bk">← Back</button>';$('#bk').onclick=back}
 function start(){
   $('#sub').textContent='শর্টনার সম্পূর্ণ শেষ করুন — আপনি ২৪ ঘণ্টার Key পাবেন।';
   $('#main').innerHTML='<button id="go">Get Your Key</button><button class="g" id="bk">← Back to app</button><div class="small">Key পেতে শর্টনার সম্পূর্ণ শেষ করে এই পেজে ফিরে আসতে হবে।</div>';
   $('#bk').onclick=back;
   $('#go').onclick=async()=>{$('#go').disabled=true;$('#err').textContent='';
-    const j=await post('start',{kind:KIND,cid:CID});
+    let j;try{j=await post('start',{kind:KIND,cid:CID})}catch(e){j={_ok:false,error:'নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন'}}
     if(j.cheater)return cheat();
-    if(!j._ok){$('#err').textContent=j.error||'Error';$('#go').disabled=false;return}
-    location.href=j.url}
+    if(!j._ok||!j.url){$('#err').textContent=j.error||'Error';$('#go').disabled=false;return}
+    location.replace(j.url)}
+  if(QC.length>=8)$('#go').click();      /* opened from the app: go straight to the shortener */
 }
 async function done(){
   $('#sub').textContent='Checking…';$('#main').innerHTML='<div class="spin"></div>';
-  const j=await post('finish',{kind:KIND,cid:CID,s:new URLSearchParams(location.search).get('s')||''});
+  let j;try{j=await post('finish',{kind:KIND,cid:CID,s:new URLSearchParams(location.search).get('s')||''})}catch(e){j={_ok:false,error:'নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন'}}
   if(j.cheater)return cheat();
-  if(!j._ok){$('#sub').textContent='';$('#err').textContent=j.error||'Error';$('#main').innerHTML='<a class="b" href="/voicekey">Try again</a><button class="g" id="bk">← Back</button>';$('#bk').onclick=back;return}
+  if(!j._ok){$('#sub').textContent='';$('#err').textContent=j.error||'Error';$('#main').innerHTML='<a class="b" href="/voicekey'+(QC?'?c='+encodeURIComponent(QC):'')+'">Try again</a><button class="g" id="bk">← Back</button>';$('#bk').onclick=back;return}
   const exp=new Date(j.expires*1000).toLocaleString();
   $('#ttl').textContent='✓ Your Key is ready';$('#sub').textContent='';
-  $('#main').innerHTML='<div class="row"><div><span>Key</span><br><code id="kc">'+j.key+'</code></div></div><div class="small">⏳ ২৪ ঘণ্টার মধ্যে অ্যাপে Login করুন (Valid until '+exp+')</div><button id="op" style="margin-top:14px">Use this Key</button>';
+  $('#main').innerHTML='<div class="row"><div><span>Key</span><br><code id="kc">'+j.key+'</code></div></div><div class="small">⏳ ২৪ ঘণ্টার মধ্যে অ্যাপে Login করুন (Valid until '+exp+')</div><button id="op" style="margin-top:14px">Open app &amp; login</button><div class="small">অ্যাপ নিজে থেকেও Key নিয়ে নেবে।</div>';
   $('#kc').onclick=()=>{cp(j.key);$('#kc').style.color='#fff'};
-  $('#op').onclick=()=>{try{if(window.MHXAndroid&&MHXAndroid.keyReady){MHXAndroid.keyReady(j.key);return}}catch(e){}cp(j.key)};
+  $('#op').onclick=()=>{try{if(window.MHXAndroid&&MHXAndroid.keyReady){MHXAndroid.keyReady(j.key);return}}catch(e){}cp(j.key);toApp(j.key)};
   cp(j.key);
   try{if(window.MHXAndroid&&MHXAndroid.keyReady)setTimeout(()=>MHXAndroid.keyReady(j.key),1200)}catch(e){}
+  setTimeout(()=>toApp(j.key),900);       /* jump back into the app (the app also fetches the key by itself) */
 }
 DONE?done():start();
 </script></body></html>
