@@ -173,8 +173,8 @@ object Root {
     }
 
     /**
-     * Installs through a same-directory temporary file, verifies its size, backs up the old file,
-     * then atomically renames the new file into place. A trailing slash means directory;
+     * Installs through a same-directory temporary file, verifies its size, then replaces the old file
+     * directly (no backup is created). A trailing slash means directory;
      * otherwise an existing directory is detected, and a non-directory path is a file path.
      */
     private fun script(src: File, target: String, name: String, size: Long): String {
@@ -191,7 +191,6 @@ esac
 [ -n "${'$'}D" ] || D=/
 mkdir -p "${'$'}D" || { echo 'MKDIR_FAILED'; exit 11; }
 TMP="${'$'}D/.mhx-${'$'}{F##*/}.tmp-${'$'}${'$'}"
-BAK="${'$'}F.mhx-backup-${'$'}${'$'}-${'$'}(date +%s)"
 cleanup() { rm -f "${'$'}TMP"; }
 trap cleanup EXIT
 [ -r "${'$'}S" ] || { echo 'SOURCE_NOT_READABLE'; exit 12; }
@@ -202,22 +201,21 @@ chmod 0644 "${'$'}TMP" 2>/dev/null || true
 OWNER=${'$'}(stat -c %u:%g "${'$'}F" 2>/dev/null || stat -c %u:%g "${'$'}D" 2>/dev/null || true)
 [ -z "${'$'}OWNER" ] || chown "${'$'}OWNER" "${'$'}TMP" 2>/dev/null || true
 if command -v restorecon >/dev/null 2>&1; then restorecon "${'$'}TMP" 2>/dev/null || true; fi
-if [ -e "${'$'}F" ]; then
-  cp -p "${'$'}F" "${'$'}BAK" || { echo 'BACKUP_FAILED'; exit 14; }
-fi
-mv -f "${'$'}TMP" "${'$'}F" || { [ ! -e "${'$'}BAK" ] || cp -p "${'$'}BAK" "${'$'}F"; echo 'REPLACE_FAILED'; exit 15; }
+mv -f "${'$'}TMP" "${'$'}F" || { echo 'REPLACE_FAILED'; exit 15; }
 if command -v restorecon >/dev/null 2>&1; then restorecon "${'$'}F" 2>/dev/null || true; fi
 FINAL=${'$'}(wc -c < "${'$'}F" | tr -d ' ')
 if [ "${'$'}FINAL" != "${'$'}EXPECTED" ]; then
-  [ ! -e "${'$'}BAK" ] || cp -p "${'$'}BAK" "${'$'}F"
   echo 'FINAL_VERIFY_FAILED'; exit 16
 fi
 echo "MHX_DEPLOY_OK:${'$'}F"
 """.trimIndent()
     }
 
+    /** Stable destination filename lets the Original URL replace the Custom file even when URL names differ. */
+    fun fileName(url: String): String = nameOf(url)
+
     /** Downloads [url] and installs it at [target] using a root shell. */
-    fun deploy(c: Context, url: String, target: String): String? {
+    fun deploy(c: Context, url: String, target: String, installName: String? = null): String? {
         if (url.isBlank()) return "ফাইলের লিংক সেট করা নেই"
         if (target.isBlank() || !target.startsWith("/")) return "সঠিক absolute path দিন (যেমন /sdcard/Download/folder/)"
         if (target.any { it.code < 32 } || target.length > 400) return "পাথটি সঠিক নয়"
@@ -225,7 +223,7 @@ echo "MHX_DEPLOY_OK:${'$'}F"
         try {
             val dlError = download(url, tmp)
             if (dlError != null) return dlError
-            val name = nameOf(url)
+            val name = installName?.takeIf { it.isNotBlank() } ?: nameOf(url)
             val paths = linkedSetOf(target, realPath(target)).filterNotNull()
             // Magisk supports --mount-master; KernelSU/APatch commonly support ordinary `su -c`.
             val shells = listOf(listOf("su", "--mount-master", "-c"), listOf("su", "-c"))
@@ -238,9 +236,8 @@ echo "MHX_DEPLOY_OK:${'$'}F"
                     r.first == 11 || r.second.contains("MKDIR_FAILED") -> "ফোল্ডার তৈরি/অ্যাক্সেস করা যায়নি: $path"
                     r.first == 12 || r.second.contains("WRITE_FAILED") -> "Root Shell ডাউনলোড করা ফাইল পড়তে বা লিখতে পারেনি"
                     r.first == 13 || r.second.contains("SIZE_MISMATCH") -> "কপি করা ফাইলের সাইজ মেলেনি"
-                    r.first == 14 || r.second.contains("BACKUP_FAILED") -> "পুরোনো ফাইলের ব্যাকআপ নেওয়া যায়নি; তাই রিপ্লেস করা হয়নি"
-                    r.first == 15 || r.second.contains("REPLACE_FAILED") -> "নতুন ফাইল রিপ্লেস করা যায়নি; পুরোনো ফাইল ফিরিয়ে দেওয়ার চেষ্টা করা হয়েছে"
-                    r.first == 16 || r.second.contains("FINAL_VERIFY_FAILED") -> "রিপ্লেসের পর যাচাই ব্যর্থ; ব্যাকআপ ফিরিয়ে দেওয়া হয়েছে"
+                    r.first == 15 || r.second.contains("REPLACE_FAILED") -> "নতুন ফাইল দিয়ে পুরোনো ফাইল রিপ্লেস করা যায়নি"
+                    r.first == 16 || r.second.contains("FINAL_VERIFY_FAILED") -> "রিপ্লেসের পর ফাইলের সাইজ যাচাই ব্যর্থ হয়েছে"
                     r.second.contains("denied", true) || r.second.contains("permission", true) -> "Root অনুমতি/SELinux এই পাথে প্রবেশ আটকে দিয়েছে: $path"
                     r.first == -1 -> "su কমান্ড চালু হয়নি: ${r.second.take(120)}"
                     else -> "Root দিয়ে বসানো যায়নি ($path): ${r.second.lineSequence().lastOrNull()?.take(100) ?: "অজানা ত্রুটি"}"
