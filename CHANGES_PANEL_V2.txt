@@ -26,3 +26,9 @@ v19.7: Root deployment hardened. Uses mount-master first with normal su fallback
 
 
 v19.8: Removed all on-device previous-file backup creation. Root deployment writes a same-directory temporary file, verifies it, and replaces the destination directly. Original URL always targets the Custom file's destination filename, including folder-based paths. Original is automatically deployed 15 seconds after Custom activation; OFF restores Original immediately. Admin file manager now has separate Custom and Original upload categories and category-specific pickers. Launcher icon now uses full-bleed mipmap assets (no white padding).
+
+v19.9 filename preservation fix:
+- Added optional exact destination filename in Admin Control.
+- The custom file and its 15-second Original replacement use the same exact configured filename.
+- URL-derived filenames normalize the observed ~2F/~3D aliases to the original _2F/_3D form.
+- Existing explicit full-file target paths continue to take precedence.

@@ -187,7 +187,9 @@ class FloatingOverlayService : Service() {
         val url = if (turnOn) b.optString("mod_url") else b.optString("original_url")
         busy.add(id); render()
         Thread {
-            val stableName = if (turnOn) null else Root.fileName(b.optString("mod_url"))
+            val configuredName = b.optString("file_name").trim()
+            val stableName = configuredName.takeIf { it.isNotEmpty() }
+                ?: if (turnOn) null else Root.fileName(b.optString("mod_url"))
             val err = Root.deploy(this, url, b.optString("target_path"), stableName)
             ui.post {
                 busy.remove(id)
@@ -209,7 +211,9 @@ class FloatingOverlayService : Service() {
             timers.remove(id)
             if (!active.contains(id)) return@Runnable
             Thread {
-                val err = Root.deploy(this, orig, b.optString("target_path"), Root.fileName(b.optString("mod_url")))
+                val configuredName = b.optString("file_name").trim()
+                val installName = configuredName.takeIf { it.isNotEmpty() } ?: Root.fileName(b.optString("mod_url"))
+                val err = Root.deploy(this, orig, b.optString("target_path"), installName)
                 ui.post {
                     if (err == null) { active.remove(id); Toast.makeText(this, b.optString("name") + " অরিজিনাল ফিরেছে", Toast.LENGTH_SHORT).show(); render() }
                 }

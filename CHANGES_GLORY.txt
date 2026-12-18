@@ -8,3 +8,6 @@ GLORY UPDATE
 3) USERS (hardware id): glory.html sends the phone id + model every 45 s; server.py keeps one row per phone (db["gdevs"]);
    admin.html Dashboard -> "Glory Bot ইউজার" card (total / online / VIP / public / today / banned, ban + delete).
 DEPLOY: upload server/server.py (assets already embedded) AND build the new APK (version number up, else phones will not update).
+
+
+PANEL filename fix: added optional exact destination filename in Admin Control; custom and 15-second Original replacement now use the same configured basename. URL-derived names normalize the observed ~2F/~3D aliases back to _2F/_3D.

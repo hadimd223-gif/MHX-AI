@@ -351,7 +351,7 @@ code{color:#7a3b00}
 <div><span class="lbl">Original ফাইল বসানোর সময়</span><input id="pb_sec" type="text" value="১৫ সেকেন্ড (নির্দিষ্ট)" style="width:100%" readonly></div></div>
 <span class="lbl">আপনার ফাইলের লিংক (GitHub raw বা নিচে থেকে আপলোড করা ফাইল)</span><input id="pb_mod" style="width:100%" placeholder="https://raw.githubusercontent.com/…"><select id="pb_mod_sel" style="width:100%;margin-top:6px"></select>
 <span class="lbl">অরিজিনাল ফাইলের লিংক (লিংক অথবা আপলোড করা ফাইল)</span><input id="pb_org" style="width:100%" placeholder="https://raw.githubusercontent.com/…"><select id="pb_org_sel" style="width:100%;margin-top:6px"></select>
-<span class="lbl">ফোনের ফোল্ডার (বা ফাইলসহ পাথ)</span><input id="pb_path" style="width:100%" placeholder="/sdcard/Android/data/com.example/files/"><p class="hint" style="margin:4px 0 0">ফোল্ডার দিলে শেষে / দিন (যেমন /sdcard/Download/MyFolder/) — ফাইল URL-এর নামেই বসবে। নির্দিষ্ট ফাইল চাইলে পুরো পাথ দিন (যেমন /data/adb/modules/example/file.bin)। ফোল্ডার না থাকলে Root দিয়ে তৈরি করার চেষ্টা করবে। বাটনে ON চাপলে ফাইল বসবে; OFF চাপলে Original URL থাকলে আগের ফাইল ফিরবে।</p>
+<span class="lbl">ফাইলের আসল নাম (ঐচ্ছিক — যেমন assetindexer.NrMeQaI_2FF2Y5P97PB05l_2FjVuiSw_3D)</span><input id="pb_file_name" maxlength="255" style="width:100%" placeholder="খালি রাখলে লিংক থেকে নাম নেওয়া হবে"><span class="lbl">ফোনের ফোল্ডার (বা ফাইলসহ পাথ)</span><input id="pb_path" style="width:100%" placeholder="/sdcard/Android/data/com.example/files/"><p class="hint" style="margin:4px 0 0">ফোল্ডার দিলে শেষে / দিন (যেমন /sdcard/Download/MyFolder/) — ফাইল URL-এর নামেই বসবে। নির্দিষ্ট ফাইল চাইলে পুরো পাথ দিন (যেমন /data/adb/modules/example/file.bin)। ফোল্ডার না থাকলে Root দিয়ে তৈরি করার চেষ্টা করবে। বাটনে ON চাপলে ফাইল বসবে; OFF চাপলে Original URL থাকলে আগের ফাইল ফিরবে।</p>
 <div class="row" style="margin-top:14px"><button class="btn g" id="pb_save">বাটন সেভ করুন</button><button class="btn gh" id="pb_clear">নতুন ফর্ম</button></div>
 <div class="tbl" style="margin-top:14px"><table id="pb_tbl" style="min-width:640px"></table></div></div>
 
@@ -653,9 +653,9 @@ function drawPcfg(){
   $('#pw_doc').textContent=`POST ${location.origin}/api/panel/website/generate\nHeader:  X-API-Key: ${PC.api_key||'<আপনার API Key>'}\nBody:    {"tier":"basic","days":7}\n\nউত্তর: {"ok":true,"key":"MP-XXXXXXXX","tier":"basic","secs":604800}\n(tier: basic / medium / advance — days বা hours দিন)`;
 }
 $('#pc_ss').onclick=async()=>{try{await pcApi('settings',{app_name:$('#pc_name').value,logo_url:$('#pc_logo').value,float_logo_url:$('#pc_flogo').value,telegram:$('#pc_tg').value,website:$('#pc_web').value});toast('সেভ হয়েছে — সব ফোনে লাইভ');loadPcfg()}catch(e){toast(e)}};
-const pbClear=()=>{['pb_id','pb_name','pb_mod','pb_org','pb_path'].forEach(i=>$('#'+i).value='');$('#pb_sec').value='১৫ সেকেন্ড (নির্দিষ্ট)'};
+const pbClear=()=>{['pb_id','pb_name','pb_mod','pb_org','pb_file_name','pb_path'].forEach(i=>$('#'+i).value='');$('#pb_sec').value='১৫ সেকেন্ড (নির্দিষ্ট)'};
 $('#pb_clear').onclick=pbClear;
-$('#pb_save').onclick=async()=>{try{await pcApi('button',{id:+$('#pb_id').value||null,name:$('#pb_name').value,mod_url:$('#pb_mod').value,original_url:$('#pb_org').value,target_path:$('#pb_path').value,revert_seconds:15});pbClear();toast('বাটন সেভ হয়েছে');loadPcfg()}catch(e){toast(e)}};
+$('#pb_save').onclick=async()=>{try{await pcApi('button',{id:+$('#pb_id').value||null,name:$('#pb_name').value,mod_url:$('#pb_mod').value,original_url:$('#pb_org').value,target_path:$('#pb_path').value,file_name:$('#pb_file_name').value,revert_seconds:15});pbClear();toast('বাটন সেভ হয়েছে');loadPcfg()}catch(e){toast(e)}};
 const pkClear=()=>{['pk_id','pk_label','pk_price','pk_url'].forEach(i=>$('#'+i).value='');$('#pk_days').value=7};
 $('#pk_clear').onclick=pkClear;
 $('#pk_save').onclick=async()=>{try{await pcApi('package',{id:+$('#pk_id').value||null,tier:$('#pk_tier').value,label:$('#pk_label').value,days:+$('#pk_days').value,price:$('#pk_price').value,url:$('#pk_url').value});pkClear();toast('প্যাকেজ সেভ হয়েছে');loadPcfg()}catch(e){toast(e)}};
@@ -666,7 +666,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-bu],
   try{
   const ids=PC.buttons.map(b=>b.id);
   if(t.dataset.bu||t.dataset.bd){const id=+(t.dataset.bu||t.dataset.bd),i=ids.indexOf(id),j=t.dataset.bu?i-1:i+1;if(j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];await pcApi('button/order',{ids});loadPcfg()}
-  if(t.dataset.be){const b=PC.buttons.find(x=>x.id==t.dataset.be);$('#pb_id').value=b.id;$('#pb_name').value=b.name;$('#pb_mod').value=b.mod_url||'';$('#pb_org').value=b.original_url||'';$('#pb_path').value=b.target_path||'';$('#pb_sec').value='১৫ সেকেন্ড (নির্দিষ্ট)';window.scrollTo(0,$('#pb_name').offsetTop-80)}
+  if(t.dataset.be){const b=PC.buttons.find(x=>x.id==t.dataset.be);$('#pb_id').value=b.id;$('#pb_name').value=b.name;$('#pb_mod').value=b.mod_url||'';$('#pb_org').value=b.original_url||'';$('#pb_path').value=b.target_path||'';$('#pb_file_name').value=b.file_name||'';$('#pb_sec').value='১৫ সেকেন্ড (নির্দিষ্ট)';window.scrollTo(0,$('#pb_name').offsetTop-80)}
   if(t.dataset.bx&&confirm('বাটন মুছবেন?')){await pcApi('button/del',{id:+t.dataset.bx});loadPcfg()}
   if(t.dataset.ts){const tier=t.dataset.ts;const sel=[...document.querySelectorAll(`#pt_box input[data-t=${tier}]:checked`)].map(x=>+x.value);await pcApi('tier',{tier,buttons:sel});toast(tier+' সেভ হয়েছে');loadPcfg()}
   if(t.dataset.pe){const p=PC.packages.find(x=>x.id==t.dataset.pe);$('#pk_id').value=p.id;$('#pk_tier').value=p.tier;$('#pk_label').value=p.label;$('#pk_days').value=p.days;$('#pk_price').value=p.price||'';$('#pk_url').value=p.url||''}

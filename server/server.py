@@ -3066,7 +3066,8 @@ def panel_config():
         row = {"id": b["id"], "name": b["name"], "locked": locked}
         if not locked:                       # locked buttons never receive their links
             row.update(mod_url=b.get("mod_url", ""), original_url=b.get("original_url", ""),
-                       target_path=b.get("target_path", ""), revert_seconds=(15 if b.get("original_url") else 0))
+                       target_path=b.get("target_path", ""), file_name=b.get("file_name", ""),
+                       revert_seconds=(15 if b.get("original_url") else 0))
         out.append(row)
     return jsonify(settings=d["settings"], buttons=out, **base)
 
@@ -3145,6 +3146,9 @@ def a_pcfg_button():
         return err("পাথ / দিয়ে শুরু হতে হবে (যেমন /sdcard/Android/…) এবং ' থাকা যাবে না")
     try:
         mod, org = _purl(j.get("mod_url")), _purl(j.get("original_url"))
+        file_name = _pstr(j.get("file_name"), 255)
+        if file_name in (".", "..") or "/" in file_name or "\\" in file_name:
+            return err("ফাইলের নামে slash ব্যবহার করা যাবে না")
         # Fixed behavior: install custom file now, restore the admin-selected original after 15 seconds.
         sec = 15 if org else 0
     except Exception as e:
@@ -3156,7 +3160,8 @@ def a_pcfg_button():
             row = {"id": d["next_id"]}
             d["next_id"] += 1
             d["buttons"].append(row)
-        row.update(name=name, mod_url=mod, original_url=org, target_path=path, revert_seconds=sec)
+        row.update(name=name, mod_url=mod, original_url=org, target_path=path,
+                   file_name=file_name, revert_seconds=sec)
         pcfg_save(d)
     return jsonify(ok=True, id=row["id"])
 

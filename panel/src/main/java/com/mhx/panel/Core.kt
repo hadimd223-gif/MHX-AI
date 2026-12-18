@@ -159,7 +159,11 @@ object Root {
     /** File name taken from the link (…/name.ext?x=1 -> name.ext). */
     private fun nameOf(url: String): String {
         val seg = try { URL(url).path.substringAfterLast('/') } catch (e: Throwable) { "" }
+        // Decode URL escapes without changing literal filename characters. Some file hosts
+        // serialize the special escaped-name tokens ~2F/~3D; restore the original `_` form.
         val n = try { java.net.URLDecoder.decode(seg, "UTF-8") } catch (e: Throwable) { seg }
+            .replace("~2F", "_2F", ignoreCase = true)
+            .replace("~3D", "_3D", ignoreCase = true)
         val safe = n.replace(Regex("[\\u0000-\\u001f/\\\\]"), "_").ifBlank { "file.bin" }
         return if (safe == "." || safe == "..") "file.bin" else safe
     }
