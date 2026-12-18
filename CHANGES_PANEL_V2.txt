@@ -1,0 +1,19 @@
+MHX PANEL v19.5 - premium panel + live admin control
+=====================================================
+SERVER (server/server.py, server/admin.html)
+ * New admin tile "PANEL SETUP": app name, app logo, floating logo, Telegram/website links,
+   floating buttons (name, your GitHub link, original link, device path, revert seconds),
+   tier access (basic / medium / advance -> which buttons are open, others locked),
+   packages (Get Password page), unlimited admin keys (+ how many phones), extend a key,
+   website API key.
+ * Every save bumps a revision; the app polls every 6 s and updates names, logos and buttons by itself.
+ * Website API: POST /api/panel/website/generate  header X-API-Key  body {"tier":"basic","days":7}
+ * Env var PANEL_API_KEY works too. Config file: panel_config.json (keep it on a persistent disk).
+ * Existing keys, bans, devices (cid) and shortener keep working unchanged.
+ * After editing admin.html run: python server/embed.py   then upload server.py.
+APP (panel/)  version 19.5
+ * New premium UI: animated background, 3D tilt buttons, swinging 3D logo, smooth transitions.
+ * Login -> Home (logo + START / STOP) -> floating window with the buttons from the admin page.
+ * Button press: downloads your GitHub file and puts it at the admin's path with root; shows
+   "<name> অ্যাক্টিভেটেড" with a green glow. After the admin's seconds the original file is put back.
+ * Needs a rooted phone and the "display over other apps" permission.
