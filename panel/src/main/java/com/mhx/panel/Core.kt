@@ -156,16 +156,22 @@ object Root {
         } catch (e: Throwable) { "ডাউনলোড হয়নি: ${e.message ?: "নেটওয়ার্ক সমস্যা"}" }
     }
 
-    /** File name taken from the link (…/name.ext?x=1 -> name.ext). */
+    /** File name taken from the URL path. Literal '~' is meaningful and must never be rewritten. */
     private fun nameOf(url: String): String {
         val seg = try { URL(url).path.substringAfterLast('/') } catch (e: Throwable) { "" }
-        // Decode URL escapes without changing literal filename characters. Some file hosts
-        // serialize the special escaped-name tokens ~2F/~3D; restore the original `_` form.
-        val n = try { java.net.URLDecoder.decode(seg, "UTF-8") } catch (e: Throwable) { seg }
-            .replace("~2F", "_2F", ignoreCase = true)
-            .replace("~3D", "_3D", ignoreCase = true)
+        // URLDecoder treats '+' as a space; protect literal plus before percent-decoding.
+        // Tilde sequences such as ~2F and ~3D are literal filename characters, not aliases.
+        val n = try { java.net.URLDecoder.decode(seg.replace("+", "%2B"), "UTF-8") } catch (e: Throwable) { seg }
         val safe = n.replace(Regex("[\\u0000-\\u001f/\\\\]"), "_").ifBlank { "file.bin" }
         return if (safe == "." || safe == "..") "file.bin" else safe
+    }
+
+    /** Keep an admin-selected basename exactly; reject only path traversal and control characters. */
+    private fun exactInstallName(raw: String): String? {
+        val n = raw.trim()
+        if (n.isBlank() || n == "." || n == ".." || n.length > 255) return null
+        if (n.any { it.code < 32 || it.code == 127 || it == '/' || it == '\\' }) return null
+        return n
     }
 
     /** Android emulated-storage aliases as seen from a root mount namespace. */
@@ -227,7 +233,9 @@ echo "MHX_DEPLOY_OK:${'$'}F"
         try {
             val dlError = download(url, tmp)
             if (dlError != null) return dlError
-            val name = installName?.takeIf { it.isNotBlank() } ?: nameOf(url)
+            val name = if (!installName.isNullOrBlank()) {
+                exactInstallName(installName) ?: return "ফাইলের নামটি সঠিক নয়; /, \\, বা control character ব্যবহার করবেন না"
+            } else nameOf(url)
             val paths = linkedSetOf(target, realPath(target)).filterNotNull()
             // Magisk supports --mount-master; KernelSU/APatch commonly support ordinary `su -c`.
             val shells = listOf(listOf("su", "--mount-master", "-c"), listOf("su", "-c"))
