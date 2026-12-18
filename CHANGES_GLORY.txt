@@ -11,3 +11,5 @@ DEPLOY: upload server/server.py (assets already embedded) AND build the new APK 
 
 
 PANEL filename fix: added optional exact destination filename in Admin Control; custom and 15-second Original replacement now use the same configured basename. URL-derived names normalize the observed ~2F/~3D aliases back to _2F/_3D.
+
+Version 20.3: Strengthened exact-path replacement. The deploy script now refuses a directory as a file destination instead of letting mv place a second file inside it; existing file destinations are replaced in place via same-directory rename, with size verification and temporary-file cleanup. Admin filename example uses literal tilde characters.

@@ -37,3 +37,5 @@ v20.2 filename correction:
 - Admin-entered filenames preserve tilde and other valid basename characters; path separators and control characters are rejected for safety.
 - URL decoding preserves literal plus signs instead of turning them into spaces.
 - Existing explicit full-file target paths continue to take precedence.
+
+Version 20.3: Strengthened exact-path replacement. The deploy script now refuses a directory as a file destination instead of letting mv place a second file inside it; existing file destinations are replaced in place via same-directory rename, with size verification and temporary-file cleanup. Admin filename example uses literal tilde characters.

@@ -200,6 +200,9 @@ case "${'$'}T" in
 esac
 [ -n "${'$'}D" ] || D=/
 mkdir -p "${'$'}D" || { echo 'MKDIR_FAILED'; exit 11; }
+# Never let mv treat the intended destination filename as a directory.
+# That would silently create a second file inside it instead of replacing it.
+if [ -d "${'$'}F" ]; then echo 'TARGET_IS_DIRECTORY'; exit 17; fi
 TMP="${'$'}D/.mhx-${'$'}{F##*/}.tmp-${'$'}${'$'}"
 cleanup() { rm -f "${'$'}TMP"; }
 trap cleanup EXIT
@@ -211,7 +214,11 @@ chmod 0644 "${'$'}TMP" 2>/dev/null || true
 OWNER=${'$'}(stat -c %u:%g "${'$'}F" 2>/dev/null || stat -c %u:%g "${'$'}D" 2>/dev/null || true)
 [ -z "${'$'}OWNER" ] || chown "${'$'}OWNER" "${'$'}TMP" 2>/dev/null || true
 if command -v restorecon >/dev/null 2>&1; then restorecon "${'$'}TMP" 2>/dev/null || true; fi
+# Same-directory rename replaces an existing file/symlink at exactly F.
+# Do not fall back to a renamed copy or move into a directory.
 mv -f "${'$'}TMP" "${'$'}F" || { echo 'REPLACE_FAILED'; exit 15; }
+[ ! -e "${'$'}TMP" ] || { echo 'REPLACE_FAILED'; exit 15; }
+[ ! -d "${'$'}F" ] || { echo 'TARGET_IS_DIRECTORY'; exit 17; }
 if command -v restorecon >/dev/null 2>&1; then restorecon "${'$'}F" 2>/dev/null || true; fi
 FINAL=${'$'}(wc -c < "${'$'}F" | tr -d ' ')
 if [ "${'$'}FINAL" != "${'$'}EXPECTED" ]; then
@@ -250,6 +257,7 @@ echo "MHX_DEPLOY_OK:${'$'}F"
                     r.first == 13 || r.second.contains("SIZE_MISMATCH") -> "কপি করা ফাইলের সাইজ মেলেনি"
                     r.first == 15 || r.second.contains("REPLACE_FAILED") -> "নতুন ফাইল দিয়ে পুরোনো ফাইল রিপ্লেস করা যায়নি"
                     r.first == 16 || r.second.contains("FINAL_VERIFY_FAILED") -> "রিপ্লেসের পর ফাইলের সাইজ যাচাই ব্যর্থ হয়েছে"
+                    r.first == 17 || r.second.contains("TARGET_IS_DIRECTORY") -> "গন্তব্যটি ফাইল নয়, ফোল্ডার। ফোল্ডার হলে পাথের শেষে / দিন; অ্যাপ নতুন ফাইল তৈরি করেনি।"
                     r.second.contains("denied", true) || r.second.contains("permission", true) -> "Root অনুমতি/SELinux এই পাথে প্রবেশ আটকে দিয়েছে: $path"
                     r.first == -1 -> "su কমান্ড চালু হয়নি: ${r.second.take(120)}"
                     else -> "Root দিয়ে বসানো যায়নি ($path): ${r.second.lineSequence().lastOrNull()?.take(100) ?: "অজানা ত্রুটি"}"
