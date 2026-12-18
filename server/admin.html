@@ -337,13 +337,20 @@ code{color:#7a3b00}
 <div><span class="lbl">ওয়েবসাইট লিংক</span><input id="pc_web" style="width:100%" placeholder="https://…"></div></div>
 <div class="row" style="margin-top:14px"><button class="btn g" id="pc_ss">Save</button></div></div>
 
+<div class="card"><div class="hd"><h2>ফাইল আপলোড (ফাইল ম্যানেজার)</h2></div>
+<p class="hint">নিজের ফোন/কম্পিউটার থেকে যেকোনো ফাইল সরাসরি আপলোড করুন। আপলোড হলে ফাইলের লিংক তৈরি হবে — নিচের বাটনে ওই ফাইল বেছে নিতে পারবেন। (GitHub-এর লিংকও আগের মতো দেওয়া যাবে।)</p>
+<div class="file"><label class="btn gh sm" for="pf_in" id="pf_lbl">ফাইল বাছুন</label><input id="pf_in" type="file" multiple><span class="fn" id="pf_fn">কোনো ফাইল বাছা হয়নি</span></div>
+<div style="margin-top:12px"><button class="btn g" id="pf_up">আপলোড করুন</button></div>
+<div class="pb" id="pf_pb"><i></i></div><div class="lg" id="pf_lg"></div>
+<div class="tbl" style="margin-top:14px"><table id="pf_tbl" style="min-width:560px"></table></div></div>
+
 <div class="card"><div class="hd"><h2>ফ্লোটিং বাটন (ফাইল)</h2></div>
 <p class="hint">GitHub-এ ফাইল আপলোড করে Raw লিংক দিন। বাটনে চাপলে ফাইল ডাউনলোড হয়ে নিচের পাথে বসবে (রুট দিয়ে)। “অরিজিনাল লিংক” + সেকেন্ড দিলে ওই সময় পরে অরিজিনাল ফাইল ফিরে বসবে।</p>
 <input type="hidden" id="pb_id">
 <div class="f2"><div><span class="lbl">বাটনের নাম</span><input id="pb_name" maxlength="40" style="width:100%" placeholder="ফাইল 1"></div>
 <div><span class="lbl">কত সেকেন্ড পর অরিজিনাল ফিরবে (০ = কখনো না)</span><input id="pb_sec" type="number" min="0" value="0" style="width:100%"></div></div>
-<span class="lbl">আপনার ফাইলের লিংক (GitHub raw)</span><input id="pb_mod" style="width:100%" placeholder="https://raw.githubusercontent.com/…">
-<span class="lbl">অরিজিনাল ফাইলের লিংক</span><input id="pb_org" style="width:100%" placeholder="https://raw.githubusercontent.com/…">
+<span class="lbl">আপনার ফাইলের লিংক (GitHub raw বা নিচে থেকে আপলোড করা ফাইল)</span><input id="pb_mod" style="width:100%" placeholder="https://raw.githubusercontent.com/…"><select id="pb_mod_sel" style="width:100%;margin-top:6px"></select>
+<span class="lbl">অরিজিনাল ফাইলের লিংক (লিংক অথবা আপলোড করা ফাইল)</span><input id="pb_org" style="width:100%" placeholder="https://raw.githubusercontent.com/…"><select id="pb_org_sel" style="width:100%;margin-top:6px"></select>
 <span class="lbl">ফোনে যে পাথে বসবে (ফাইলসহ)</span><input id="pb_path" style="width:100%" placeholder="/sdcard/Android/data/…/file.bin">
 <div class="row" style="margin-top:14px"><button class="btn g" id="pb_save">বাটন সেভ করুন</button><button class="btn gh" id="pb_clear">নতুন ফর্ম</button></div>
 <div class="tbl" style="margin-top:14px"><table id="pb_tbl" style="min-width:640px"></table></div></div>
@@ -668,5 +675,30 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-bu],
 });
 const _openPg=openPg;openPg=function(id){_openPg(id);if(id=='pcfg')loadPcfg().catch(e=>toast(e))};
 if(sessionStorage.pg=='pcfg'&&!$('#app').hidden)loadPcfg().catch(()=>{});
+</script>
+<script>
+/* ===== PANEL file manager ===== */
+const fsz=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+const furl=f=>location.origin+'/pf/'+f.id+'/'+encodeURIComponent(f.name);
+function drawFiles(){
+  if(!PC)return;const F=PC.files||[];
+  $('#pf_tbl').innerHTML='<tr><th>নাম</th><th>সাইজ</th><th>লিংক</th><th></th></tr>'+(F.map(f=>`<tr><td><b>${esc(f.name)}</b></td><td>${fsz(f.size)}</td><td><code data-c="${esc(furl(f))}" style="font-size:11px">${esc('/pf/'+f.id.slice(0,6)+'…')}</code></td><td style="white-space:nowrap"><button class="ic" data-fc="${esc(f.id)}" title="লিংক কপি">${ic('copy')}</button><button class="ic d" data-fx="${esc(f.id)}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="4" class="emp">এখনো কোনো ফাইল আপলোড হয়নি</td></tr>');
+  const opt='<option value="">— আপলোড করা ফাইল থেকে বাছুন —</option>'+F.map(f=>`<option value="${esc(furl(f))}">${esc(f.name)} (${fsz(f.size)})</option>`).join('');
+  ['pb_mod_sel','pb_org_sel'].forEach(i=>{$('#'+i).innerHTML=opt});
+}
+const _drawPcfg=drawPcfg;drawPcfg=function(){_drawPcfg();drawFiles()};
+$('#pf_in').onchange=e=>{const n=e.target.files.length;$('#pf_fn').textContent=n?(n==1?e.target.files[0].name+' · '+fsz(e.target.files[0].size):n+'টি ফাইল'):'কোনো ফাইল বাছা হয়নি'};
+$('#pf_up').onclick=async()=>{const fl=[...$('#pf_in').files];if(!fl.length)return toast('আগে ফাইল বাছুন');
+  $('#pf_up').disabled=true;let done=0;
+  try{for(const f of fl){$('#pf_lg').textContent='আপলোড হচ্ছে: '+f.name;
+    await sendRaw('panel/upload',f,{'X-Filename':encodeURIComponent(f.name),'Content-Type':'application/octet-stream'},p=>bar('#pf_pb',p));done++}
+    $('#pf_lg').textContent='✓ '+done+'টি ফাইল আপলোড হয়েছে';$('#pf_in').value='';$('#pf_fn').textContent='কোনো ফাইল বাছা হয়নি';toast('আপলোড হয়েছে');await loadPcfg()}
+  catch(e){$('#pf_lg').textContent='✗ '+e;toast(e)}
+  $('#pf_up').disabled=false};
+$('#pb_mod_sel').onchange=e=>{if(e.target.value){$('#pb_mod').value=e.target.value;e.target.value=''}};
+$('#pb_org_sel').onchange=e=>{if(e.target.value){$('#pb_org').value=e.target.value;e.target.value=''}};
+document.addEventListener('click',async e=>{const c=e.target.closest('[data-fc],[data-fx]');if(!c||!PC)return;
+  try{if(c.dataset.fc){const f=PC.files.find(x=>x.id==c.dataset.fc);cp(furl(f),'লিংক কপি হয়েছে')}
+  if(c.dataset.fx&&confirm('ফাইল মুছবেন? যে বাটনে এই লিংক আছে সেখানে আর কাজ করবে না।')){await pcApi('file/del',{id:c.dataset.fx});loadPcfg()}}catch(x){toast(x)}});
 </script>
 </body></html>

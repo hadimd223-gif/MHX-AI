@@ -9,6 +9,7 @@ SERVER (server/server.py, server/admin.html)
  * Every save bumps a revision; the app polls every 6 s and updates names, logos and buttons by itself.
  * Website API: POST /api/panel/website/generate  header X-API-Key  body {"tier":"basic","days":7}
  * Env var PANEL_API_KEY works too. Config file: panel_config.json (keep it on a persistent disk).
+ * FILE UPLOAD: admin can upload any file (PANEL SETUP -> ফাইল আপলোড); it is served at /pf/<id>/<name> and can be chosen as a button link. Files live in server/panel_files (keep on a persistent disk). Max size env PANEL_FILE_MAX_MB (default 300).
  * Existing keys, bans, devices (cid) and shortener keep working unchanged.
  * After editing admin.html run: python server/embed.py   then upload server.py.
 APP (panel/)  version 19.5
