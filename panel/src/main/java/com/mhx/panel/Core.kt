@@ -106,86 +106,147 @@ object Root {
 
     private fun run(args: List<String>, script: String): Pair<Int, String> = try {
         val p = ProcessBuilder(args + script).redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText()
-        Pair(p.waitFor(), out)
+        val output = StringBuilder()
+        val reader = Thread {
+            try { p.inputStream.bufferedReader().useLines { lines -> lines.forEach { output.append(it).append('\n') } } }
+            catch (_: Throwable) {}
+        }
+        reader.start()
+        if (!p.waitFor(45, java.util.concurrent.TimeUnit.SECONDS)) {
+            p.destroyForcibly()
+            reader.join(1000)
+            Pair(124, output.toString() + "\nRoot command timed out")
+        } else {
+            reader.join(1500)
+            Pair(p.exitValue(), output.toString())
+        }
     } catch (e: Throwable) { Pair(-1, e.message ?: "su not found") }
 
     fun su(cmd: String): Pair<Int, String> = run(listOf("su", "-c"), cmd)
 
-    fun hasRoot(): Boolean = su("id").second.contains("uid=0")
+    /** Ask the installed root manager (Magisk/KernelSU/etc.) for a real uid=0 shell. */
+    fun hasRoot(): Boolean {
+        val r = su("id; echo __MHX_ROOT_OK__")
+        return r.first == 0 && r.second.contains("uid=0") && r.second.contains("__MHX_ROOT_OK__")
+    }
 
-    private fun download(url: String, out: File): Boolean = try {
-        val cn = URL(url).openConnection() as HttpURLConnection
-        cn.connectTimeout = 20000; cn.readTimeout = 60000; cn.instanceFollowRedirects = true
+    private fun download(url: String, out: File): String? {
+        return try {
+        val parsed = URL(url)
+        if (parsed.protocol !in listOf("http", "https")) return "শুধু HTTP/HTTPS ফাইল লিংক ব্যবহার করুন"
+        val cn = parsed.openConnection() as HttpURLConnection
+        cn.connectTimeout = 20000; cn.readTimeout = 90000; cn.instanceFollowRedirects = true
         cn.setRequestProperty("Cache-Control", "no-cache")
-        if (cn.responseCode != 200) false else {
-            cn.inputStream.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
-            out.length() > 0
-        }
-    } catch (e: Throwable) { false }
+        cn.setRequestProperty("User-Agent", "MHX-Panel/1.0")
+        try {
+            val code = cn.responseCode
+            if (code !in 200..299) return "ডাউনলোড ব্যর্থ (HTTP $code)"
+            cn.inputStream.use { input -> out.outputStream().buffered().use { output ->
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buf); if (n < 0) break
+                    total += n
+                    if (total > 256L * 1024 * 1024) return "ফাইল 256 MB-এর বেশি; নিরাপত্তার জন্য বন্ধ করা হয়েছে"
+                    output.write(buf, 0, n)
+                }
+            } }
+            if (out.length() <= 0L) "ডাউনলোড করা ফাইল খালি" else null
+        } finally { cn.disconnect() }
+        } catch (e: Throwable) { "ডাউনলোড হয়নি: ${e.message ?: "নেটওয়ার্ক সমস্যা"}" }
+    }
 
     /** File name taken from the link (…/name.ext?x=1 -> name.ext). */
     private fun nameOf(url: String): String {
-        val seg = try { URL(url).path.substringAfterLast('/') } catch (e: Throwable) { url.substringBefore('?').substringAfterLast('/') }
+        val seg = try { URL(url).path.substringAfterLast('/') } catch (e: Throwable) { "" }
         val n = try { java.net.URLDecoder.decode(seg, "UTF-8") } catch (e: Throwable) { seg }
-        return n.replace(Regex("[\\u0000-\\u001f/]"), "_").ifBlank { "file.bin" }
+        val safe = n.replace(Regex("[\\u0000-\\u001f/\\\\]"), "_").ifBlank { "file.bin" }
+        return if (safe == "." || safe == "..") "file.bin" else safe
     }
 
-    /** Real storage path: some root shells do not see the emulated /sdcard of the app, /data/media/0 is the same place. */
+    /** Android emulated-storage aliases as seen from a root mount namespace. */
     private fun realPath(t: String): String? {
-        for (pre in listOf("/sdcard", "/storage/emulated/0", "/storage/self/primary", "/mnt/sdcard")) {
-            if (t == pre || t.startsWith("$pre/")) return "/data/media/0" + t.removePrefix(pre)
-        }
+        val aliases = listOf("/sdcard", "/storage/emulated/0", "/storage/self/primary", "/mnt/sdcard")
+        for (pre in aliases) if (t == pre || t.startsWith("$pre/"))
+            return "/data/media/0" + t.removePrefix(pre)
         return null
     }
 
+    /**
+     * Installs through a same-directory temporary file, verifies its size, backs up the old file,
+     * then atomically renames the new file into place. A trailing slash means directory;
+     * otherwise an existing directory is detected, and a non-directory path is a file path.
+     */
     private fun script(src: File, target: String, name: String, size: Long): String {
-        val guessDir = if (target.substringAfterLast('/').contains('.')) 0 else 1
         return """
-T=${q(target)}; N=${q(name)}; S=${q(src.absolutePath)}; G=$guessDir
+set -eu
+T=${q(target)}
+N=${q(name)}
+S=${q(src.absolutePath)}
+EXPECTED=${q(size.toString())}
 case "${'$'}T" in
-*/) D="${'$'}{T%/}"; F="${'$'}D/${'$'}N";;
-*) if [ -d "${'$'}T" ] || { [ "${'$'}G" = 1 ] && [ ! -f "${'$'}T" ]; }; then D="${'$'}T"; F="${'$'}T/${'$'}N"; else D="${'$'}{T%/*}"; F="${'$'}T"; fi;;
+  */) D="${'$'}{T%/}"; [ -n "${'$'}D" ] || D=/; F="${'$'}D/${'$'}N" ;;
+  *) if [ -d "${'$'}T" ]; then D="${'$'}T"; F="${'$'}D/${'$'}N"; else F="${'$'}T"; D="${'$'}{F%/*}"; if [ "${'$'}D" = "${'$'}F" ]; then D=/; fi; fi ;;
 esac
-[ -z "${'$'}D" ] && D=/
-mkdir -p "${'$'}D" || exit 11
-cat "${'$'}S" > "${'$'}F" || exit 12
-chmod 666 "${'$'}F" 2>/dev/null
-o=${'$'}(stat -c %u:%g "${'$'}D" 2>/dev/null) && chown "${'$'}o" "${'$'}F" 2>/dev/null
-restorecon "${'$'}F" 2>/dev/null
-[ "${'$'}(wc -c < "${'$'}F")" -eq $size ] || exit 13
-echo "OK:${'$'}F"
-"""
+[ -n "${'$'}D" ] || D=/
+mkdir -p "${'$'}D" || { echo 'MKDIR_FAILED'; exit 11; }
+TMP="${'$'}D/.mhx-${'$'}{F##*/}.tmp-${'$'}${'$'}"
+BAK="${'$'}F.mhx-backup-${'$'}${'$'}-${'$'}(date +%s)"
+cleanup() { rm -f "${'$'}TMP"; }
+trap cleanup EXIT
+[ -r "${'$'}S" ] || { echo 'SOURCE_NOT_READABLE'; exit 12; }
+cat "${'$'}S" > "${'$'}TMP" || { echo 'WRITE_FAILED'; exit 12; }
+ACTUAL=${'$'}(wc -c < "${'$'}TMP" | tr -d ' ')
+[ "${'$'}ACTUAL" = "${'$'}EXPECTED" ] || { echo 'SIZE_MISMATCH'; exit 13; }
+chmod 0644 "${'$'}TMP" 2>/dev/null || true
+OWNER=${'$'}(stat -c %u:%g "${'$'}F" 2>/dev/null || stat -c %u:%g "${'$'}D" 2>/dev/null || true)
+[ -z "${'$'}OWNER" ] || chown "${'$'}OWNER" "${'$'}TMP" 2>/dev/null || true
+if command -v restorecon >/dev/null 2>&1; then restorecon "${'$'}TMP" 2>/dev/null || true; fi
+if [ -e "${'$'}F" ]; then
+  cp -p "${'$'}F" "${'$'}BAK" || { echo 'BACKUP_FAILED'; exit 14; }
+fi
+mv -f "${'$'}TMP" "${'$'}F" || { [ ! -e "${'$'}BAK" ] || cp -p "${'$'}BAK" "${'$'}F"; echo 'REPLACE_FAILED'; exit 15; }
+if command -v restorecon >/dev/null 2>&1; then restorecon "${'$'}F" 2>/dev/null || true; fi
+FINAL=${'$'}(wc -c < "${'$'}F" | tr -d ' ')
+if [ "${'$'}FINAL" != "${'$'}EXPECTED" ]; then
+  [ ! -e "${'$'}BAK" ] || cp -p "${'$'}BAK" "${'$'}F"
+  echo 'FINAL_VERIFY_FAILED'; exit 16
+fi
+echo "MHX_DEPLOY_OK:${'$'}F"
+""".trimIndent()
     }
 
-    /**
-     * Downloads [url] and puts it into [target] with root. [target] may be a FOLDER (the file keeps the name from the link)
-     * or a full file path. Several root styles are tried. Returns null on success, otherwise a short error text.
-     */
+    /** Downloads [url] and installs it at [target] using a root shell. */
     fun deploy(c: Context, url: String, target: String): String? {
-        if (url.isBlank()) return "লিংক সেট করা নেই"
-        if (!target.startsWith("/")) return "পাথ সেট করা নেই"
-        val tmp = File(c.cacheDir, "dl_" + System.nanoTime() + ".bin")
+        if (url.isBlank()) return "ফাইলের লিংক সেট করা নেই"
+        if (target.isBlank() || !target.startsWith("/")) return "সঠিক absolute path দিন (যেমন /sdcard/Download/folder/)"
+        if (target.any { it.code < 32 } || target.length > 400) return "পাথটি সঠিক নয়"
+        val tmp = File(c.cacheDir, "mhx_download_${System.nanoTime()}.bin")
         try {
-            if (!download(url, tmp)) return "ডাউনলোড হয়নি (লিংক / ইন্টারনেট দেখুন)"
+            val dlError = download(url, tmp)
+            if (dlError != null) return dlError
             val name = nameOf(url)
-            val shells = listOf(listOf("su", "-c"), listOf("su", "--mount-master", "-c"))
-            val paths = listOfNotNull(target, realPath(target))
-            var last = ""
-            for (p in paths) for (sh in shells) {
-                val r = run(sh, script(tmp, p, name, tmp.length()))
-                if (r.first == 0 && r.second.contains("OK:")) return null
+            val paths = linkedSetOf(target, realPath(target)).filterNotNull()
+            // Magisk supports --mount-master; KernelSU/APatch commonly support ordinary `su -c`.
+            val shells = listOf(listOf("su", "--mount-master", "-c"), listOf("su", "-c"))
+            var last = "Root দিয়ে ফাইল বসানো যায়নি"
+            for (path in paths) for (shell in shells) {
+                val r = run(shell, script(tmp, path, name, tmp.length()))
+                if (r.first == 0 && r.second.contains("MHX_DEPLOY_OK:")) return null
                 last = when {
-                    r.first == 11 -> "ফোল্ডার বানানো যায়নি"
-                    r.first == 12 -> "ফাইল লেখা যায়নি"
-                    r.first == 13 -> "ফাইলের সাইজ মেলেনি"
-                    r.second.contains("denied", true) || r.first == -1 -> "Root পারমিশন দেওয়া হয়নি"
-                    else -> "Root দিয়ে বসানো যায়নি"
+                    r.first == 124 -> "Root কমান্ডের সময়সীমা শেষ হয়েছে"
+                    r.first == 11 || r.second.contains("MKDIR_FAILED") -> "ফোল্ডার তৈরি/অ্যাক্সেস করা যায়নি: $path"
+                    r.first == 12 || r.second.contains("WRITE_FAILED") -> "Root Shell ডাউনলোড করা ফাইল পড়তে বা লিখতে পারেনি"
+                    r.first == 13 || r.second.contains("SIZE_MISMATCH") -> "কপি করা ফাইলের সাইজ মেলেনি"
+                    r.first == 14 || r.second.contains("BACKUP_FAILED") -> "পুরোনো ফাইলের ব্যাকআপ নেওয়া যায়নি; তাই রিপ্লেস করা হয়নি"
+                    r.first == 15 || r.second.contains("REPLACE_FAILED") -> "নতুন ফাইল রিপ্লেস করা যায়নি; পুরোনো ফাইল ফিরিয়ে দেওয়ার চেষ্টা করা হয়েছে"
+                    r.first == 16 || r.second.contains("FINAL_VERIFY_FAILED") -> "রিপ্লেসের পর যাচাই ব্যর্থ; ব্যাকআপ ফিরিয়ে দেওয়া হয়েছে"
+                    r.second.contains("denied", true) || r.second.contains("permission", true) -> "Root অনুমতি/SELinux এই পাথে প্রবেশ আটকে দিয়েছে: $path"
+                    r.first == -1 -> "su কমান্ড চালু হয়নি: ${r.second.take(120)}"
+                    else -> "Root দিয়ে বসানো যায়নি ($path): ${r.second.lineSequence().lastOrNull()?.take(100) ?: "অজানা ত্রুটি"}"
                 }
             }
             return last
-        } finally {
-            tmp.delete()
-        }
+        } finally { tmp.delete() }
     }
 }

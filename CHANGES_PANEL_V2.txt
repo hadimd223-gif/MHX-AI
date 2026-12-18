@@ -20,3 +20,6 @@ APP (panel/)  version 19.5
  * Needs a rooted phone and the "display over other apps" permission.
 
 v19.6: button path may be a FOLDER (file keeps its name) or a full file path; root copy now verifies size, fixes owner/SELinux, retries with --mount-master and /data/media/0. App rebuild needed.
+
+
+v19.7: Root deployment hardened. Uses mount-master first with normal su fallback, supports Android shared-storage aliases, validates HTTP(S) downloads, writes to a same-directory temporary file, verifies byte count, backs up existing files, atomically replaces, and attempts rollback on verification failure. Admin path hint now clearly distinguishes folder paths (trailing /) from exact file paths.
