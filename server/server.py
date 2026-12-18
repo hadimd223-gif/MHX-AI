@@ -3305,18 +3305,33 @@ PFILE_MAX = int(os.environ.get("PANEL_FILE_MAX_MB", "300")) * 1024 * 1024
 
 
 def _pfname(n):
-    n = urllib.parse.unquote(str(n or "")).replace("\\", "/").split("/")[-1]
-    n = re.sub(r"[^A-Za-z0-9._ -]", "_", n).strip(" .")[:100]
-    return n or "file.bin"
+    """Keep the uploaded basename exactly (including underscores); only remove path/control chars."""
+    n = str(n or "").replace("\\", "/").split("/")[-1]
+    n = "".join(ch for ch in n if ord(ch) >= 32 and ord(ch) != 127)
+    n = n.strip(" .")[:255]
+    return n if n and n not in (".", "..") else "file.bin"
 
 
 @app.post("/api/admin/panel/upload")
 def a_pcfg_upload():
-    """Raw body = the file. Header X-Filename = its name. Returns the public link path (/pf/<id>/<name>)."""
+    """Raw body = file bytes. X-Target-Filename-B64 overrides the browser filename; returns the stored name and public link."""
     bad = _padmin()
     if bad:
         return bad
-    name = _pfname(request.headers.get("X-Filename"))
+    # Prefer Base64 UTF-8 header: avoids filename mangling by browser/proxy/header encoding.
+    # An explicit admin-entered destination filename takes precedence over the
+    # browser-provided upload filename. Both are UTF-8 Base64 to preserve exact characters.
+    encoded_name = request.headers.get("X-Target-Filename-B64", "") or request.headers.get("X-Filename-B64", "")
+    if encoded_name:
+        try:
+            raw_name = base64.b64decode(encoded_name, validate=True)
+            decoded_name = raw_name.decode("utf-8", errors="strict")
+        except (ValueError, UnicodeDecodeError):
+            return err("ফাইলের আসল নামটি পড়া যায়নি")
+        name = _pfname(decoded_name)
+    else:
+        # Backward compatibility for older admin pages.
+        name = _pfname(urllib.parse.unquote(request.headers.get("X-Filename", "")))
     category = _pstr(request.headers.get("X-File-Category", "custom"), 20).lower()
     if category not in ("custom", "original"):
         return err("ফাইলের ক্যাটাগরি custom অথবা original হতে হবে")

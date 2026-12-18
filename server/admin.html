@@ -340,8 +340,8 @@ code{color:#7a3b00}
 <div class="card"><div class="hd"><h2>ফাইল আপলোড — আলাদা ক্যাটাগরি</h2></div>
 <p class="hint">নিজের তৈরি ফাইল এবং Original ফাইল আলাদা করে আপলোড করুন। দুই ক্যাটাগরির ফাইল একে অপরের তালিকায় দেখাবে না। GitHub Raw URL-ও ব্যবহার করা যাবে।</p>
 <div class="f2">
- <div style="border:1px solid var(--line);border-radius:12px;padding:12px"><h3>🧩 নিজের তৈরি ফাইল</h3><span class="lbl">Custom ফাইল বাছুন</span><input id="pf_custom_in" type="file" multiple><div style="margin-top:10px"><button class="btn g" id="pf_custom_up">নিজের ফাইল আপলোড</button></div><div class="tbl" style="margin-top:12px"><table id="pf_custom_tbl" style="min-width:300px"></table></div></div>
- <div style="border:1px solid var(--line);border-radius:12px;padding:12px"><h3>📦 Original ফাইল</h3><span class="lbl">Original ফাইল বাছুন</span><input id="pf_original_in" type="file" multiple><div style="margin-top:10px"><button class="btn g" id="pf_original_up">Original ফাইল আপলোড</button></div><div class="tbl" style="margin-top:12px"><table id="pf_original_tbl" style="min-width:300px"></table></div></div>
+ <div style="border:1px solid var(--line);border-radius:12px;padding:12px"><h3>🧩 নিজের তৈরি ফাইল</h3><span class="lbl">Custom ফাইল বাছুন</span><input id="pf_custom_in" type="file" multiple><span class="lbl">আপলোডের পর যে নামে সংরক্ষণ হবে (ঐচ্ছিক)</span><input id="pf_custom_name" type="text" maxlength="255" style="width:100%" placeholder="যেমন: assetindexer.NrMeQaI_2FF2Y5P97PB05l_2FjVuiSw_3D"><small class="hint">নাম দিলে একবারে একটি ফাইল নির্বাচন করুন। নাম ফাঁকা রাখলে আপলোড করা ফাইলের আসল নাম থাকবে।</small><div style="margin-top:10px"><button class="btn g" id="pf_custom_up">নিজের ফাইল আপলোড</button></div><div class="tbl" style="margin-top:12px"><table id="pf_custom_tbl" style="min-width:300px"></table></div></div>
+ <div style="border:1px solid var(--line);border-radius:12px;padding:12px"><h3>📦 Original ফাইল</h3><span class="lbl">Original ফাইল বাছুন</span><input id="pf_original_in" type="file" multiple><span class="lbl">আপলোডের পর যে নামে সংরক্ষণ হবে (ঐচ্ছিক)</span><input id="pf_original_name" type="text" maxlength="255" style="width:100%" placeholder="Original ফাইলের নির্দিষ্ট নাম"><small class="hint">নাম দিলে একবারে একটি ফাইল নির্বাচন করুন। নাম ফাঁকা রাখলে আপলোড করা ফাইলের আসল নাম থাকবে।</small><div style="margin-top:10px"><button class="btn g" id="pf_original_up">Original ফাইল আপলোড</button></div><div class="tbl" style="margin-top:12px"><table id="pf_original_tbl" style="min-width:300px"></table></div></div>
 </div><div class="pb" id="pf_pb"><i></i></div><div class="lg" id="pf_lg"></div></div>
 
 <div class="card"><div class="hd"><h2>ফ্লোটিং বাটন (ফাইল)</h2></div>
@@ -692,12 +692,16 @@ function drawFiles(){
 }
 const _drawPcfg=drawPcfg;drawPcfg=function(){_drawPcfg();drawFiles()};
 async function uploadCategory(category){
- const input=category==='custom'?'#pf_custom_in':'#pf_original_in';const btn=category==='custom'?'#pf_custom_up':'#pf_original_up';
+ const input=category==='custom'?'#pf_custom_in':'#pf_original_in';const nameInput=category==='custom'?'#pf_custom_name':'#pf_original_name';const btn=category==='custom'?'#pf_custom_up':'#pf_original_up';
  const fl=[...$(input).files];if(!fl.length)return toast('আগে ফাইল বাছুন');
+ const override=$(nameInput).value.trim();
+ if(override&&fl.length!==1)return toast('নিজের দেওয়া নাম ব্যবহার করতে একবারে একটি ফাইল নির্বাচন করুন');
+ if(override&&(override==='.'||override==='..'||/[\\/\x00-\x1f\x7f]/.test(override)))return toast('ফাইলের নামে /, \\, বা control character ব্যবহার করা যাবে না');
  $(btn).disabled=true;let done=0;
- try{for(const f of fl){$('#pf_lg').textContent=(category==='custom'?'নিজের ফাইল':'Original ফাইল')+' আপলোড হচ্ছে: '+f.name;
-  await sendRaw('panel/upload',f,{'X-Filename':encodeURIComponent(f.name),'X-File-Category':category,'Content-Type':'application/octet-stream'},p=>bar('#pf_pb',p));done++}
-  $('#pf_lg').textContent='✓ '+done+'টি '+(category==='custom'?'নিজের তৈরি':'Original')+' ফাইল আপলোড হয়েছে';$(input).value='';toast('আপলোড হয়েছে');await loadPcfg()
+ try{for(const f of fl){const finalName=override||f.name;$('#pf_lg').textContent=(category==='custom'?'নিজের ফাইল':'Original ফাইল')+' আপলোড হচ্ছে: '+finalName;
+  const nameBytes=new TextEncoder().encode(finalName);let nameBin='';for(const byte of nameBytes)nameBin+=String.fromCharCode(byte);const nameB64=btoa(nameBin);
+  await sendRaw('panel/upload',f,{'X-Target-Filename-B64':nameB64,'X-Filename-B64':nameB64,'X-File-Category':category,'Content-Type':'application/octet-stream'},p=>bar('#pf_pb',p));done++}
+  $('#pf_lg').textContent='✓ '+done+'টি '+(category==='custom'?'নিজের তৈরি':'Original')+' ফাইল আপলোড হয়েছে';$(input).value='';$(nameInput).value='';toast('আপলোড হয়েছে');await loadPcfg()
  }catch(e){$('#pf_lg').textContent='✗ '+e;toast(e)}$(btn).disabled=false;
 }
 $('#pf_custom_up').onclick=()=>uploadCategory('custom');$('#pf_original_up').onclick=()=>uploadCategory('original');
