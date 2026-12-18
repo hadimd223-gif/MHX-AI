@@ -18,3 +18,5 @@ APP (panel/)  version 19.5
  * Button press: downloads your GitHub file and puts it at the admin's path with root; shows
    "<name> অ্যাক্টিভেটেড" with a green glow. After the admin's seconds the original file is put back.
  * Needs a rooted phone and the "display over other apps" permission.
+
+v19.6: button path may be a FOLDER (file keeps its name) or a full file path; root copy now verifies size, fixes owner/SELinux, retries with --mount-master and /data/media/0. App rebuild needed.

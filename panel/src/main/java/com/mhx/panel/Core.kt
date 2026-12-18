@@ -104,11 +104,13 @@ object Img {
 object Root {
     private fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
-    fun su(cmd: String): Pair<Int, String> = try {
-        val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
+    private fun run(args: List<String>, script: String): Pair<Int, String> = try {
+        val p = ProcessBuilder(args + script).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().readText()
         Pair(p.waitFor(), out)
     } catch (e: Throwable) { Pair(-1, e.message ?: "su not found") }
+
+    fun su(cmd: String): Pair<Int, String> = run(listOf("su", "-c"), cmd)
 
     fun hasRoot(): Boolean = su("id").second.contains("uid=0")
 
@@ -122,18 +124,66 @@ object Root {
         }
     } catch (e: Throwable) { false }
 
-    /** Downloads [url] and puts it at [target] with root. Returns null on success, otherwise a short error text. */
+    /** File name taken from the link (…/name.ext?x=1 -> name.ext). */
+    private fun nameOf(url: String): String {
+        val seg = try { URL(url).path.substringAfterLast('/') } catch (e: Throwable) { url.substringBefore('?').substringAfterLast('/') }
+        val n = try { java.net.URLDecoder.decode(seg, "UTF-8") } catch (e: Throwable) { seg }
+        return n.replace(Regex("[\\u0000-\\u001f/]"), "_").ifBlank { "file.bin" }
+    }
+
+    /** Real storage path: some root shells do not see the emulated /sdcard of the app, /data/media/0 is the same place. */
+    private fun realPath(t: String): String? {
+        for (pre in listOf("/sdcard", "/storage/emulated/0", "/storage/self/primary", "/mnt/sdcard")) {
+            if (t == pre || t.startsWith("$pre/")) return "/data/media/0" + t.removePrefix(pre)
+        }
+        return null
+    }
+
+    private fun script(src: File, target: String, name: String, size: Long): String {
+        val guessDir = if (target.substringAfterLast('/').contains('.')) 0 else 1
+        return """
+T=${q(target)}; N=${q(name)}; S=${q(src.absolutePath)}; G=$guessDir
+case "${'$'}T" in
+*/) D="${'$'}{T%/}"; F="${'$'}D/${'$'}N";;
+*) if [ -d "${'$'}T" ] || { [ "${'$'}G" = 1 ] && [ ! -f "${'$'}T" ]; }; then D="${'$'}T"; F="${'$'}T/${'$'}N"; else D="${'$'}{T%/*}"; F="${'$'}T"; fi;;
+esac
+[ -z "${'$'}D" ] && D=/
+mkdir -p "${'$'}D" || exit 11
+cat "${'$'}S" > "${'$'}F" || exit 12
+chmod 666 "${'$'}F" 2>/dev/null
+o=${'$'}(stat -c %u:%g "${'$'}D" 2>/dev/null) && chown "${'$'}o" "${'$'}F" 2>/dev/null
+restorecon "${'$'}F" 2>/dev/null
+[ "${'$'}(wc -c < "${'$'}F")" -eq $size ] || exit 13
+echo "OK:${'$'}F"
+"""
+    }
+
+    /**
+     * Downloads [url] and puts it into [target] with root. [target] may be a FOLDER (the file keeps the name from the link)
+     * or a full file path. Several root styles are tried. Returns null on success, otherwise a short error text.
+     */
     fun deploy(c: Context, url: String, target: String): String? {
         if (url.isBlank()) return "লিংক সেট করা নেই"
         if (!target.startsWith("/")) return "পাথ সেট করা নেই"
         val tmp = File(c.cacheDir, "dl_" + System.nanoTime() + ".bin")
         try {
-            if (!download(url, tmp)) return "ডাউনলোড হয়নি"
-            val dir = target.substringBeforeLast('/', "")
-            val cmd = (if (dir.isNotEmpty()) "mkdir -p ${q(dir)} && " else "") +
-                "cat ${q(tmp.absolutePath)} > ${q(target)} && chmod 666 ${q(target)} && (restorecon ${q(target)} 2>/dev/null || true)"
-            val r = su(cmd)
-            return if (r.first == 0) null else "Root দিয়ে বসানো যায়নি"
+            if (!download(url, tmp)) return "ডাউনলোড হয়নি (লিংক / ইন্টারনেট দেখুন)"
+            val name = nameOf(url)
+            val shells = listOf(listOf("su", "-c"), listOf("su", "--mount-master", "-c"))
+            val paths = listOfNotNull(target, realPath(target))
+            var last = ""
+            for (p in paths) for (sh in shells) {
+                val r = run(sh, script(tmp, p, name, tmp.length()))
+                if (r.first == 0 && r.second.contains("OK:")) return null
+                last = when {
+                    r.first == 11 -> "ফোল্ডার বানানো যায়নি"
+                    r.first == 12 -> "ফাইল লেখা যায়নি"
+                    r.first == 13 -> "ফাইলের সাইজ মেলেনি"
+                    r.second.contains("denied", true) || r.first == -1 -> "Root পারমিশন দেওয়া হয়নি"
+                    else -> "Root দিয়ে বসানো যায়নি"
+                }
+            }
+            return last
         } finally {
             tmp.delete()
         }
