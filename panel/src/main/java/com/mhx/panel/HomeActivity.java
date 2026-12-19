@@ -60,7 +60,13 @@ public class HomeActivity extends Activity {
     private FrameLayout menuOverlay;
     private LinearLayout menuCard;
     private JSONObject home = new JSONObject();
-    private boolean busy = false, menuOpen = false;
+    private boolean busy = false, menuOpen = false, syncing = false;
+    private FrameLayout loaderOverlay;
+    private LinearLayout loaderCard;
+    private TextView ldTitle, ldPct, ldFile, ldInfo;
+    private View ldBarFill, ldRing;
+    private FrameLayout ldTrack;
+    private ObjectAnimator ldSpin;
     private final Runnable tickRun = new Runnable() { @Override public void run() { tick(); ui.postDelayed(this, 1000); } };
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
@@ -81,6 +87,7 @@ public class HomeActivity extends Activity {
         ui.removeCallbacks(tickRun);
         ui.post(tickRun);
         loadHome();
+        Updater.check(this);
     }
 
     @Override protected void onPause() {
@@ -350,7 +357,7 @@ public class HomeActivity extends Activity {
         rl.topMargin = dp(16);
         col.addView(row, rl);
         intro(row, 3);
-        btnStart.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { startFloating(); } });
+        btnStart.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { onStartPressed(); } });
         btnStop.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
             stopService(new Intent(HomeActivity.this, FloatingActivity.class));
             status("Floating stopped");
@@ -381,6 +388,7 @@ public class HomeActivity extends Activity {
         menuOverlay.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { closeMenu(null); } });
         root.addView(menuOverlay, new FrameLayout.LayoutParams(-1, -1));
 
+        buildLoader();
         setContentView(root);
         paintLoc(false);
         aurora.start();
@@ -597,6 +605,120 @@ public class HomeActivity extends Activity {
         catch (Throwable t) { Toast.makeText(this, "Cannot open link", Toast.LENGTH_SHORT).show(); }
     }
 
+    /* ───────────────────────── START: download everything first, then open the floating menu ───────────────────────── */
+    private void buildLoader() {
+        loaderOverlay = new FrameLayout(this);
+        loaderOverlay.setBackgroundColor(0xDD05020C);
+        loaderOverlay.setVisibility(View.GONE);
+        loaderOverlay.setClickable(true);
+        loaderOverlay.setPadding(dp(26), dp(26), dp(26), dp(26));
+
+        loaderCard = new LinearLayout(this);
+        loaderCard.setOrientation(LinearLayout.VERTICAL);
+        loaderCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        loaderCard.setPadding(dp(22), dp(28), dp(22), dp(24));
+        loaderCard.setBackground(glass(26, 0xFF140B2B, 0xFF8B5CF6));
+        loaderCard.setElevation(dp(18));
+        loaderOverlay.addView(loaderCard, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+
+        FrameLayout ringBox = new FrameLayout(this);
+        ldRing = new RingView(this, dp(4));
+        ringBox.addView(ldRing, new FrameLayout.LayoutParams(-1, -1));
+        TextView arrow = text("⬇", 30, Color.WHITE, true);
+        arrow.setGravity(Gravity.CENTER);
+        ringBox.addView(arrow, new FrameLayout.LayoutParams(-1, -1));
+        loaderCard.addView(ringBox, new LinearLayout.LayoutParams(dp(92), dp(92)));
+        ldSpin = ObjectAnimator.ofFloat(ldRing, "rotation", 0f, 360f);
+        ldSpin.setDuration(1300); ldSpin.setRepeatCount(ValueAnimator.INFINITE); ldSpin.setInterpolator(new LinearInterpolator());
+
+        ldTitle = text("LOADER DOWNLOADING", 18, Color.WHITE, true);
+        ldTitle.setGravity(Gravity.CENTER); ldTitle.setLetterSpacing(0.1f);
+        LinearLayout.LayoutParams t1 = new LinearLayout.LayoutParams(-2, -2); t1.topMargin = dp(18);
+        loaderCard.addView(ldTitle, t1);
+
+        ldPct = text("0%", 46, CY, true);
+        ldPct.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams t2 = new LinearLayout.LayoutParams(-2, -2); t2.topMargin = dp(8);
+        loaderCard.addView(ldPct, t2);
+
+        ldTrack = new FrameLayout(this);
+        ldTrack.setBackground(glass(8, 0xFF1E1438, 0xFF4C1D95));
+        ldBarFill = new View(this);
+        ldBarFill.setBackground(grad(8, P1, CY));
+        ldTrack.addView(ldBarFill, new FrameLayout.LayoutParams(0, -1));
+        LinearLayout.LayoutParams t3 = new LinearLayout.LayoutParams(-1, dp(12)); t3.topMargin = dp(10);
+        loaderCard.addView(ldTrack, t3);
+
+        ldFile = text("", 12.5f, SUB, true);
+        ldFile.setGravity(Gravity.CENTER); ldFile.setSingleLine(true);
+        LinearLayout.LayoutParams t4 = new LinearLayout.LayoutParams(-1, -2); t4.topMargin = dp(14);
+        loaderCard.addView(ldFile, t4);
+
+        ldInfo = text("", 11.5f, DIM, false);
+        ldInfo.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams t5 = new LinearLayout.LayoutParams(-1, -2); t5.topMargin = dp(6);
+        loaderCard.addView(ldInfo, t5);
+
+        root.addView(loaderOverlay, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void setLdBar(int pct) {
+        int w = ldTrack.getWidth();
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) ldBarFill.getLayoutParams();
+        lp.width = w * pct / 100;
+        ldBarFill.setLayoutParams(lp);
+    }
+
+    private void showLoader() {
+        ldPct.setText("0%"); ldFile.setText("Connecting..."); ldInfo.setText("");
+        ldTitle.setText("LOADER DOWNLOADING");
+        ldTrack.post(new Runnable() { @Override public void run() { setLdBar(0); } });
+        loaderOverlay.setAlpha(0f);
+        loaderOverlay.setVisibility(View.VISIBLE);
+        loaderOverlay.animate().alpha(1f).setDuration(220).start();
+        loaderCard.setScaleX(0.8f); loaderCard.setScaleY(0.8f);
+        loaderCard.animate().scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(new OvershootInterpolator(1.3f)).start();
+        ldSpin.start();
+    }
+
+    private void hideLoader() {
+        loaderOverlay.animate().alpha(0f).setDuration(260).withEndAction(new Runnable() { @Override public void run() {
+            loaderOverlay.setVisibility(View.GONE);
+            ldSpin.cancel();
+        } }).start();
+    }
+
+    private void onStartPressed() {
+        if (syncing) return;
+        if (!Settings.canDrawOverlays(this)) { startFloating(); return; } // asks for the overlay permission
+        syncing = true;
+        showLoader();
+        FileSync.start(this, new FileSync.Listener() {
+            @Override public void onProgress(int percent, String label, int index, int total) {
+                ldPct.setText(percent + "%");
+                setLdBar(percent);
+                ldFile.setText(total > 0 ? (Math.min(index + 1, total) + "/" + total + "  •  " + label) : label);
+            }
+            @Override public void onDone(final int ok, final int failed, final String firstErr) {
+                ldPct.setText("100%"); setLdBar(100);
+                if (failed == 0) {
+                    ldTitle.setText("READY ✔");
+                    ldFile.setText(ok == 0 ? "No files set by admin" : "All " + ok + " files downloaded");
+                } else {
+                    ldTitle.setText("DOWNLOAD INCOMPLETE");
+                    ldFile.setText(failed + " file(s) failed");
+                    ldInfo.setText(firstErr);
+                }
+                ui.postDelayed(new Runnable() { @Override public void run() {
+                    hideLoader();
+                    syncing = false;
+                    startFloating();
+                    if (failed > 0) status("Some files failed to download: " + firstErr);
+                } }, failed == 0 ? 700 : 2200);
+            }
+        });
+    }
+
     private void startFloating() {
         try {
             if (!Settings.canDrawOverlays(this)) {
@@ -605,6 +727,7 @@ public class HomeActivity extends Activity {
                 return;
             }
             Intent svc = new Intent(this, FloatingActivity.class);
+            svc.putExtra("synced", true);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc); else startService(svc);
             int s = prefs.getInt("floatSecs", 0);
             status(s > 0 ? "Floating started — closes in " + s + "s" : "Floating started");
@@ -644,11 +767,20 @@ public class HomeActivity extends Activity {
                 String parent = dst.substring(0, dst.lastIndexOf('/'));
                 if (parent.length() > 0) RootUtil.su("mkdir -p " + RootUtil.q(parent), 20000L);
                 if (turnOn || !org.isEmpty()) {
+                    String useUrl = turnOn ? mod : org;
                     File tmp = new File(getCacheDir(), "loc.tmp");
-                    download(turnOn ? mod : org, tmp);
+                    File pre = FileSync.cached(HomeActivity.this, useUrl);
+                    if (pre != null) {
+                        java.io.FileInputStream fi = new java.io.FileInputStream(pre);
+                        FileOutputStream fo = new FileOutputStream(tmp);
+                        byte[] bf = new byte[65536]; int rn;
+                        while ((rn = fi.read(bf)) > 0) fo.write(bf, 0, rn);
+                        fo.close(); fi.close();
+                    } else download(useUrl, tmp);
+                    tmp.setReadable(true, false);
                     boolean ok = RootUtil.replaceFile(tmp.getAbsolutePath(), dst);
                     tmp.delete();
-                    if (!ok) throw new Exception("Could not write to the path");
+                    if (!ok) throw new Exception("Could not write to the path (check path / root)");
                 } else {
                     RootUtil.remove(dst); // no original given: just delete our file
                 }

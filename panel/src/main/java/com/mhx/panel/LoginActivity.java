@@ -1142,49 +1142,8 @@ public class LoginActivity extends AppCompatActivity {
                     @Override public void onCancelled(DatabaseError error) { }
                 });
 
-        dbRoot.child("APP_CONFIG").child("update")
-                .addValueEventListener(new ValueEventListener() {
-                    @Override public void onDataChange(DataSnapshot snap) {
-                        if (snap.exists()) {
-                            Boolean enabled = snap.child("enabled").getValue(Boolean.class);
-                            if (enabled != null && enabled) {
-                                Boolean force = snap.child("forceUpdate").getValue(Boolean.class);
-                                String version = getStr(snap, "version", "");
-                                String title = getStr(snap, "title", "UPDATE AVAILABLE");
-                                String message = getStr(snap, "message", "A new version is available.");
-                                final String url = getStr(snap, "downloadUrl", "");
-
-                                String fullMsg = message;
-                                if (!version.isEmpty()) fullMsg = "New Version: " + version + "\n\n" + message;
-
-                                android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(LoginActivity.this);
-                                b.setTitle(title).setMessage(fullMsg).setCancelable(force == null || !force);
-                                b.setPositiveButton("UPDATE NOW", new DialogInterface.OnClickListener() {
-                                    @Override
-                                    public void onClick(DialogInterface dialog, int which) {
-                                        if (!url.isEmpty()) {
-                                            try {
-                                                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                                            } catch (Exception e) {
-                                                Toast.makeText(LoginActivity.this, "Cannot open URL", Toast.LENGTH_SHORT).show();
-                                            }
-                                        }
-                                    }
-                                });
-                                if (force == null || !force) {
-                                    b.setNegativeButton("LATER", new DialogInterface.OnClickListener() {
-                                        @Override
-                                        public void onClick(DialogInterface dialog, int which) {
-                                            dialog.dismiss();
-                                        }
-                                    });
-                                }
-                                b.show();
-                            }
-                        }
-                    }
-                    @Override public void onCancelled(DatabaseError error) { }
-                });
+        // New APK releases (Admin > MHX PANEL > APK) show the big animated UPDATE popup.
+        Updater.check(LoginActivity.this);
     }
 
     // ==================== LOGIN (MHX server) ====================

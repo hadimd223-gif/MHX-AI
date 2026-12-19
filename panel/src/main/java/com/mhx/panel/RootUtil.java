@@ -19,10 +19,39 @@ public class RootUtil {
         return "'" + s.replace("'", "'\\''") + "'";
     }
 
-    public static Res su(String cmd, long timeoutMs) {
+    /** Root shell. mode 0 = plain, 1 = --mount-master, 2 = -M, 3 = nsenter into PID 1's mount namespace. */
+    private static String[] args(int mode, String cmd) {
+        switch (mode) {
+            case 1: return new String[]{"su", "--mount-master", "-c", cmd};
+            case 2: return new String[]{"su", "-M", "-c", cmd};
+            case 3: return new String[]{"su", "-c", "nsenter --mount=/proc/1/ns/mnt -- sh -c " + q(cmd)};
+            default: return new String[]{"su", "-c", cmd};
+        }
+    }
+
+    /** Which root mode can really write into this folder (tested on the real folder). */
+    private static final java.util.Map<String, Integer> MODE = new java.util.concurrent.ConcurrentHashMap<String, Integer>();
+    public static volatile int curMode = 0;
+
+    public static int modeFor(String dir) {
+        String d = dir == null ? "/" : dir;
+        Integer c = MODE.get(d);
+        if (c != null) return c.intValue();
+        int pick = 0;
+        for (int m = 0; m <= 3; m++) {
+            Res r = suMode(m, "mkdir -p " + q(d) + " 2>/dev/null; touch " + q(d + "/.mhxprobe") + " 2>/dev/null && rm -f " + q(d + "/.mhxprobe") + " && echo MHX_OK", 20000L);
+            if (r.out.contains("MHX_OK")) { pick = m; break; }
+        }
+        MODE.put(d, Integer.valueOf(pick));
+        return pick;
+    }
+
+    public static Res su(String cmd, long timeoutMs) { return suMode(curMode, cmd, timeoutMs); }
+
+    public static Res suMode(int mode, String cmd, long timeoutMs) {
         final Res res = new Res();
         try {
-            ProcessBuilder pb = new ProcessBuilder("su", "-c", cmd);
+            ProcessBuilder pb = new ProcessBuilder(args(mode, cmd));
             pb.redirectErrorStream(true);
             final Process p = pb.start();
             try { p.getOutputStream().close(); } catch (Throwable ignored) {}
@@ -190,17 +219,26 @@ public class RootUtil {
         return ok;
     }
 
-    /** Kitne bhi MB ki file ho: dst ko src ki exact copy bana deta hai (replace). */
+    /** dst becomes an exact copy of src. Tries every root mode, and the raw /data/media path, until bytes match. */
     public static boolean replaceFile(String src, String dst) {
         File sf = new File(src);
         if (!sf.isFile() || sf.length() <= 0) return false;
         long want = sf.length();
-
-        if (replaceOne(src, dst, want)) return true;
-
+        try { sf.setReadable(true, false); } catch (Throwable ignored) {}
+        String parent = dst.contains("/") ? dst.substring(0, dst.lastIndexOf('/')) : "/";
         String raw = rawPath(dst);
-        if (raw != null) {
-            return replaceOne(src, raw, want);
+        int first = modeFor(parent);
+        int[] order = new int[]{first, 0, 1, 2, 3};
+        for (int pass = 0; pass < 2; pass++) {
+            for (int m : order) {
+                int old = curMode;
+                curMode = m;
+                try {
+                    if (replaceOne(src, dst, want)) return true;
+                    if (raw != null && replaceOne(src, raw, want)) return true;
+                } finally { curMode = old; }
+            }
+            try { Thread.sleep(600L); } catch (InterruptedException ignored) {}
         }
         return false;
     }

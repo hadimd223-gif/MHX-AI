@@ -220,6 +220,29 @@ public class FloatingActivity extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        // Started from the app's START button after every file was downloaded: no second START gate.
+        if (intent != null && intent.getBooleanExtra("synced", false)) menuActive = true;
+        return super.onStartCommand(intent, flags, startId);
+    }
+
+    /* Admin "close after N seconds": the menu disappears at once, but the service stays alive until every
+       running paste and every pending "Original" replace has finished, so nothing is ever cut in half. */
+    private static final java.util.concurrent.atomic.AtomicInteger BUSY = new java.util.concurrent.atomic.AtomicInteger(0);
+    private void hideAndFinish() {
+        try { if (floatingView != null && windowManager != null) { windowManager.removeView(floatingView); floatingView = null; } }
+        catch (Throwable ignored) {}
+        sessionRunning = false;
+        sessionHandler.removeCallbacksAndMessages(null);
+        sessionHandler.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (BUSY.get() <= 0 && REVERT_TASKS.isEmpty()) stopSelf();
+                else sessionHandler.postDelayed(this, 1000L);
+            }
+        }, 1000L);
+    }
+
+    @Override
     public void onCreate() {
         super.onCreate();
 
@@ -1687,8 +1710,10 @@ public class FloatingActivity extends Service {
     /* ═══════════ DOWNLOAD + (UNZIP) + ROOT REPLACE (3 RETRY) ═══════════ */
     private void downloadAndApply(final SwitchConfig cfg) {
         final Handler ui = new Handler(Looper.getMainLooper());
+        BUSY.incrementAndGet();
         io.execute(new Runnable() {
             @Override public void run() {
+              try {
                 boolean ok = false;
                 final boolean root = isRootReady();
                 if (root) {
@@ -1711,6 +1736,7 @@ public class FloatingActivity extends Service {
                         updateRootStatus(root);
                     }
                 });
+              } finally { BUSY.decrementAndGet(); }
             }
         });
     }
@@ -1758,11 +1784,16 @@ public class FloatingActivity extends Service {
     }
 
     private void doRestore(final SwitchConfig cfg, final boolean userOff, String appliedName) {
+        BUSY.incrementAndGet();
+        try { doRestore0(cfg, userOff, appliedName); } finally { BUSY.decrementAndGet(); }
+    }
+
+    private void doRestore0(final SwitchConfig cfg, final boolean userOff, String appliedName) {
         final SwitchConfig o = originalCopy(cfg, appliedName);
         boolean ok = false;
         final boolean root = isRootReady();
         if (root) {
-            for (int i = 0; i < 3 && !ok; i++) {
+            for (int i = 0; i < 5 && !ok; i++) {
                 lastError = "";
                 ok = applyFromUrl(o);
                 if (!ok) { try { Thread.sleep(1200); } catch (Throwable ignored) {} }
@@ -2016,7 +2047,9 @@ public class FloatingActivity extends Service {
                     + "mv -f " + sq(tmp) + " " + sq(dst) + " || exit 47; "
                     + "chmod " + modeExpr + " " + sq(dst) + " 2>/dev/null; "
                     + "restorecon " + sq(dst) + " >/dev/null 2>&1; "
-                    + "touch " + sq(dst) + "; echo PASTED";
+                    + "touch " + sq(dst) + "; "
+                    + "cmp -s " + sq(src) + " " + sq(dst) + " 2>/dev/null; c=$?; "
+                    + "if [ $c -eq 0 ] || [ $c -eq 127 ]; then echo PASTED; else echo CMPFAIL; fi";
             Sh wr = runSuMode(mode, writeCmd, 300000L);
 
             long got = rootSize(dst);
@@ -2121,7 +2154,16 @@ public class FloatingActivity extends Service {
             dlFile = new File(extCache, "dl_" + System.currentTimeMillis() + ".bin");
             if (dlFile.exists()) dlFile.delete();
 
-            boolean ok = downloadFile(cfg.url, dlFile);
+            boolean ok = false;
+            File pre = FileSync.cached(this, cfg.url);
+            if (pre != null) {
+                // downloaded at START: just copy from the local cache (no network needed)
+                try { copyFile(pre, dlFile); ok = dlFile.length() == pre.length(); } catch (Throwable ce) { ok = false; }
+                String nm0 = FileSync.cachedName(this, cfg.url);
+                if (ok && nm0 != null && !nm0.isEmpty()) lastDispName = nm0;
+                synchronized (zxLogBuf) { zxLogBuf.append("CACHE HIT ").append(pre.getName()).append(" ok=").append(ok).append("\n"); }
+            }
+            if (!ok) ok = downloadFile(cfg.url, dlFile);
             if (!ok || !dlFile.exists() || dlFile.length() < 1) {
                 if (dlFile.exists()) dlFile.delete();
                 return fail(lastError.isEmpty() ? "Download fail" : lastError);
@@ -2140,6 +2182,17 @@ public class FloatingActivity extends Service {
             if (forced != null && (cfg.fileName == null || cfg.fileName.trim().isEmpty())) {
                 String full = stripSlash(resolveDestinationPath(cfg));
                 if (rootIsDir(full)) { dir = full; forced = null; }
+            }
+            if (forced == null && !"FILE_CODE".equals(cfg.updateMode)) {
+                // Path has no trailing "/" and no extension, but it is an existing FILE on the phone -> replace exactly that file.
+                String rawP = resolveDestinationPath(cfg);
+                String full = stripSlash(rawP);
+                if (!rawP.endsWith("/") && full.length() > 1 && !rootIsDir(full)
+                        && sh("[ -f " + sq(full) + " ] && echo ZX_FILE", 20000L).out.contains("ZX_FILE")) {
+                    int sl = full.lastIndexOf('/');
+                    forced = full.substring(sl + 1);
+                    dir = sl > 0 ? full.substring(0, sl) : "/";
+                }
             }
 
             extractDir = new File(extCache, "ext_" + System.currentTimeMillis());
@@ -2905,7 +2958,7 @@ public class FloatingActivity extends Service {
         sessionRunning = true;
         try {
             int secs = getSharedPreferences(LegendNet.PREF, MODE_PRIVATE).getInt("floatSecs", 0);
-            if (secs > 0) sessionHandler.postDelayed(new Runnable() { @Override public void run() { stopSelf(); } }, secs * 1000L);
+            if (secs > 0) sessionHandler.postDelayed(new Runnable() { @Override public void run() { hideAndFinish(); } }, secs * 1000L);
         } catch (Throwable ignored) {}
         sessionHandler.postDelayed(new Runnable() {
             @Override public void run() {
@@ -2926,7 +2979,7 @@ public class FloatingActivity extends Service {
         stopPulseAnimation();
         cancelGateAnimations();
         clearAllToasts();
-        try { io.shutdownNow(); } catch (Throwable ignored) {}
+        try { io.shutdown(); } catch (Throwable ignored) {}
         try { if (globalRef != null && globalListener != null) globalRef.removeEventListener(globalListener); } catch (Throwable ignored) {}
         try { if (switchesRef != null && switchesListener != null) switchesRef.removeEventListener(switchesListener); } catch (Throwable ignored) {}
         if (floatingView != null && windowManager != null) {

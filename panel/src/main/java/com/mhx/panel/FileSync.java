@@ -1,0 +1,169 @@
+package com.mhx.panel;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Downloads EVERY file the admin configured (your own files, Original files and the LOCATION files)
+ * into a private cache folder when START is pressed. Later ON/OFF only copies from this local cache,
+ * so pasting never depends on the network again.
+ */
+public final class FileSync {
+    private FileSync() {}
+
+    public interface Listener {
+        void onProgress(int percent, String label, int index, int total);
+        void onDone(int ok, int failed, String firstError);
+    }
+
+    private static File dir(Context c) {
+        File d = new File(c.getFilesDir(), "mhxcache");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    private static String key(String url) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            byte[] b = md.digest(url.trim().getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (byte x : b) sb.append(String.format("%02x", x));
+            return sb.toString();
+        } catch (Throwable t) { return String.valueOf(url.hashCode()); }
+    }
+
+    /** Local copy of a URL fetched at START, or null. */
+    public static File cached(Context c, String url) {
+        if (c == null || url == null || url.trim().isEmpty()) return null;
+        File f = new File(dir(c), key(url) + ".bin");
+        return (f.isFile() && f.length() > 0) ? f : null;
+    }
+
+    /** Original file name seen when the file was downloaded (Content-Disposition / URL). */
+    public static String cachedName(Context c, String url) {
+        try {
+            File f = new File(dir(c), key(url) + ".name");
+            if (!f.isFile()) return "";
+            FileInputStream in = new FileInputStream(f);
+            byte[] b = new byte[(int) f.length()];
+            int n = in.read(b); in.close();
+            return n > 0 ? new String(b, 0, n, "UTF-8").trim() : "";
+        } catch (Throwable t) { return ""; }
+    }
+
+    private static void saveName(Context c, String url, String name) {
+        try {
+            FileOutputStream o = new FileOutputStream(new File(dir(c), key(url) + ".name"));
+            o.write((name == null ? "" : name).getBytes("UTF-8")); o.close();
+        } catch (Throwable ignored) {}
+    }
+
+    /** All distinct (label -> url) pairs the logged-in key can use. */
+    public static Map<String, String> manifest() throws Exception {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        String sw = LegendNet.fetchNode("FIXAMODS_CONFIG/switches");
+        if (sw == null) throw new Exception("No internet / server not reachable");
+        if (sw.startsWith("[")) {
+            JSONArray a = new JSONArray(sw);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                String label = o.optString("label", "File " + (i + 1));
+                add(m, label + " (my file)", o.optString("url", ""));
+                add(m, label + " (original)", o.optString("originalUrl", ""));
+            }
+        }
+        Object[] r = LegendNet.post("/api/legend/home", new JSONObject(), true);
+        if ((Integer) r[0] == 200) {
+            JSONObject h = new JSONObject((String) r[1]);
+            String ll = h.optString("location_label", "LOCATION");
+            add(m, ll + " (my file)", h.optString("location_mod_url", ""));
+            add(m, ll + " (original)", h.optString("location_original_url", ""));
+        }
+        return m;
+    }
+
+    private static void add(Map<String, String> m, String label, String url) {
+        if (url == null) return;
+        url = url.trim();
+        if (url.isEmpty()) return;
+        for (String u : m.values()) if (u.equals(url)) return;
+        m.put(label, url);
+    }
+
+    /** Runs on a background thread; listener is called on the main thread. */
+    public static void start(final Context ctx, final Listener l) {
+        final Context app = ctx.getApplicationContext();
+        final Handler ui = new Handler(Looper.getMainLooper());
+        new Thread(new Runnable() { @Override public void run() {
+            int ok = 0, bad = 0;
+            String firstErr = "";
+            try {
+                final Map<String, String> files = manifest();
+                final int total = files.size();
+                if (total == 0) {
+                    post(ui, l, 100, "Nothing to download", 0, 0);
+                    postDone(ui, l, 0, 0, "");
+                    return;
+                }
+                int idx = 0;
+                for (final Map.Entry<String, String> e : files.entrySet()) {
+                    final int i = idx++;
+                    final String label = e.getKey();
+                    final String url = e.getValue();
+                    post(ui, l, (int) (i * 100f / total), label, i, total);
+                    File dst = new File(dir(app), key(url) + ".bin");
+                    File tmp = new File(dir(app), key(url) + ".part");
+                    Fetcher.Result r = null;
+                    for (int attempt = 0; attempt < 3; attempt++) {
+                        final int fi = i;
+                        r = Fetcher.download(url, tmp, new Fetcher.Progress() {
+                            @Override public void on(long done, long tot) {
+                                float f = tot > 0 ? Math.min(1f, done / (float) tot) : 0f;
+                                post(ui, l, (int) ((fi + f) * 100f / total), label, fi, total);
+                            }
+                        });
+                        if (r.ok) break;
+                        try { Thread.sleep(800); } catch (Throwable ignored) {}
+                    }
+                    if (r != null && r.ok) {
+                        if (dst.exists()) dst.delete();
+                        if (tmp.renameTo(dst)) { saveName(app, url, r.name); ok++; }
+                        else { bad++; if (firstErr.isEmpty()) firstErr = label + ": cannot save"; }
+                    } else {
+                        tmp.delete();
+                        // an older copy (from a previous START) still works offline
+                        if (dst.isFile() && dst.length() > 0) ok++;
+                        else { bad++; if (firstErr.isEmpty()) firstErr = label + ": " + (r == null ? "failed" : r.error); }
+                    }
+                }
+                post(ui, l, 100, "Done", total, total);
+            } catch (Throwable t) {
+                bad++;
+                firstErr = String.valueOf(t.getMessage());
+            }
+            postDone(ui, l, ok, bad, firstErr);
+        } }).start();
+    }
+
+    private static void post(Handler ui, final Listener l, final int p, final String label, final int i, final int t) {
+        if (l == null) return;
+        ui.post(new Runnable() { @Override public void run() { l.onProgress(Math.max(0, Math.min(100, p)), label, i, t); } });
+    }
+
+    private static void postDone(Handler ui, final Listener l, final int ok, final int bad, final String err) {
+        if (l == null) return;
+        ui.post(new Runnable() { @Override public void run() { l.onDone(ok, bad, err); } });
+    }
+}
