@@ -1,0 +1,12 @@
+MHX PANEL v20.7 - admin categories + floating fix
+SERVER (server.py, admin.html)
+ * Bug fixed: a button that was not ticked in any tier was hidden from every password, so the floating menu stayed empty.
+   New buttons are now open for all tiers by default (tick boxes inside the button form),
+   and old buttons that were in no tier become visible once automatically.
+ * New admin card "Floating categories": add / rename / delete / reorder. Each button picks its category.
+ * After editing admin.html run: python server/embed.py  then upload server.py.
+APP (panel/) version 20.7
+ * Floating menu: one tab per category (scrolls sideways) + INFO. Tap a tab -> its buttons (File 1, File 2...).
+ * Button list scrolls when there are many buttons; order follows the admin page.
+ * Button behaviour is unchanged: ON = custom file to the admin path, Original comes back after 15 s / on OFF.
+ * App rebuild needed.

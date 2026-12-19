@@ -137,10 +137,11 @@ public class FloatingActivity extends Service {
 
     private LinearLayout linear1, linear_info, linear_info_panel,
             linear_close, linear_minimize, switchContainer;
-    private LinearLayout tabAimbot, tabLocation, tabInfo;
-    private TextView tabAimbotText, tabLocationText, footerUser;
-    private String activeCategory = "AIMBOT";
-    private String aimbotTabLabel = "FILES", locationTabLabel = "LOCATION";
+    private LinearLayout tabInfo, tabsRow;
+    private TextView footerUser;
+    private String activeCategory = "";
+    private final java.util.List<String> catNames = new java.util.ArrayList<String>();
+    private final Map<String, LinearLayout> catTabs = new java.util.LinkedHashMap<String, LinearLayout>();
     private FrameLayout icon;
     private TextView textview1, textview2, headerClose, noSwitchesText;
     private TextView info_user, info_expiry, info_status, info_android, info_device, info_shizuku;
@@ -170,7 +171,7 @@ public class FloatingActivity extends Service {
     private final List<Animator> gateAnims = new ArrayList<Animator>();
     private final Handler gateHandler = new Handler(Looper.getMainLooper());
 
-    private final Map<String, SwitchConfig> switchConfigs = new TreeMap<String, SwitchConfig>();
+    private final Map<String, SwitchConfig> switchConfigs = new java.util.LinkedHashMap<String, SwitchConfig>();
     private final Map<String, Switch> runtimeSwitches = new TreeMap<String, Switch>();
     // Preserve each switch state when Firebase refreshes rows or the user changes tabs.
     private final Map<String, Boolean> switchStates = new TreeMap<String, Boolean>();
@@ -199,7 +200,8 @@ public class FloatingActivity extends Service {
     private static class SwitchConfig {
         String id = "";
         String label = "MOD";
-        String category = "AIMBOT";
+        String category = "FILES";
+        int catOrder = 0;
         String url = "";
         String updateMode = "FILE";
         String destPath = "";
@@ -290,6 +292,51 @@ public class FloatingActivity extends Service {
 
     /* ═══════════ DYNAMIC SWITCH BUILDING ═══════════ */
     private void rebuildSwitchRows() {
+        rebuildCategoryTabs();
+        renderRows();
+    }
+
+    /* One tab per admin-made category (order set in the admin page). */
+    private void rebuildCategoryTabs() {
+        if (tabsRow == null) return;
+        java.util.List<SwitchConfig> list = new java.util.ArrayList<SwitchConfig>();
+        for (SwitchConfig c : switchConfigs.values()) if (c != null && c.enabled) list.add(c);
+        java.util.Collections.sort(list, new java.util.Comparator<SwitchConfig>() {
+            @Override public int compare(SwitchConfig a, SwitchConfig b) { return a.catOrder - b.catOrder; }
+        });
+        catNames.clear();
+        for (SwitchConfig c : list) if (!catNames.contains(c.category)) catNames.add(c.category);
+        if (!catNames.contains(activeCategory)) activeCategory = catNames.isEmpty() ? "" : catNames.get(0);
+        tabsRow.removeAllViews();
+        catTabs.clear();
+        for (final String name : catNames) {
+            LinearLayout t = makeCatTab(name);
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { selectCategory(name); }
+            });
+            tabsRow.addView(t);
+            catTabs.put(name, t);
+        }
+        updateTabAppearance();
+    }
+
+    private LinearLayout makeCatTab(String label) {
+        LinearLayout b = new LinearLayout(this);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(11), dp(4), dp(11), dp(4));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(29));
+        lp.leftMargin = dp(2);
+        lp.rightMargin = dp(2);
+        b.setLayoutParams(lp);
+        TextView tv = makeText(label, 11, Color.WHITE, true);
+        tv.setSingleLine(true);
+        tv.setIncludeFontPadding(false);
+        tv.setGravity(Gravity.CENTER);
+        b.addView(tv, new LinearLayout.LayoutParams(-2, -1));
+        return b;
+    }
+
+    private void renderRows() {
         if (switchContainer == null) return;
 
         switchContainer.removeAllViews();
@@ -300,6 +347,7 @@ public class FloatingActivity extends Service {
         for (Map.Entry<String, SwitchConfig> entry : switchConfigs.entrySet()) {
             SwitchConfig cfg = entry.getValue();
             if (cfg == null || !cfg.enabled) continue;
+            if (!cfg.category.equals(activeCategory)) continue;
 
             try {
                 View row = buildSwitchRow(cfg);
@@ -313,7 +361,7 @@ public class FloatingActivity extends Service {
         if (noSwitchesText != null) {
             if (visible == 0) {
                 noSwitchesText.setVisibility(View.VISIBLE);
-                switchContainer.addView(noSwitchesText, new LinearLayout.LayoutParams(-1, -1));
+                switchContainer.addView(noSwitchesText, new LinearLayout.LayoutParams(-1, dp(130)));
             } else {
                 noSwitchesText.setVisibility(View.GONE);
             }
@@ -529,10 +577,6 @@ public class FloatingActivity extends Service {
                         if (!logoUrl.equals(currentLogoUrl)) loadLogoFromUrl(logoUrl);
                         String an = safeStr(snap.child("appName").getValue(), "M H X PANEL");
                         String sub = "MOD MENU";
-                        aimbotTabLabel = safeStr(snap.child("aimbotLabel").getValue(), "FILES");
-                        locationTabLabel = safeStr(snap.child("locationLabel").getValue(), "LOCATION");
-                        if (tabAimbotText != null) tabAimbotText.setText(aimbotTabLabel);
-                        if (tabLocationText != null) tabLocationText.setText(locationTabLabel);
                         if (textview1 != null) textview1.setText(an);
                         if (textview2 != null) textview2.setText(sub);
                     } catch (Throwable t) { t.printStackTrace(); }
@@ -553,9 +597,9 @@ public class FloatingActivity extends Service {
                             SwitchConfig cfg = new SwitchConfig();
                             cfg.id = id;
                             cfg.label = safeStr(swSnap.child("label").getValue(), "MOD");
-                            cfg.category = safeStr(swSnap.child("category").getValue(),
-                                    safeStr(swSnap.child("tab").getValue(), "AIMBOT")).trim().toUpperCase(java.util.Locale.US);
-                            if (!"LOCATION".equals(cfg.category)) cfg.category = "AIMBOT";
+                            cfg.category = safeStr(swSnap.child("category").getValue(), "FILES").trim();
+                            if (cfg.category.isEmpty()) cfg.category = "FILES";
+                            try { cfg.catOrder = (int) Double.parseDouble(safeStr(swSnap.child("catOrder").getValue(), "0")); } catch (Throwable ignored) { cfg.catOrder = 0; }
                             cfg.url   = safeStr(swSnap.child("url").getValue(), "");
                             cfg.updateMode = safeStr(swSnap.child("updateMode").getValue(), "FILE").trim().toUpperCase(java.util.Locale.US);
                             if (!"CODE".equals(cfg.updateMode) && !"FILE_CODE".equals(cfg.updateMode) && !"FILE+CODE".equals(cfg.updateMode)) cfg.updateMode = "FILE";
@@ -854,19 +898,23 @@ public class FloatingActivity extends Service {
         bodyWrap.setOrientation(LinearLayout.VERTICAL);
         linear1.addView(bodyWrap, new LinearLayout.LayoutParams(-1, -2));
 
-        // Three equal tabs: AIMBOT, LOCATION, INFO.
+        // Tabs: one per admin-made category (scrolls sideways) + a fixed INFO tab.
         LinearLayout tabs = new LinearLayout(this);
         tabs.setGravity(Gravity.CENTER);
         tabs.setPadding(0, dp(1), 0, dp(6));
         bodyWrap.addView(tabs, new LinearLayout.LayoutParams(-1, dp(38)));
-        tabAimbot = makeTab(aimbotTabLabel, 1);
-        tabLocation = makeTab(locationTabLabel, 1);
+        android.widget.HorizontalScrollView tabScroll = new android.widget.HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        tabsRow = new LinearLayout(this);
+        tabsRow.setGravity(Gravity.CENTER_VERTICAL);
+        tabScroll.addView(tabsRow, new FrameLayout.LayoutParams(-2, -1));
+        tabs.addView(tabScroll, new LinearLayout.LayoutParams(0, -1, 1f));
         tabInfo = makeTab("INFO", 1);
-        tabAimbotText = (TextView) tabAimbot.getChildAt(0);
-        tabLocationText = (TextView) tabLocation.getChildAt(0);
-        tabs.addView(tabAimbot);
-        tabs.addView(tabLocation);
-        tabLocation.setVisibility(View.GONE); // all files live in one list
+        LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(dp(58), dp(29));
+        infoLp.leftMargin = dp(4);
+        infoLp.rightMargin = dp(2);
+        tabInfo.setLayoutParams(infoLp);
         tabs.addView(tabInfo);
 
         FrameLayout contentFrame = new FrameLayout(this);
@@ -878,10 +926,14 @@ public class FloatingActivity extends Service {
         switchContainer = new LinearLayout(this);
         switchContainer.setOrientation(LinearLayout.VERTICAL);
         switchContainer.setPadding(dp(7), dp(3), dp(7), dp(5));
-        contentFrame.addView(switchContainer, new FrameLayout.LayoutParams(-1, -1));
+        android.widget.ScrollView switchScroll = new android.widget.ScrollView(this);
+        switchScroll.setFillViewport(true);
+        switchScroll.setVerticalScrollBarEnabled(false);
+        switchScroll.addView(switchContainer, new FrameLayout.LayoutParams(-1, -2));
+        contentFrame.addView(switchScroll, new FrameLayout.LayoutParams(-1, -1));
         noSwitchesText = makeText("NO SWITCHES AVAILABLE", 11, 0xFF999999, true);
         noSwitchesText.setGravity(Gravity.CENTER);
-        switchContainer.addView(noSwitchesText, new LinearLayout.LayoutParams(-1, -1));
+        switchContainer.addView(noSwitchesText, new LinearLayout.LayoutParams(-1, dp(130)));
 
         linear_info_panel = new LinearLayout(this);
         linear_info_panel.setOrientation(LinearLayout.VERTICAL);
@@ -924,12 +976,6 @@ public class FloatingActivity extends Service {
         icon.setTag(floatingLogo);
         root.addView(icon, new FrameLayout.LayoutParams(dp(54), dp(54), Gravity.TOP | Gravity.LEFT));
 
-        tabAimbot.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { selectCategory("AIMBOT"); }
-        });
-        tabLocation.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { selectCategory("LOCATION"); }
-        });
         tabInfo.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 infoVisible = !infoVisible;
@@ -949,19 +995,18 @@ public class FloatingActivity extends Service {
         linear_info_panel.setVisibility(View.GONE);
         switchContainer.setVisibility(View.VISIBLE);
         updateTabAppearance();
-        rebuildSwitchRows();
+        renderRows();
     }
 
     private void updateTabAppearance() {
-        if (tabAimbot == null) return;
-        tabAimbot.setBackground(panelDrawable("AIMBOT".equals(activeCategory) ? 0xFF087DFF : 0xFF030B18,
-                "AIMBOT".equals(activeCategory) ? 0xFF58D7FF : 0xFF075AAE, 13, 1));
-        tabLocation.setBackground(panelDrawable("LOCATION".equals(activeCategory) ? 0xFF087DFF : 0xFF030B18,
-                "LOCATION".equals(activeCategory) ? 0xFF58D7FF : 0xFF075AAE, 13, 1));
+        if (tabInfo == null) return;
+        for (Map.Entry<String, LinearLayout> e : catTabs.entrySet()) {
+            boolean on = e.getKey().equals(activeCategory) && !infoVisible;
+            e.getValue().setBackground(panelDrawable(on ? 0xFF087DFF : 0xFF030B18,
+                    on ? 0xFF58D7FF : 0xFF075AAE, 13, 1));
+        }
         tabInfo.setBackground(panelDrawable(infoVisible ? 0xFF087DFF : 0xFF030B18,
                 infoVisible ? 0xFF58D7FF : 0xFF075AAE, 13, 1));
-        if (tabAimbotText != null) tabAimbotText.setText(aimbotTabLabel);
-        if (tabLocationText != null) tabLocationText.setText(locationTabLabel);
     }
 
     private int dp(int v) {
