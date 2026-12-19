@@ -1,0 +1,17 @@
+MHX PANEL — MODULE MANAGER UPDATE (21.0)
+
+Included changes
+- Admin Panel has a dedicated Magisk MODULE Manager section.
+- Admin can upload multiple .zip files; a custom stored filename can be set for one ZIP.
+- Upload endpoint accepts category=module and rejects non-ZIP extensions / non-ZIP signatures.
+- Uploaded modules appear in the module manager table and can be deleted using the existing file delete control.
+- Authenticated Android users can load the published module list from the MODULE home card.
+- User must confirm each download; app validates the ZIP signature and hands the file to Android's share/open chooser.
+- User installs each ZIP manually through Magisk (or another trusted file manager). No silent root flashing is performed.
+- Reboot confirmation is shown only when the user taps REBOOT; OK invokes `su -c reboot`, which requires the user's Magisk root approval.
+
+Important limitations / validation
+- This is a source-code ZIP, not a compiled APK. Android build tools / Gradle wrapper were not available in the execution environment, so APK compilation could not be verified.
+- Server Python syntax was checked with `py_compile`. Admin JavaScript syntax was checked with Node. Flask runtime route testing was not possible because Flask is not installed in the environment.
+- The ZIP chooser may not list Magisk on every Android / Magisk version. If it does not, save/open the ZIP and install it from Magisk > Modules > Install from storage.
+- Admin-uploaded module ZIPs execute with root privileges when installed by the user. Only distribute modules you trust and have reviewed.

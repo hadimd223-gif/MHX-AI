@@ -1,0 +1,13 @@
+MHX MODULE SAFE PATCH
+
+Changes:
+- Renamed the app home-screen LOCATION button to MODULE.
+- MODULE now opens a user-facing instruction dialog for manually installing a Magisk ZIP through the Magisk app.
+- Updated Admin Panel wording to identify the existing multi-file custom upload area as the place to upload Magisk Module ZIP files.
+- Admin home setting now saves the button label as MODULE.
+
+Safety limitation:
+- This patch intentionally does not silently install arbitrary admin-uploaded ZIPs with root privileges on other users' phones, and does not force or automatically trigger a reboot. Users must inspect the ZIP, choose it in Magisk, and confirm any reboot themselves.
+
+Build note:
+- Source project updated. No Gradle wrapper was included in the uploaded archive, so this archive does not contain a newly compiled APK.

@@ -3,8 +3,11 @@ package com.mhx.panel;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import androidx.core.content.FileProvider;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -45,7 +48,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import org.json.JSONObject;
 
-/** Screen after login: premium dashboard — key countdown, LOCATION on/off, START / STOP and an animated 3-dot menu. */
+/** Screen after login: premium dashboard — key countdown, MODULE information, START / STOP and an animated 3-dot menu. */
 public class HomeActivity extends Activity {
     private static final int P1 = 0xFF7C3AED, P2 = 0xFFC026D3, CY = 0xFF22D3EE, GOLD = 0xFFFBBF24;
     private static final int TXT = 0xFFF5F3FF, SUB = 0xFFA78BFA, DIM = 0xFF8B7FB8, OK = 0xFF34D399, BAD = 0xFFFB7185;
@@ -305,7 +308,7 @@ public class HomeActivity extends Activity {
         col.addView(card, cl);
         intro(card, 1);
 
-        /* LOCATION card */
+        /* MODULE card */
         LinearLayout loc = new LinearLayout(this);
         loc.setGravity(Gravity.CENTER_VERTICAL);
         loc.setPadding(dp(16), 0, dp(18), 0);
@@ -318,9 +321,9 @@ public class HomeActivity extends Activity {
         LinearLayout lt = new LinearLayout(this);
         lt.setOrientation(LinearLayout.VERTICAL);
         lt.setPadding(dp(14), 0, dp(8), 0);
-        tvLocLabel = text("LOCATION", 17, Color.WHITE, true);
+        tvLocLabel = text("MODULE", 17, Color.WHITE, true);
         tvLocLabel.setLetterSpacing(0.08f);
-        tvLocSub = text("Tap to install file", 12, 0xCCFFFFFF, false);
+        tvLocSub = text("View Magisk module instructions", 12, 0xCCFFFFFF, false);
         lt.addView(tvLocLabel); lt.addView(tvLocSub);
         loc.addView(lt, new LinearLayout.LayoutParams(0, -2, 1f));
         FrameLayout sw = new FrameLayout(this);
@@ -332,7 +335,7 @@ public class HomeActivity extends Activity {
         sw.addView(knob, kp);
         loc.addView(sw, new LinearLayout.LayoutParams(dp(54), dp(30)));
         press(loc);
-        loc.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { toggleLocation(); } });
+        loc.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showModuleInfo(); } });
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, dp(86));
         ll.topMargin = dp(18);
         col.addView(loc, ll);
@@ -406,9 +409,9 @@ public class HomeActivity extends Activity {
     private void paintLoc(boolean animate) {
         if (locCard == null) return;
         final boolean on = prefs.getBoolean("locOn", false);
-        String label = home.optString("location_label", "LOCATION");
-        tvLocLabel.setText(label.toUpperCase());
-        tvLocSub.setText(busy ? "Working…" : (on ? "File installed • tap to restore original" : "Tap to install file"));
+        String label = "MODULE";
+        tvLocLabel.setText(label);
+        tvLocSub.setText("Magisk ZIPs • manual install");
 
         GradientDrawable bg;
         if (on) {
@@ -732,6 +735,123 @@ public class HomeActivity extends Activity {
             int s = prefs.getInt("floatSecs", 0);
             status(s > 0 ? "Floating started — closes in " + s + "s" : "Floating started");
         } catch (Throwable t) { Toast.makeText(this, "Error: " + t.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
+
+    // ---------- Admin-published Magisk modules; user explicitly chooses each handoff ----------
+    private void showModuleInfo() {
+        if (busy) return;
+        busy = true;
+        status("Loading modules…");
+        new Thread(new Runnable() { @Override public void run() {
+            Object[] r = LegendNet.post("/api/panel/modules", new JSONObject(), true);
+            final int code = (Integer) r[0];
+            final String body = (String) r[1];
+            ui.post(new Runnable() { @Override public void run() {
+                busy = false;
+                try {
+                    if (code == 401) { goLogin(); return; }
+                    if (code != 200) throw new Exception(LegendNet.errorOf(body, "Could not load modules"));
+                    JSONObject j = new JSONObject(body);
+                    org.json.JSONArray arr = j.optJSONArray("modules");
+                    showModuleList(arr == null ? new org.json.JSONArray() : arr);
+                } catch (Throwable t) {
+                    Toast.makeText(HomeActivity.this, t.getMessage() == null ? "Module load failed" : t.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }});
+        }}).start();
+    }
+
+    private void showModuleList(final org.json.JSONArray modules) {
+        if (modules.length() == 0) {
+            new AlertDialog.Builder(this).setTitle("MODULE").setMessage("অ্যাডমিন এখনো কোনো Magisk ZIP আপলোড করেননি। পরে আবার চেষ্টা করুন।")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        final String[] names = new String[modules.length()];
+        for (int i=0;i<modules.length();i++) {
+            JSONObject m = modules.optJSONObject(i);
+            names[i] = (m == null ? "Module" : m.optString("name", "Module")) + "  •  " + readableSize(m == null ? 0 : m.optLong("size", 0));
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("AVAILABLE MODULES")
+            .setItems(names, (d, which) -> confirmModuleDownload(modules.optJSONObject(which)))
+            .setNeutralButton("REBOOT", (d,w) -> confirmReboot())
+            .setNegativeButton("CLOSE", null).create();
+        dialog.show();
+    }
+
+    private String readableSize(long n) {
+        if (n >= 1048576) return String.format(java.util.Locale.US, "%.1f MB", n / 1048576.0);
+        return Math.max(1, n / 1024) + " KB";
+    }
+
+    private void confirmModuleDownload(final JSONObject module) {
+        if (module == null) return;
+        final String name = module.optString("name", "Magisk-module.zip");
+        final String path = module.optString("download_url", "");
+        if (path.isEmpty() || !name.toLowerCase(java.util.Locale.US).endsWith(".zip")) {
+            Toast.makeText(this, "Invalid module file", Toast.LENGTH_LONG).show(); return;
+        }
+        new AlertDialog.Builder(this).setTitle("INSTALL MODULE?")
+            .setMessage("ফাইল: " + name + "\n\nZIP-এর উৎস ও বিষয়বস্তু যাচাই করুন। Continue চাপলে ফাইলটি ডাউনলোড হবে এবং Android-এর share/open chooser দেখাবে। Magisk-এ ইনস্টল করার আগে নিজে নিশ্চিত করুন।")
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("CONTINUE", (d,w) -> downloadAndShareModule(name, path)).show();
+    }
+
+    private void downloadAndShareModule(final String name, final String path) {
+        status("Downloading " + name);
+        new Thread(new Runnable() { @Override public void run() {
+            String error = null; File out = null;
+            try {
+                File dir = new File(getCacheDir(), "modules"); if (!dir.exists() && !dir.mkdirs()) throw new Exception("Cannot create module cache");
+                String safe = name.replaceAll("[^A-Za-z0-9._-]", "_");
+                out = new File(dir, safe);
+                String url = path.startsWith("http://") || path.startsWith("https://") ? path : LegendNet.base() + path;
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(15000); c.setReadTimeout(60000);
+                c.setRequestProperty("X-Panel-Token", LegendNet.token());
+                int code = c.getResponseCode(); if (code != 200) throw new Exception("Download failed (" + code + ")");
+                InputStream in = c.getInputStream(); FileOutputStream fo = new FileOutputStream(out);
+                byte[] b = new byte[65536]; int n; long total=0;
+                while ((n=in.read(b))>0) { total+=n; if(total>300L*1024*1024) throw new Exception("ZIP exceeds 300 MB"); fo.write(b,0,n); }
+                fo.close(); in.close(); c.disconnect();
+                if (total < 4) throw new Exception("Empty ZIP file");
+                java.io.FileInputStream check = new java.io.FileInputStream(out); byte[] sig=new byte[4]; int got=check.read(sig); check.close();
+                if (got<4 || sig[0]!='P' || sig[1]!='K') throw new Exception("Downloaded file is not a ZIP archive");
+            } catch (Throwable t) { error = t.getMessage()==null?"Download failed":t.getMessage(); if(out!=null)out.delete(); }
+            final String err = error; final File file = out;
+            ui.post(new Runnable() { @Override public void run() {
+                if (err != null) { status("Module download failed"); Toast.makeText(HomeActivity.this, err, Toast.LENGTH_LONG).show(); return; }
+                try {
+                    Uri uri = FileProvider.getUriForFile(HomeActivity.this, getPackageName()+".fileprovider", file);
+                    Intent share = new Intent(Intent.ACTION_SEND); share.setType("application/zip");
+                    share.putExtra(Intent.EXTRA_STREAM, uri); share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    status("ZIP ready — choose Magisk or save it");
+                    startActivity(Intent.createChooser(share, "Open module ZIP with Magisk / file manager"));
+                    new AlertDialog.Builder(HomeActivity.this).setTitle("MODULE READY")
+                        .setMessage("Magisk-এ ZIP ইনস্টল করুন। ইনস্টল সফল হয়েছে কিনা নিশ্চিত করে সব মডিউল শেষ হলে MODULE তালিকা থেকে REBOOT চাপুন।")
+                        .setPositiveButton("OK", null).show();
+                } catch (Throwable t) { Toast.makeText(HomeActivity.this, "Could not share ZIP: "+t.getMessage(), Toast.LENGTH_LONG).show(); }
+            }});
+        }}).start();
+    }
+
+    private void confirmReboot() {
+        new AlertDialog.Builder(this).setTitle("REBOOT YOUR PHONE")
+            .setMessage("আপনি কি সব নির্বাচিত Magisk Module নিজে ইনস্টল করেছেন এবং এখন ফোন রিবুট করতে চান?\n\nশুধু নিশ্চিত হলে OK চাপুন।")
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("OK", (d,w) -> rebootWithRootConsent()).show();
+    }
+
+    private void rebootWithRootConsent() {
+        new Thread(new Runnable() { @Override public void run() {
+            try {
+                Process p = new ProcessBuilder("su", "-c", "reboot").redirectErrorStream(true).start();
+                int code = p.waitFor();
+                if (code != 0) ui.post(() -> Toast.makeText(HomeActivity.this, "Root permission denied or reboot failed", Toast.LENGTH_LONG).show());
+            } catch (Throwable t) {
+                ui.post(() -> Toast.makeText(HomeActivity.this, "Magisk root permission is required to reboot", Toast.LENGTH_LONG).show());
+            }
+        }}).start();
     }
 
     // ---------- LOCATION file on/off ----------

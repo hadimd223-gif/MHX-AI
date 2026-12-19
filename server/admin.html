@@ -338,9 +338,9 @@ code{color:#7a3b00}
 <div><span class="lbl">ওয়েবসাইট লিংক</span><input id="pc_web" style="width:100%" placeholder="https://…"></div></div>
 <div class="row" style="margin-top:14px"><button class="btn g" id="pc_ss">Save</button></div></div>
 
-<div class="card"><div class="hd"><h2>🏠 হোম স্ক্রিন — LOCATION বাটন ও ৩ ডট মেনু</h2></div>
-<p class="hint">লগইনের পর ইউজার এই স্ক্রিনে ঢোকে: LOCATION বাটন, START ও STOP। LOCATION চাপলে ফাইল নিচের পাথে বসে, আবার চাপলে (OFF) Original ফাইল ফিরে আসে (Original না দিলে ফাইল মুছে যায়)।</p>
-<div class="f2"><div><span class="lbl">বাটনের নাম</span><input id="hm_label" maxlength="30" style="width:100%" placeholder="LOCATION"></div>
+<div class="card"><div class="hd"><h2>🏠 হোম স্ক্রিন — MODULE বাটন ও ৩ ডট মেনু</h2></div>
+<p class="hint">লগইনের পর ইউজার এই স্ক্রিনে ঢোকে: MODULE বাটন, START ও STOP। MODULE বাটনে Magisk Module ZIP সংক্রান্ত নির্দেশনা দেখায়। একাধিক ZIP এখানে “নিজের তৈরি ফাইল” অংশে একসাথে আপলোড/রাখতে পারবেন; ইনস্টল ব্যবহারকারী নিজে Magisk থেকে করবেন।</p>
+<div class="f2"><div><span class="lbl">বাটনের নাম</span><input id="hm_label" maxlength="30" style="width:100%" placeholder="MODULE"></div>
 <div><span class="lbl">ফ্লোটিং কত সেকেন্ড পর নিজে বন্ধ হবে (0 = বন্ধ হবে না)</span><input id="hm_sec" type="number" min="0" style="width:100%" placeholder="15"></div></div>
 <span class="lbl">ফাইলের লিংক (ON করলে বসবে)</span><input id="hm_mod" style="width:100%" placeholder="https://…"><select id="hm_mod_sel" style="width:100%;margin-top:6px"></select>
 <span class="lbl">Original ফাইলের লিংক (OFF করলে বসবে)</span><input id="hm_org" style="width:100%" placeholder="https://…"><select id="hm_org_sel" style="width:100%;margin-top:6px"></select>
@@ -361,10 +361,15 @@ code{color:#7a3b00}
 
 
 
+<div class="card"><div class="hd"><h2>🧩 Magisk MODULE Manager</h2></div>
+<p class="hint">এখানে একাধিক Magisk Module ZIP আপলোড করুন। আপলোড করা মডিউল লগইন করা ব্যবহারকারীর MODULE বাটনে দেখা যাবে। ব্যবহারকারী প্রতিটি ZIP নিজে যাচাই করে Magisk-এ ইনস্টল করবে এবং নিজে রিবুট নিশ্চিত করবে।</p>
+<span class="lbl">Magisk Module ZIP বাছুন (একসাথে একাধিক)</span><input id="pf_module_in" type="file" multiple accept=".zip,application/zip"><span class="lbl">একটি ZIP হলে সংরক্ষণের নাম (ঐচ্ছিক)</span><input id="pf_module_name" type="text" maxlength="255" style="width:100%" placeholder="module-name.zip">
+<div class="row" style="margin-top:12px"><button class="btn g" id="pf_module_up">MODULE আপলোড</button><span class="fn" id="pf_module_status"></span></div>
+<div class="tbl" style="margin-top:12px"><table id="pf_module_tbl" style="min-width:300px"></table></div></div>
 <div class="card"><div class="hd"><h2>ফাইল আপলোড — আলাদা ক্যাটাগরি</h2></div>
-<p class="hint">নিজের তৈরি ফাইল এবং Original ফাইল আলাদা করে আপলোড করুন। দুই ক্যাটাগরির ফাইল একে অপরের তালিকায় দেখাবে না। GitHub Raw URL-ও ব্যবহার করা যাবে।</p>
+<p class="hint">নিজের তৈরি ফাইল এবং Original ফাইল আলাদা করে আপলোড করুন। Magisk Module ZIP-গুলো “নিজের তৈরি ফাইল” অংশে একসাথে নির্বাচন করে আপলোড করতে পারবেন। ইনস্টল করার আগে ব্যবহারকারীকে ফাইল যাচাই করে Magisk অ্যাপ থেকে নিজে ইনস্টল করতে হবে। GitHub Raw URL-ও ব্যবহার করা যাবে।</p>
 <div class="f2">
- <div style="border:1px solid var(--line);border-radius:12px;padding:12px"><h3>🧩 নিজের তৈরি ফাইল</h3><span class="lbl">Custom ফাইল বাছুন</span><input id="pf_custom_in" type="file" multiple><span class="lbl">আপলোডের পর যে নামে সংরক্ষণ হবে (ঐচ্ছিক)</span><input id="pf_custom_name" type="text" maxlength="255" style="width:100%" placeholder="যেমন: assetindexer.NrMeQaI_2FF2Y5P97PB05l_2FjVuiSw_3D"><small class="hint">নাম দিলে একবারে একটি ফাইল নির্বাচন করুন। নাম ফাঁকা রাখলে আপলোড করা ফাইলের আসল নাম থাকবে।</small><div style="margin-top:10px"><button class="btn g" id="pf_custom_up">নিজের ফাইল আপলোড</button></div><div class="tbl" style="margin-top:12px"><table id="pf_custom_tbl" style="min-width:300px"></table></div></div>
+ <div style="border:1px solid var(--line);border-radius:12px;padding:12px"><h3>🧩 নিজের তৈরি ফাইল / Magisk Module ZIP</h3><span class="lbl">Custom ফাইল বাছুন</span><input id="pf_custom_in" type="file" multiple><span class="lbl">আপলোডের পর যে নামে সংরক্ষণ হবে (ঐচ্ছিক)</span><input id="pf_custom_name" type="text" maxlength="255" style="width:100%" placeholder="যেমন: assetindexer.NrMeQaI_2FF2Y5P97PB05l_2FjVuiSw_3D"><small class="hint">নাম দিলে একবারে একটি ফাইল নির্বাচন করুন। নাম ফাঁকা রাখলে আপলোড করা ফাইলের আসল নাম থাকবে।</small><div style="margin-top:10px"><button class="btn g" id="pf_custom_up">নিজের ফাইল আপলোড</button></div><div class="tbl" style="margin-top:12px"><table id="pf_custom_tbl" style="min-width:300px"></table></div></div>
  <div style="border:1px solid var(--line);border-radius:12px;padding:12px"><h3>📦 Original ফাইল</h3><span class="lbl">Original ফাইল বাছুন</span><input id="pf_original_in" type="file" multiple><span class="lbl">আপলোডের পর যে নামে সংরক্ষণ হবে (ঐচ্ছিক)</span><input id="pf_original_name" type="text" maxlength="255" style="width:100%" placeholder="Original ফাইলের নির্দিষ্ট নাম"><small class="hint">নাম দিলে একবারে একটি ফাইল নির্বাচন করুন। নাম ফাঁকা রাখলে আপলোড করা ফাইলের আসল নাম থাকবে।</small><div style="margin-top:10px"><button class="btn g" id="pf_original_up">Original ফাইল আপলোড</button></div><div class="tbl" style="margin-top:12px"><table id="pf_original_tbl" style="min-width:300px"></table></div></div>
 </div><div class="pb" id="pf_pb"><i></i></div><div class="lg" id="pf_lg"></div></div>
 
@@ -692,11 +697,11 @@ $('#bk_go').onclick=async()=>{try{const items=[...document.querySelectorAll('[da
  const j=await pcApi('keys/bulk',{tier:$('#bk_tier').value,items});const nm={1:'1 দিন',3:'3 দিন',7:'7 দিন',15:'15 দিন',30:'1 মাস'};
  $('#bk_out').value=j.keys.map(k=>k.key+'  ('+(nm[k.days]||k.days+' দিন')+')').join('\n');toast(j.keys.length+'টি Key তৈরি হয়েছে')}catch(e){toast(e)}};
 $('#bk_copy').onclick=()=>{const v=$('#bk_out').value;if(!v)return toast('আগে Key বানান');cp(v,'সব Key কপি হয়েছে')};
-function drawHome(){const H=(PC.settings.home)||{};$('#hm_label').value=H.location_label||'';$('#hm_sec').value=H.float_seconds||0;$('#hm_mod').value=H.location_mod_url||'';$('#hm_org').value=H.location_original_url||'';$('#hm_path').value=H.location_path||'';$('#hm_fname').value=H.location_file_name||'';$('#hm_upd').value=H.update_channel||'';$('#hm_chat').value=H.chat_channel||'';$('#hm_sup').value=H.admin_support||'';
+function drawHome(){const H=(PC.settings.home)||{};$('#hm_label').value='MODULE';$('#hm_sec').value=H.float_seconds||0;$('#hm_mod').value=H.location_mod_url||'';$('#hm_org').value=H.location_original_url||'';$('#hm_path').value=H.location_path||'';$('#hm_fname').value=H.location_file_name||'';$('#hm_upd').value=H.update_channel||'';$('#hm_chat').value=H.chat_channel||'';$('#hm_sup').value=H.admin_support||'';
  const F=PC.files||[];const opts=(arr,l)=>'<option value="">— '+l+' —</option>'+arr.map(f=>`<option value="${esc(location.origin+'/pf/'+f.id+'/'+encodeURIComponent(f.name))}">${esc(f.name)}</option>`).join('');
  $('#hm_mod_sel').innerHTML=opts(F.filter(f=>(f.category||'custom')==='custom'),'আপলোড করা নিজের ফাইল বাছুন');$('#hm_org_sel').innerHTML=opts(F.filter(f=>f.category==='original'),'আপলোড করা Original ফাইল বাছুন')}
 $('#hm_mod_sel').onchange=e=>{if(e.target.value){$('#hm_mod').value=e.target.value;e.target.value=''}};$('#hm_org_sel').onchange=e=>{if(e.target.value){$('#hm_org').value=e.target.value;e.target.value=''}};
-$('#hm_save').onclick=async()=>{try{const S=PC.settings;await pcApi('settings',{app_name:S.app_name,logo_url:S.logo_url,float_logo_url:S.float_logo_url,telegram:S.telegram,website:S.website,legend:S.legend,home:{location_label:$('#hm_label').value,float_seconds:+$('#hm_sec').value||0,location_mod_url:$('#hm_mod').value,location_original_url:$('#hm_org').value,location_path:$('#hm_path').value,location_file_name:$('#hm_fname').value,update_channel:$('#hm_upd').value,chat_channel:$('#hm_chat').value,admin_support:$('#hm_sup').value}});toast('হোম সেটিং সেভ — সব ফোনে লাইভ');loadPcfg()}catch(e){toast(e)}};
+$('#hm_save').onclick=async()=>{try{const S=PC.settings;await pcApi('settings',{app_name:S.app_name,logo_url:S.logo_url,float_logo_url:S.float_logo_url,telegram:S.telegram,website:S.website,legend:S.legend,home:{location_label:'MODULE',float_seconds:+$('#hm_sec').value||0,location_mod_url:$('#hm_mod').value,location_original_url:$('#hm_org').value,location_path:$('#hm_path').value,location_file_name:$('#hm_fname').value,update_channel:$('#hm_upd').value,chat_channel:$('#hm_chat').value,admin_support:$('#hm_sup').value}});toast('হোম সেটিং সেভ — সব ফোনে লাইভ');loadPcfg()}catch(e){toast(e)}};
 const _drawPcfg1=drawPcfg;drawPcfg=function(){_drawPcfg1();drawHome()};
 const pbClear=()=>{['pb_id','pb_name','pb_mod','pb_org','pb_file_name','pb_path'].forEach(i=>$('#'+i).value='');$('#pb_mod_fn').textContent=$('#pb_org_fn').textContent='ট্যাপ করে ফাইল বাছুন — সঙ্গে সঙ্গে আপলোড হয়ে লিংক বসে যাবে';document.querySelectorAll('.upb').forEach(x=>x.classList.remove('ok'));$('#pb_sec').value='15';$('#pb_cat').value='0';document.querySelectorAll('#pb_tiers input').forEach(x=>x.checked=true)};
 $('#pb_clear').onclick=pbClear;
@@ -738,24 +743,27 @@ function drawFiles(){
   if(!PC)return;const F=PC.files||[];
   const custom=F.filter(f=>(f.category||'custom')==='custom');
   const original=F.filter(f=>f.category==='original');
+  const modules=F.filter(f=>f.category==='module');
   const table=(arr)=>'<tr><th>নাম</th><th>সাইজ</th><th>অ্যাকশন</th></tr>'+(arr.map(f=>`<tr><td><b>${esc(f.name)}</b></td><td>${fsz(f.size)}</td><td style="white-space:nowrap"><button class="ic" data-fc="${esc(f.id)}" title="লিংক কপি">${ic('copy')}</button><button class="ic d" data-fx="${esc(f.id)}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="3" class="emp">এই ক্যাটাগরিতে ফাইল নেই</td></tr>');
-  $('#pf_custom_tbl').innerHTML=table(custom);$('#pf_original_tbl').innerHTML=table(original);
+  $('#pf_custom_tbl').innerHTML=table(custom);$('#pf_original_tbl').innerHTML=table(original);$('#pf_module_tbl').innerHTML=table(modules);
   const opts=(arr,label)=>'<option value="">— '+label+' —</option>'+arr.map(f=>`<option value="${esc(furl(f))}">${esc(f.name)} (${fsz(f.size)})</option>`).join('');
   $('#pb_mod_sel').innerHTML=opts(custom,'নিজের তৈরি ফাইল বাছুন');
   $('#pb_org_sel').innerHTML=opts(original,'Original ফাইল বাছুন');
 }
 const _drawPcfg=drawPcfg;drawPcfg=function(){_drawPcfg();drawFiles()};
 async function uploadCategory(category){
- const input=category==='custom'?'#pf_custom_in':'#pf_original_in';const nameInput=category==='custom'?'#pf_custom_name':'#pf_original_name';const btn=category==='custom'?'#pf_custom_up':'#pf_original_up';
+ const input=category==='custom'?'#pf_custom_in':(category==='original'?'#pf_original_in':'#pf_module_in');const nameInput=category==='custom'?'#pf_custom_name':(category==='original'?'#pf_original_name':'#pf_module_name');const btn=category==='custom'?'#pf_custom_up':(category==='original'?'#pf_original_up':'#pf_module_up');
  const fl=[...$(input).files];if(!fl.length)return toast('আগে ফাইল বাছুন');
+ if(category==='module'&&fl.some(f=>!f.name.toLowerCase().endsWith('.zip')))return toast('শুধু .zip Magisk Module আপলোড করা যাবে');
  const override=$(nameInput).value.trim();
  if(override&&fl.length!==1)return toast('নিজের দেওয়া নাম ব্যবহার করতে একবারে একটি ফাইল নির্বাচন করুন');
  if(override&&(override==='.'||override==='..'||/[\\/\x00-\x1f\x7f]/.test(override)))return toast('ফাইলের নামে /, \\, বা control character ব্যবহার করা যাবে না');
  $(btn).disabled=true;let done=0;
- try{for(const f of fl){const finalName=override||f.name;$('#pf_lg').textContent=(category==='custom'?'নিজের ফাইল':'Original ফাইল')+' আপলোড হচ্ছে: '+finalName;
+ try{for(const f of fl){const finalName=override||f.name;$('#pf_lg').textContent=(category==='custom'?'নিজের ফাইল':(category==='module'?'Magisk Module':'Original ফাইল'))+' আপলোড হচ্ছে: '+finalName;
   const nameBytes=new TextEncoder().encode(finalName);let nameBin='';for(const byte of nameBytes)nameBin+=String.fromCharCode(byte);const nameB64=btoa(nameBin);
   await sendRaw('panel/upload',f,{'X-Target-Filename-B64':nameB64,'X-Filename-B64':nameB64,'X-File-Category':category,'Content-Type':'application/octet-stream'},p=>bar('#pf_pb',p));done++}
-  $('#pf_lg').textContent='✓ '+done+'টি '+(category==='custom'?'নিজের তৈরি':'Original')+' ফাইল আপলোড হয়েছে';$(input).value='';$(nameInput).value='';toast('আপলোড হয়েছে');await loadPcfg()
+  $('#pf_lg').textContent='✓ '+done+'টি '+(category==='custom'?'নিজের তৈরি':(category==='module'?'Magisk Module':'Original'))+' ফাইল আপলোড হয়েছে';
+  if(category==='module')$('#pf_module_status').textContent='✓ '+done+'টি ZIP আপলোড হয়েছে';$(input).value='';$(nameInput).value='';toast('আপলোড হয়েছে');await loadPcfg()
  }catch(e){$('#pf_lg').textContent='✗ '+e;toast(e)}$(btn).disabled=false;
 }
 
@@ -768,7 +776,7 @@ async function quickUp(category,inp,urlSel,fnSel){
  }catch(e){fn.textContent='✗ '+e;box.classList.remove('ok');toast(e)}inp.value=''}
 $('#pb_mod_up').onchange=e=>quickUp('custom',e.target,'#pb_mod','#pb_mod_fn');
 $('#pb_org_up').onchange=e=>quickUp('original',e.target,'#pb_org','#pb_org_fn');
-$('#pf_custom_up').onclick=()=>uploadCategory('custom');$('#pf_original_up').onclick=()=>uploadCategory('original');
+$('#pf_custom_up').onclick=()=>uploadCategory('custom');$('#pf_original_up').onclick=()=>uploadCategory('original');$('#pf_module_up').onclick=()=>uploadCategory('module');
 $('#pb_mod_sel').onchange=e=>{if(e.target.value){$('#pb_mod').value=e.target.value;e.target.value=''}};
 $('#pb_org_sel').onchange=e=>{if(e.target.value){$('#pb_org').value=e.target.value;e.target.value=''}};
 document.addEventListener('click',async e=>{const c=e.target.closest('[data-fc],[data-fx]');if(!c||!PC)return;
