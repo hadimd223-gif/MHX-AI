@@ -1,0 +1,11 @@
+MHX PANEL V20 - ROOT PASTE PATCH
+
+Updated panel/src/main/java/com/mhx/panel/FloatingActivity.java:
+- Validate Admin-provided destination filename and absolute destination directory.
+- Never recursively delete the destination path during file replacement.
+- Refuse to replace a directory as if it were a file.
+- Stage and verify the new file in the destination directory, then atomically rename it over the existing file.
+- Verify final size in the same root/mount namespace before reporting success.
+- Keep existing RootUtil fallback, UI, Admin config, and original restore flow.
+
+Build and test on the target rooted Android device before production use. Root managers, SELinux policy, read-only partitions and mount namespaces vary by device.

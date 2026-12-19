@@ -2005,6 +2005,18 @@ public class FloatingActivity extends Service {
             lastError = "Paste fail: source file khali hai";
             return null;
         }
+        // Admin fileName must be a single filename, never a second path.
+        if (name == null || name.trim().isEmpty() || name.contains("/") || name.contains("\\")
+                || ".".equals(name) || "..".equals(name)) {
+            lastError = "Paste fail: invalid target filename";
+            return null;
+        }
+        name = name.trim();
+        dir = normPath(dir);
+        if (dir.isEmpty() || !dir.startsWith("/")) {
+            lastError = "Paste fail: target must be an absolute path";
+            return null;
+        }
 
         List<String> dirs = new ArrayList<String>();
         dirs.add(dir);
@@ -2053,31 +2065,33 @@ public class FloatingActivity extends Service {
                         + " ] && [ \"$X\" != / ]; do chown \"$O\" \"$X\" 2>/dev/null; X=$(dirname \"$X\"); done; ";
             }
 
-            // Temp file par likho, verify karo, phir purani replace karo (failed paste par old file safe).
-            // DEVICE FIX: cat fail ho to dd fallback; cmp fail ho to size-check fallback;
-            // chown/chmod fail ko fatal nahi maante (kuch devices par differ karta hai).
+            // Stage beside destination, verify bytes, then atomically rename over the old file.
+            // Never rm -rf the destination: a mistaken path must not erase a directory.
+            // The final byte check runs in the SAME root/mount namespace used for the write.
             String writeCmd = dirFix
-                    + "rm -f " + sq(tmp) + "; "
-                    + "(cat " + sq(src) + " > " + sq(tmp) + " 2>/dev/null "
-                    + "|| dd if=" + sq(src) + " of=" + sq(tmp) + " 2>/dev/null) || exit 41; "
-                    + "(cmp -s " + sq(src) + " " + sq(tmp) + " 2>/dev/null "
-                    + "|| [ \"$(stat -c %s " + sq(tmp) + " 2>/dev/null || wc -c < " + sq(tmp) + " 2>/dev/null)\" = \"" + want + "\" ]) || exit 43; "
-                    + "o=" + ownerExpr + "; [ -z \"$o\" ] || chown \"$o\" " + sq(tmp) + " 2>/dev/null; "
-                    + "chmod " + modeExpr + " " + sq(tmp) + " 2>/dev/null; "
-                    + "restorecon " + sq(tmp) + " >/dev/null 2>&1; "
-                    + "chattr -i " + sq(dst) + " 2>/dev/null; "
-                    + "rm -rf " + sq(dst) + " 2>/dev/null || exit 46; "
-                    + "mv -f " + sq(tmp) + " " + sq(dst) + " || exit 47; "
-                    + "[ -z \"$o\" ] || chown \"$o\" " + sq(dst) + " 2>/dev/null; "
-                    + "chmod " + modeExpr + " " + sq(dst) + " 2>/dev/null; "
-                    + "restorecon " + sq(dst) + " >/dev/null 2>&1; "
-                    + "touch " + sq(dst) + "; "
-                    + "cmp -s " + sq(src) + " " + sq(dst) + " 2>/dev/null; c=$?; "
-                    + "if [ $c -eq 0 ] || [ $c -eq 127 ]; then echo PASTED; else echo CMPFAIL; fi";
+                    + "D=" + sq(dst) + "; T=" + sq(tmp) + "; S=" + sq(src) + "; W=" + want + "; "
+                    + "[ ! -d \"$D\" ] || exit 45; "
+                    + "rm -f \"$T\"; "
+                    + "(cat \"$S\" > \"$T\" 2>/dev/null "
+                    + "|| dd if=\"$S\" of=\"$T\" 2>/dev/null) || exit 41; "
+                    + "TS=$(stat -c %s \"$T\" 2>/dev/null || wc -c < \"$T\" 2>/dev/null); "
+                    + "[ \"$TS\" = \"$W\" ] || exit 43; "
+                    + "o=" + ownerExpr + "; [ -z \"$o\" ] || chown \"$o\" \"$T\" 2>/dev/null; "
+                    + "chmod " + modeExpr + " \"$T\" 2>/dev/null; "
+                    + "restorecon \"$T\" >/dev/null 2>&1; "
+                    + "chattr -i \"$D\" 2>/dev/null; "
+                    + "mv -f \"$T\" \"$D\" || exit 47; "
+                    + "[ -z \"$o\" ] || chown \"$o\" \"$D\" 2>/dev/null; "
+                    + "chmod " + modeExpr + " \"$D\" 2>/dev/null; "
+                    + "restorecon \"$D\" >/dev/null 2>&1; "
+                    + "FS=$(stat -c %s \"$D\" 2>/dev/null || wc -c < \"$D\" 2>/dev/null); "
+                    + "[ \"$FS\" = \"$W\" ] || exit 48; "
+                    + "if cmp -s \"$S\" \"$D\" 2>/dev/null; then echo PASTED; "
+                    + "else C=$?; [ \"$C\" -eq 127 ] && echo PASTED_SIZE || exit 49; fi; sync";
             Sh wr = runSuMode(mode, writeCmd, 300000L);
 
             long got = rootSize(dst);
-            boolean good = wr.out.contains("PASTED") && got == want;
+            boolean good = (wr.out.contains("PASTED") || wr.out.contains("PASTED_SIZE")) && got == want;
             if (good) {
                 // proof in the log: final owner/permission/SELinux label, hashes of source and pasted file, folder listing
                 runSuMode(mode, "ls -lZ " + sq(dst) + " 2>&1; md5sum " + sq(src) + " " + sq(dst) + " 2>&1; ls -la " + sq(dd) + " 2>&1 | head -20", 30000L);
