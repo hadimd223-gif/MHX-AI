@@ -1423,7 +1423,36 @@ public class FloatingActivity extends Service {
         String path = (cfg != null && cfg.destPath != null) ? cfg.destPath.trim() : "";
         if (path.isEmpty()) path = gDestPath;
         if (path == null || path.trim().isEmpty()) path = DEFAULT_DESTPATH;
-        return path.trim();
+        return normPath(path);
+    }
+
+    /* Admin se paste kiya path saaf karo: hidden/zero-width char, quotes, file://, backslash, double slash. */
+    private String normPath(String p) {
+        if (p == null) return "";
+        String s = p.replace("\u200b", "").replace("\u200c", "").replace("\u200d", "")
+                .replace("\ufeff", "").replace("\u00a0", " ").replace("\r", "").replace("\n", "").trim();
+        while (s.length() > 1 && (s.startsWith("\"") || s.startsWith("'"))) s = s.substring(1).trim();
+        while (s.length() > 1 && (s.endsWith("\"") || s.endsWith("'"))) s = s.substring(0, s.length() - 1).trim();
+        if (s.startsWith("file://")) s = s.substring(7);
+        s = s.replace('\\', '/');
+        s = s.replaceAll("/{2,}", "/");
+        return s;
+    }
+
+    /* Root se: path asli mein folder hai kya (naam mein dot ho to bhi file na samjhe). */
+    private boolean rootIsDir(String path) {
+        try {
+            return sh("[ -d " + sq(path) + " ] && echo ZX_DIR", 20000L).out.contains("ZX_DIR");
+        } catch (Throwable t) { return false; }
+    }
+
+    /* Read-only partition (/system, /vendor, / ...) ho to rw remount. Sirf tab kuch karta hai jab ro ho. */
+    private String remountCmd(String dd) {
+        return "P=" + sq(dd) + "; while [ ! -e \"$P\" ] && [ \"$P\" != / ] && [ -n \"$P\" ]; do P=$(dirname \"$P\"); done; "
+                + "M=; O=; while read a b c d e; do bb=\"${b%/}/\"; case \"$P/\" in \"$bb\"*) "
+                + "if [ ${#b} -ge ${#M} ]; then M=$b; O=$d; fi;; esac; done < /proc/mounts; "
+                + "case \",$O,\" in *,ro,*) mount -o remount,rw \"$M\" 2>/dev/null || mount -o rw,remount \"$M\" 2>/dev/null "
+                + "|| mount -o remount,rw / 2>/dev/null;; esac; ";
     }
 
     private boolean looksLikeFile(String path) {
@@ -1940,7 +1969,7 @@ public class FloatingActivity extends Service {
             String own = pkgDirOf(dd);
             int mode = modeForDir(dd); // DEVICE FIX: is device/folder ka sahi mode
 
-            Sh prep = runSuMode(mode, "mkdir -p " + sq(dd) + " && [ -d " + sq(dd) + " ] && echo READY", 30000L);
+            Sh prep = runSuMode(mode, remountCmd(dd) + "mkdir -p " + sq(dd) + " && [ -d " + sq(dd) + " ] && echo READY", 30000L);
             if (!prep.out.contains("READY")) {
                 why += (why.isEmpty() ? "" : " | ") + "mkdir " + shortMsg(prep.out.isEmpty() ? prep.err : prep.out);
                 continue;
@@ -1960,7 +1989,8 @@ public class FloatingActivity extends Service {
             String refDir = own != null ? own : dd;
             String ownerExpr = !oldOwner.isEmpty() ? sq(oldOwner)
                     : "\"$(stat -c %u:%g " + sq(refDir) + " 2>/dev/null)\"";
-            String modeExpr = !oldMode.isEmpty() ? sq(oldMode) : (own != null ? "600" : "666");
+            boolean sharedStore = dd.startsWith("/storage/") || dd.startsWith("/sdcard") || dd.startsWith("/data/media/");
+            String modeExpr = !oldMode.isEmpty() ? sq(oldMode) : (own != null ? "600" : (sharedStore ? "666" : "644"));
 
             String dirFix = "";
             if (own != null && dd.startsWith(own)) {
@@ -2102,9 +2132,14 @@ public class FloatingActivity extends Service {
             String forced = dest[1];
             if ("FILE_CODE".equals(cfg.updateMode)) {
                 // In combined mode the Path ID is always a destination folder; keep every archive filename unchanged.
-                dir = stripSlash(cfg.destPath);
+                dir = stripSlash(normPath(cfg.destPath));
                 forced = null;
                 if (dir.length() == 0) throw new Exception("PATH ID / destination folder is empty");
+            }
+
+            if (forced != null && (cfg.fileName == null || cfg.fileName.trim().isEmpty())) {
+                String full = stripSlash(resolveDestinationPath(cfg));
+                if (rootIsDir(full)) { dir = full; forced = null; }
             }
 
             extractDir = new File(extCache, "ext_" + System.currentTimeMillis());

@@ -1,0 +1,8 @@
+MHX PANEL v20.8 - root path paste fix (panel/FloatingActivity.java, panel/RootUtil.java)
+ * Admin path is cleaned before use: hidden/zero-width chars, quotes, file://, backslashes, double slashes.
+ * Folder with a dot in its name (e.g. /data/local/tmp/mods.d) is no longer mistaken for a file:
+   root checks [ -d path ] first.
+ * Read-only partitions (/system, /vendor, / ...) are remounted rw automatically before paste (only if ro).
+ * New files outside app/sdcard folders get mode 644 instead of 666.
+ * Paste log: /sdcard/Download/zx_paste_log.txt (shows exact failing step).
+ App rebuild needed.

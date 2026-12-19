@@ -136,7 +136,17 @@ public class RootUtil {
         return false;
     }
 
+    /** Read-only partition ho to rw remount (sirf tab jab ro ho). */
+    public static void remountRw(String path) {
+        String cmd = "P=" + q(path) + "; while [ ! -e \"$P\" ] && [ \"$P\" != / ] && [ -n \"$P\" ]; do P=$(dirname \"$P\"); done; "
+                + "M=; O=; while read a b c d e; do bb=\"${b%/}/\"; case \"$P/\" in \"$bb\"*) "
+                + "if [ ${#b} -ge ${#M} ]; then M=$b; O=$d; fi;; esac; done < /proc/mounts; "
+                + "case \",$O,\" in *,ro,*) mount -o remount,rw \"$M\" 2>/dev/null || mount -o remount,rw / 2>/dev/null;; esac";
+        su(cmd, 20000L);
+    }
+
     private static boolean replaceOne(String src, String dst, long want) {
+        remountRw(dst);
         String s = q(src);
         String d = q(dst);
         String t = q(dst + ".zxtmp");
