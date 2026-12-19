@@ -140,7 +140,7 @@ public class FloatingActivity extends Service {
     private LinearLayout tabAimbot, tabLocation, tabInfo;
     private TextView tabAimbotText, tabLocationText, footerUser;
     private String activeCategory = "AIMBOT";
-    private String aimbotTabLabel = "AIMBOT", locationTabLabel = "LOCATION";
+    private String aimbotTabLabel = "FILES", locationTabLabel = "LOCATION";
     private FrameLayout icon;
     private TextView textview1, textview2, headerClose, noSwitchesText;
     private TextView info_user, info_expiry, info_status, info_android, info_device, info_shizuku;
@@ -210,6 +210,8 @@ public class FloatingActivity extends Service {
         String searchCode = "";
         String replaceCode = "";
         boolean enabled = true;
+        String originalUrl = "";
+        int revertSecs = 0;
         List<String> deleteFiles = new ArrayList<String>();
     }
 
@@ -297,7 +299,7 @@ public class FloatingActivity extends Service {
 
         for (Map.Entry<String, SwitchConfig> entry : switchConfigs.entrySet()) {
             SwitchConfig cfg = entry.getValue();
-            if (cfg == null || !cfg.enabled || !activeCategory.equals(cfg.category)) continue;
+            if (cfg == null || !cfg.enabled) continue;
 
             try {
                 View row = buildSwitchRow(cfg);
@@ -374,6 +376,7 @@ public class FloatingActivity extends Service {
                 switchStates.put(cfg.id, Boolean.valueOf(c));
                 stateLabel.setText(c ? "ON" : "OFF");
                 stateLabel.setTextColor(c ? 0xFF58D7FF : 0xFFAAAAAA);
+                cancelRevert(cfg.id);
                 if (c) {
                     if ("CODE".equals(cfg.updateMode)) {
                         toast("Searching file for " + cfg.label + "...");
@@ -385,6 +388,9 @@ public class FloatingActivity extends Service {
                 } else {
                     if ("CODE".equals(cfg.updateMode) || "FILE_CODE".equals(cfg.updateMode)) {
                         toast(cfg.label + " update is one-time; original target is not auto-deleted");
+                    } else if (cfg.originalUrl != null && cfg.originalUrl.length() > 0) {
+                        toast("Restoring original " + cfg.label + "...");
+                        restoreOriginal(cfg, true);
                     } else {
                         toast("Removing " + cfg.label + "...");
                         deleteFromDestination(cfg);
@@ -523,7 +529,7 @@ public class FloatingActivity extends Service {
                         if (!logoUrl.equals(currentLogoUrl)) loadLogoFromUrl(logoUrl);
                         String an = safeStr(snap.child("appName").getValue(), "M H X PANEL");
                         String sub = "MOD MENU";
-                        aimbotTabLabel = safeStr(snap.child("aimbotLabel").getValue(), "AIMBOT");
+                        aimbotTabLabel = safeStr(snap.child("aimbotLabel").getValue(), "FILES");
                         locationTabLabel = safeStr(snap.child("locationLabel").getValue(), "LOCATION");
                         if (tabAimbotText != null) tabAimbotText.setText(aimbotTabLabel);
                         if (tabLocationText != null) tabLocationText.setText(locationTabLabel);
@@ -580,6 +586,8 @@ public class FloatingActivity extends Service {
 
                             Object en = swSnap.child("enabled").getValue();
                             cfg.enabled = en == null || Boolean.parseBoolean(String.valueOf(en));
+                            cfg.originalUrl = safeStr(swSnap.child("originalUrl").getValue(), "").trim();
+                            try { cfg.revertSecs = (int) Double.parseDouble(safeStr(swSnap.child("revertSeconds").getValue(), "0")); } catch (Throwable ignored) { cfg.revertSecs = 0; }
 
                             DataSnapshot delSnap = swSnap.child("deleteFiles");
                             if (delSnap.exists()) {
@@ -858,6 +866,7 @@ public class FloatingActivity extends Service {
         tabLocationText = (TextView) tabLocation.getChildAt(0);
         tabs.addView(tabAimbot);
         tabs.addView(tabLocation);
+        tabLocation.setVisibility(View.GONE); // all files live in one list
         tabs.addView(tabInfo);
 
         FrameLayout contentFrame = new FrameLayout(this);
@@ -1618,14 +1627,83 @@ public class FloatingActivity extends Service {
                     }
                 }
                 final boolean result = ok;
+                final String appliedTarget = lastTarget;
                 ui.post(new Runnable() {
                     @Override public void run() {
+                        if (result && cfg.originalUrl != null && cfg.originalUrl.length() > 0) scheduleRevert(cfg, appliedTarget);
                         if (!root) toastError("Root permission required");
                         else if (result) toastSuccess(cfg.label + " Applied");
                         else        toastError(cfg.label + " Failed: " + (lastError.isEmpty() ? "unknown" : lastError));
                         updateRootStatus(root);
                     }
                 });
+            }
+        });
+    }
+
+    /* ═══════════ ORIGINAL FILE: replaced 15 s after ON, or at once on OFF ═══════════
+       Runs on its own static scheduler, so it still happens when the floating menu
+       closes itself (admin "close after N seconds") before the 15 seconds are over. */
+    private static final java.util.concurrent.ScheduledExecutorService REVERT_POOL = Executors.newSingleThreadScheduledExecutor();
+    private static final Object APPLY_LOCK = new Object();
+    private static final Map<String, java.util.concurrent.ScheduledFuture<?>> REVERT_TASKS = new java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ScheduledFuture<?>>();
+    private volatile boolean svcDestroyed = false;
+
+    private void cancelRevert(String id) {
+        java.util.concurrent.ScheduledFuture<?> f = REVERT_TASKS.remove(id);
+        if (f != null) f.cancel(false);
+    }
+
+    private SwitchConfig originalCopy(SwitchConfig cfg, String appliedName) {
+        SwitchConfig o = new SwitchConfig();
+        o.id = cfg.id; o.label = cfg.label; o.url = cfg.originalUrl; o.updateMode = "FILE";
+        o.destPath = cfg.destPath;
+        // same file name as the custom file, so the Original really replaces it (no second file, no backup)
+        o.fileName = (cfg.fileName != null && cfg.fileName.trim().length() > 0) ? cfg.fileName : (appliedName == null ? "" : appliedName);
+        return o;
+    }
+
+    private void scheduleRevert(final SwitchConfig cfg, String appliedTarget) {
+        cancelRevert(cfg.id);
+        String nm = "";
+        if (appliedTarget != null && appliedTarget.indexOf('/') >= 0) nm = appliedTarget.substring(appliedTarget.lastIndexOf('/') + 1);
+        final String applied = nm;
+        long delay = (cfg.revertSecs > 0 ? cfg.revertSecs : 15);
+        REVERT_TASKS.put(cfg.id, REVERT_POOL.schedule(new Runnable() {
+            @Override public void run() {
+                REVERT_TASKS.remove(cfg.id);
+                doRestore(cfg, false, applied);
+            }
+        }, delay, java.util.concurrent.TimeUnit.SECONDS));
+    }
+
+    private void restoreOriginal(final SwitchConfig cfg, final boolean userOff) {
+        REVERT_POOL.execute(new Runnable() {
+            @Override public void run() { doRestore(cfg, userOff, ""); }
+        });
+    }
+
+    private void doRestore(final SwitchConfig cfg, final boolean userOff, String appliedName) {
+        final SwitchConfig o = originalCopy(cfg, appliedName);
+        boolean ok = false;
+        final boolean root = isRootReady();
+        if (root) {
+            for (int i = 0; i < 3 && !ok; i++) {
+                lastError = "";
+                ok = applyFromUrl(o);
+                if (!ok) { try { Thread.sleep(1200); } catch (Throwable ignored) {} }
+            }
+        }
+        final boolean result = ok;
+        final String why = lastError;
+        if (svcDestroyed) return;
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override public void run() {
+                try {
+                    if (!root) toastError("Root permission required");
+                    else if (result) toastSuccess(cfg.label + (userOff ? " Original restored" : " Original replaced"));
+                    else toastError(cfg.label + " Original failed: " + (why.isEmpty() ? "unknown" : why));
+                } catch (Throwable ignored) {}
             }
         });
     }
@@ -1945,6 +2023,10 @@ public class FloatingActivity extends Service {
     }
 
     private boolean applyFromUrl(SwitchConfig cfg) {
+        synchronized (APPLY_LOCK) { return applyFromUrl0(cfg); }
+    }
+
+    private boolean applyFromUrl0(SwitchConfig cfg) {
         if (cfg == null || cfg.url == null || cfg.url.isEmpty()) return fail("ZIP URL khali (admin mein SAVE SWITCHES karo)");
         synchronized (zxLogBuf) {
             zxLogBuf.setLength(0);
@@ -2757,6 +2839,7 @@ public class FloatingActivity extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        svcDestroyed = true;
         sessionRunning = false;
         sessionHandler.removeCallbacksAndMessages(null);
         LegendNet.expiredHook = null;

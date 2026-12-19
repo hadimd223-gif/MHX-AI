@@ -1,10 +1,19 @@
 package com.mhx.panel;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -14,12 +23,19 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
-import android.view.Menu;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
@@ -29,91 +45,302 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import org.json.JSONObject;
 
-/** Screen after login: LOCATION on/off, START, STOP, key expiry and the 3-dot menu. Same purple theme as the login screen. */
+/** Screen after login: premium dashboard — key countdown, LOCATION on/off, START / STOP and an animated 3-dot menu. */
 public class HomeActivity extends Activity {
-    private static final int BG = 0xFF05030B, CARD = 0xFF0E0A1A, BORDER = 0xFF4C3A8A;
-    private static final int G1 = 0xFF6D28D9, G2 = 0xFFA855F7, TXT = 0xFFECEAF6, SUB = 0xFFA78BFA;
+    private static final int P1 = 0xFF7C3AED, P2 = 0xFFC026D3, CY = 0xFF22D3EE, GOLD = 0xFFFBBF24;
+    private static final int TXT = 0xFFF5F3FF, SUB = 0xFFA78BFA, DIM = 0xFF8B7FB8, OK = 0xFF34D399, BAD = 0xFFFB7185;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
-    private TextView tvTitle, tvExpiry, tvStatus, btnLoc, btnStart, btnStop;
+    private FrameLayout root;
+    private AuroraView aurora;
+    private TextView tvTitle, tvCount, tvValidity, tvChip, tvStatus, tvLocLabel, tvLocSub, btnStart, btnStop, dots;
+    private View chipDot, locCard, knob, track;
+    private ObjectAnimator locPulse;
+    private FrameLayout menuOverlay;
+    private LinearLayout menuCard;
     private JSONObject home = new JSONObject();
-    private boolean busy = false;
+    private boolean busy = false, menuOpen = false;
+    private final Runnable tickRun = new Runnable() { @Override public void run() { tick(); ui.postDelayed(this, 1000); } };
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
+    /* ───────────────────────── lifecycle ───────────────────────── */
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         LegendNet.init(this);
         prefs = getSharedPreferences(LegendNet.PREF, MODE_PRIVATE);
         if (LegendNet.token().isEmpty()) { goLogin(); return; }
         build();
-        loadHome();
-        tick();
     }
 
-    private GradientDrawable shape(int fill, int stroke, int radius, boolean grad) {
-        GradientDrawable g = grad ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{G1, G2}) : new GradientDrawable();
-        if (!grad) g.setColor(fill);
-        g.setCornerRadius(dp(radius));
+    @Override protected void onResume() {
+        super.onResume();
+        if (root == null) return;
+        if (aurora != null) aurora.start();
+        ui.removeCallbacks(tickRun);
+        ui.post(tickRun);
+        loadHome();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        if (aurora != null) aurora.stop();
+        ui.removeCallbacks(tickRun);
+    }
+
+    @Override public void onBackPressed() {
+        if (menuOpen) { closeMenu(null); return; }
+        super.onBackPressed();
+    }
+
+    /* ───────────────────────── custom views ───────────────────────── */
+    /** Slow drifting colour blobs behind everything. */
+    static class AuroraView extends View {
+        private float t = 0f;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private ValueAnimator va;
+        AuroraView(Context c) { super(c); }
+        void start() {
+            if (va != null && va.isRunning()) return;
+            va = ValueAnimator.ofFloat(0f, 1f);
+            va.setDuration(14000);
+            va.setRepeatCount(ValueAnimator.INFINITE);
+            va.setRepeatMode(ValueAnimator.REVERSE);
+            va.setInterpolator(new AccelerateDecelerateInterpolator());
+            va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) { t = (Float) a.getAnimatedValue(); invalidate(); }
+            });
+            va.start();
+        }
+        void stop() { if (va != null) va.cancel(); }
+        private void blob(Canvas c, float x, float y, float r, int color) {
+            p.setShader(new RadialGradient(x, y, r, color, color & 0x00FFFFFF, Shader.TileMode.CLAMP));
+            c.drawCircle(x, y, r, p);
+        }
+        @Override protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            c.drawColor(0xFF06030E);
+            blob(c, w * (0.10f + 0.30f * t), h * (0.10f + 0.06f * t), w * 0.95f, 0x777C3AED);
+            blob(c, w * (0.98f - 0.32f * t), h * (0.46f + 0.10f * t), w * 0.90f, 0x4DC026D3);
+            blob(c, w * (0.15f + 0.25f * t), h * (0.98f - 0.12f * t), w * 1.00f, 0x3322D3EE);
+        }
+    }
+
+    /** Rotating gradient ring around the logo. */
+    static class RingView extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float stroke;
+        RingView(Context c, float strokePx) {
+            super(c); stroke = strokePx;
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(strokePx);
+        }
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            super.onSizeChanged(w, h, ow, oh);
+            p.setShader(new SweepGradient(w / 2f, h / 2f, new int[]{P1, P2, CY, GOLD, P1}, null));
+        }
+        @Override protected void onDraw(Canvas c) {
+            float r = Math.min(getWidth(), getHeight()) / 2f - stroke / 2f;
+            c.drawCircle(getWidth() / 2f, getHeight() / 2f, r, p);
+        }
+    }
+
+    /* ───────────────────────── helpers ───────────────────────── */
+    private GradientDrawable glass(int radius, int fill, int stroke) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill); g.setCornerRadius(dp(radius));
         if (stroke != 0) g.setStroke(dp(1), stroke);
         return g;
     }
 
-    private TextView button(String text, boolean grad) {
+    private GradientDrawable grad(int radius, int a, int b) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{a, b});
+        g.setCornerRadius(dp(radius));
+        return g;
+    }
+
+    private void gradientText(TextView t) {
+        float w = t.getPaint().measureText(t.getText().toString());
+        if (w < 1f) return;
+        t.getPaint().setShader(new LinearGradient(0, 0, w, 0, new int[]{0xFFFFFFFF, 0xFFD8B4FE, 0xFFF0ABFC}, null, Shader.TileMode.CLAMP));
+        t.invalidate();
+    }
+
+    private TextView text(String s, float sp, int color, boolean bold) {
         TextView t = new TextView(this);
-        t.setText(text); t.setTextColor(Color.WHITE); t.setTextSize(16); t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setGravity(Gravity.CENTER); t.setAllCaps(true);
-        t.setBackground(shape(CARD, BORDER, 26, grad));
-        t.setClickable(true);
+        t.setText(s); t.setTextSize(sp); t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }
 
+    /** Soft press-scale feedback; does not swallow the click. */
+    private void press(final View v) {
+        v.setOnTouchListener(new View.OnTouchListener() {
+            @Override public boolean onTouch(View view, MotionEvent e) {
+                int a = e.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(110).setInterpolator(new DecelerateInterpolator()).start();
+                else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) view.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(new OvershootInterpolator(2.2f)).start();
+                return false;
+            }
+        });
+    }
+
+    private void intro(View v, int index) {
+        v.setAlpha(0f); v.setTranslationY(dp(34));
+        v.animate().alpha(1f).translationY(0f).setStartDelay(120 + index * 90L).setDuration(560)
+                .setInterpolator(new DecelerateInterpolator(2.2f)).start();
+    }
+
+    private void lift(View v, int elevDp, int glow) {
+        v.setElevation(dp(elevDp));
+        if (Build.VERSION.SDK_INT >= 28) {
+            try { v.setOutlineSpotShadowColor(glow); v.setOutlineAmbientShadowColor(glow); } catch (Throwable ignored) {}
+        }
+    }
+
+    /* ───────────────────────── UI ───────────────────────── */
     private void build() {
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(BG);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(0xFF06030E);
+        aurora = new AuroraView(this);
+        root.addView(aurora, new FrameLayout.LayoutParams(-1, -1));
+
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true); sv.setVerticalScrollBarEnabled(false);
+        root.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(20), dp(36), dp(20), dp(20));
-        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+        col.setPadding(dp(20), dp(42), dp(20), dp(26));
+        sv.addView(col, new ViewGroup.LayoutParams(-1, -2));
 
+        /* header */
         LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        tvTitle = new TextView(this);
-        tvTitle.setText(getString(R.string.app_name)); tvTitle.setTextColor(TXT); tvTitle.setTextSize(22); tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        head.addView(tvTitle, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView dots = new TextView(this);
-        dots.setText("⋮"); dots.setTextColor(TXT); dots.setTextSize(30); dots.setGravity(Gravity.CENTER);
-        dots.setPadding(dp(14), 0, dp(6), 0);
-        dots.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showMenu(v); } });
-        head.addView(dots, new LinearLayout.LayoutParams(-2, dp(44)));
-        col.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        FrameLayout logoBox = new FrameLayout(this);
+        RingView ring = new RingView(this, dp(3));
+        logoBox.addView(ring, new FrameLayout.LayoutParams(-1, -1));
+        ObjectAnimator spin = ObjectAnimator.ofFloat(ring, "rotation", 0f, 360f);
+        spin.setDuration(5200); spin.setRepeatCount(ValueAnimator.INFINITE); spin.setInterpolator(new LinearInterpolator()); spin.start();
+        ImageView logo = new ImageView(this);
+        logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        int rid = getResources().getIdentifier("mhx_logo", "drawable", getPackageName());
+        if (rid != 0) logo.setImageResource(rid);
+        logo.setBackground(glass(40, 0xFF120A24, 0));
+        logo.setClipToOutline(true);
+        logo.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); }
+        });
+        FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER);
+        logoBox.addView(logo, llp);
+        head.addView(logoBox, new LinearLayout.LayoutParams(dp(56), dp(56)));
 
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(dp(14), 0, dp(8), 0);
+        tvTitle = text(getString(R.string.app_name), 21, Color.WHITE, true);
+        tvTitle.setLetterSpacing(0.06f);
+        tvTitle.setSingleLine(true);
+        titles.addView(tvTitle);
+        TextView vip = text("★ VIP ACCESS", 10.5f, GOLD, true);
+        vip.setLetterSpacing(0.28f);
+        titles.addView(vip);
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        gradientText(tvTitle);
+
+        dots = new TextView(this);
+        dots.setText("⋮"); dots.setTextColor(TXT); dots.setTextSize(24); dots.setGravity(Gravity.CENTER);
+        dots.setTypeface(Typeface.DEFAULT_BOLD);
+        dots.setBackground(glass(22, 0x1FFFFFFF, 0x4DA855F7));
+        press(dots);
+        dots.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (menuOpen) closeMenu(null); else openMenu(); } });
+        head.addView(dots, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        col.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        intro(head, 0);
+
+        /* key card */
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(shape(CARD, BORDER, 18, false));
-        TextView k = new TextView(this);
-        k.setText("KEY EXPIRY"); k.setTextColor(SUB); k.setTextSize(12); k.setTypeface(Typeface.DEFAULT_BOLD);
-        tvExpiry = new TextView(this);
-        tvExpiry.setTextColor(TXT); tvExpiry.setTextSize(15);
-        card.addView(k); card.addView(tvExpiry);
+        card.setPadding(dp(20), dp(18), dp(20), dp(18));
+        GradientDrawable cbg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x2A7C3AED, 0x14FFFFFF});
+        cbg.setCornerRadius(dp(24)); cbg.setStroke(dp(1), 0x55A855F7);
+        card.setBackground(cbg);
+        lift(card, 10, P1);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView k = text("KEY STATUS", 11.5f, SUB, true);
+        k.setLetterSpacing(0.22f);
+        top.addView(k, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout chip = new LinearLayout(this);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(dp(10), dp(4), dp(12), dp(4));
+        chip.setBackground(glass(20, 0x2234D399, 0x6634D399));
+        chipDot = new View(this);
+        chipDot.setBackground(glass(10, OK, 0));
+        chip.addView(chipDot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+        tvChip = text("ACTIVE", 11, OK, true);
+        tvChip.setLetterSpacing(0.12f);
+        tvChip.setPadding(dp(7), 0, 0, 0);
+        chip.addView(tvChip);
+        top.addView(chip);
+        card.addView(top);
+        ObjectAnimator dotPulse = ObjectAnimator.ofFloat(chipDot, "alpha", 1f, 0.25f);
+        dotPulse.setDuration(900); dotPulse.setRepeatCount(ValueAnimator.INFINITE); dotPulse.setRepeatMode(ValueAnimator.REVERSE); dotPulse.start();
+
+        tvCount = text("--", 30, Color.WHITE, true);
+        tvCount.setPadding(0, dp(12), 0, 0);
+        card.addView(tvCount);
+        tvValidity = text("", 13, DIM, false);
+        tvValidity.setPadding(0, dp(2), 0, 0);
+        card.addView(tvValidity);
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
-        cl.topMargin = dp(22);
+        cl.topMargin = dp(26);
         col.addView(card, cl);
+        intro(card, 1);
 
-        btnLoc = button("LOCATION", true);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(64));
-        lp.topMargin = dp(30);
-        col.addView(btnLoc, lp);
-        btnLoc.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { toggleLocation(); } });
+        /* LOCATION card */
+        LinearLayout loc = new LinearLayout(this);
+        loc.setGravity(Gravity.CENTER_VERTICAL);
+        loc.setPadding(dp(16), 0, dp(18), 0);
+        loc.setClickable(true);
+        locCard = loc;
+        TextView ico = text("📍", 22, Color.WHITE, false);
+        ico.setGravity(Gravity.CENTER);
+        ico.setBackground(glass(18, 0x26FFFFFF, 0x33FFFFFF));
+        loc.addView(ico, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout lt = new LinearLayout(this);
+        lt.setOrientation(LinearLayout.VERTICAL);
+        lt.setPadding(dp(14), 0, dp(8), 0);
+        tvLocLabel = text("LOCATION", 17, Color.WHITE, true);
+        tvLocLabel.setLetterSpacing(0.08f);
+        tvLocSub = text("Tap to install file", 12, 0xCCFFFFFF, false);
+        lt.addView(tvLocLabel); lt.addView(tvLocSub);
+        loc.addView(lt, new LinearLayout.LayoutParams(0, -2, 1f));
+        FrameLayout sw = new FrameLayout(this);
+        track = new View(this);
+        knob = new View(this);
+        sw.addView(track, new FrameLayout.LayoutParams(dp(54), dp(30), Gravity.CENTER_VERTICAL));
+        FrameLayout.LayoutParams kp = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER_VERTICAL);
+        kp.leftMargin = dp(3);
+        sw.addView(knob, kp);
+        loc.addView(sw, new LinearLayout.LayoutParams(dp(54), dp(30)));
+        press(loc);
+        loc.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { toggleLocation(); } });
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, dp(86));
+        ll.topMargin = dp(18);
+        col.addView(loc, ll);
+        intro(loc, 2);
 
+        /* START / STOP */
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        btnStart = button("START", true);
-        btnStop = button("STOP", false);
-        btnStop.setBackground(shape(0xFF3A1020, 0xFFB91C4C, 26, false));
+        btnStart = text("▶  START", 16, Color.WHITE, true);
+        btnStart.setGravity(Gravity.CENTER); btnStart.setLetterSpacing(0.14f); btnStart.setClickable(true);
+        btnStart.setBackground(grad(22, P1, P2));
+        lift(btnStart, 8, P2);
+        btnStop = text("■  STOP", 16, 0xFFFFC2CE, true);
+        btnStop.setGravity(Gravity.CENTER); btnStop.setLetterSpacing(0.14f); btnStop.setClickable(true);
+        btnStop.setBackground(glass(22, 0x33FB7185, 0x99FB7185));
+        press(btnStart); press(btnStop);
         LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(60), 1f);
         a.rightMargin = dp(8);
         LinearLayout.LayoutParams c = new LinearLayout.LayoutParams(0, dp(60), 1f);
@@ -122,44 +349,120 @@ public class HomeActivity extends Activity {
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
         rl.topMargin = dp(16);
         col.addView(row, rl);
+        intro(row, 3);
         btnStart.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { startFloating(); } });
         btnStop.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
             stopService(new Intent(HomeActivity.this, FloatingActivity.class));
             status("Floating stopped");
         } });
 
-        tvStatus = new TextView(this);
-        tvStatus.setTextColor(SUB); tvStatus.setTextSize(13); tvStatus.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
-        sl.topMargin = dp(18);
+        tvStatus = text("Ready", 13, SUB, false);
+        tvStatus.setGravity(Gravity.CENTER);
+        tvStatus.setBackground(glass(18, 0x14FFFFFF, 0x22FFFFFF));
+        tvStatus.setPadding(dp(16), dp(10), dp(16), dp(10));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        sl.topMargin = dp(22); sl.gravity = Gravity.CENTER_HORIZONTAL;
         col.addView(tvStatus, sl);
+        intro(tvStatus, 4);
+
+        View spacer = new View(this);
+        col.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView foot = text("M H X  •  PREMIUM", 10.5f, 0x66A78BFA, true);
+        foot.setGravity(Gravity.CENTER); foot.setLetterSpacing(0.3f);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
+        fl.topMargin = dp(26);
+        col.addView(foot, fl);
+
+        /* 3-dot menu overlay (hidden until opened) */
+        menuOverlay = new FrameLayout(this);
+        menuOverlay.setBackgroundColor(0x00000000);
+        menuOverlay.setVisibility(View.GONE);
+        menuOverlay.setClickable(true);
+        menuOverlay.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { closeMenu(null); } });
+        root.addView(menuOverlay, new FrameLayout.LayoutParams(-1, -1));
+
         setContentView(root);
-        paintLoc();
+        paintLoc(false);
+        aurora.start();
+        ui.post(tickRun);
     }
 
-    private void status(String s) { if (tvStatus != null) tvStatus.setText(s); }
+    private void status(final String s) {
+        if (tvStatus == null) return;
+        tvStatus.animate().alpha(0f).setDuration(110).withEndAction(new Runnable() {
+            @Override public void run() { tvStatus.setText(s); tvStatus.animate().alpha(1f).setDuration(240).start(); }
+        }).start();
+    }
 
-    private void paintLoc() {
-        boolean on = prefs.getBoolean("locOn", false);
+    /* LOCATION card look: glass when OFF, glowing gradient when ON, animated knob */
+    private void paintLoc(boolean animate) {
+        if (locCard == null) return;
+        final boolean on = prefs.getBoolean("locOn", false);
         String label = home.optString("location_label", "LOCATION");
-        btnLoc.setText(label + (on ? "  •  ON" : "  •  OFF"));
-        btnLoc.setBackground(on ? shape(0, 0, 26, true) : shape(CARD, BORDER, 26, false));
+        tvLocLabel.setText(label.toUpperCase());
+        tvLocSub.setText(busy ? "Working…" : (on ? "File installed • tap to restore original" : "Tap to install file"));
+
+        GradientDrawable bg;
+        if (on) {
+            bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{P1, P2});
+            bg.setStroke(dp(1), 0x88FFFFFF);
+        } else {
+            bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x22FFFFFF, 0x0DFFFFFF});
+            bg.setStroke(dp(1), 0x44A855F7);
+        }
+        bg.setCornerRadius(dp(26));
+        locCard.setBackground(bg);
+        lift(locCard, on ? 18 : 6, on ? P2 : P1);
+
+        if (locPulse != null) { locPulse.cancel(); locPulse = null; }
+        if (on) {
+            locPulse = ObjectAnimator.ofFloat(locCard, "elevation", dp(10), dp(24));
+            locPulse.setDuration(1100); locPulse.setRepeatCount(ValueAnimator.INFINITE); locPulse.setRepeatMode(ValueAnimator.REVERSE);
+            locPulse.start();
+        }
+
+        float kx = on ? dp(54 - 24 - 3 - 3) : 0f;
+        track.setBackground(glass(15, on ? 0x55000000 : 0x33FFFFFF, 0));
+        knob.setBackground(glass(12, on ? Color.WHITE : 0xFFC9B8F5, 0));
+        if (animate) {
+            knob.animate().translationX(kx).setDuration(320).setInterpolator(new OvershootInterpolator(1.6f)).start();
+        } else knob.setTranslationX(kx);
     }
 
     private void tick() {
+        if (tvCount == null) return;
         long until = prefs.getLong("untilMs", 0);
         String v = prefs.getString("validity", "--");
         long left = until - System.currentTimeMillis();
-        String rem = "";
-        if (until > 0) {
-            if (left <= 0) rem = "  (expired)";
-            else {
-                long m = left / 60000, d = m / 1440, h = (m % 1440) / 60;
-                rem = "  (" + (d > 0 ? d + "d " : "") + h + "h " + (m % 60) + "m left)";
-            }
+        if (until <= 0) {
+            tvCount.setText(v);
+            tvValidity.setText("");
+            setChip(true);
+            return;
         }
-        if (tvExpiry != null) tvExpiry.setText(v + rem);
-        ui.postDelayed(new Runnable() { @Override public void run() { tick(); } }, 30000);
+        if (left <= 0) {
+            tvCount.setText("EXPIRED");
+            tvCount.setTextColor(BAD);
+            tvValidity.setText(v);
+            setChip(false);
+            return;
+        }
+        long s = left / 1000, d = s / 86400, h = (s % 86400) / 3600, m = (s % 3600) / 60, sec = s % 60;
+        String t = (d > 0 ? d + "d  " : "") + String.format("%02dh  %02dm  %02ds", h, m, sec);
+        tvCount.setText(t);
+        tvCount.setTextColor(Color.WHITE);
+        tvValidity.setText("Validity • " + v);
+        setChip(true);
+    }
+
+    private boolean chipOk = true;
+    private void setChip(boolean ok) {
+        if (tvChip == null || ok == chipOk) return;
+        chipOk = ok;
+        tvChip.setText(ok ? "ACTIVE" : "EXPIRED");
+        tvChip.setTextColor(ok ? OK : BAD);
+        ((View) tvChip.getParent()).setBackground(glass(20, ok ? 0x2234D399 : 0x22FB7185, ok ? 0x6634D399 : 0x66FB7185));
+        chipDot.setBackground(glass(10, ok ? OK : BAD, 0));
     }
 
     private void goLogin() {
@@ -180,36 +483,112 @@ public class HomeActivity extends Activity {
                 LegendNet.checkMe();
                 ui.post(new Runnable() { @Override public void run() {
                     home = j;
-                    if (tvTitle != null) tvTitle.setText(j.optString("app_name", getString(R.string.app_name)));
-                    paintLoc();
+                    if (tvTitle != null) { tvTitle.setText(j.optString("app_name", getString(R.string.app_name))); gradientText(tvTitle); }
+                    paintLoc(false);
                 } });
             } catch (Throwable ignored) {}
         } }).start();
     }
 
-    private void showMenu(View anchor) {
-        PopupMenu m = new PopupMenu(this, anchor);
-        Menu menu = m.getMenu();
-        menu.add(0, 1, 0, "Update Channel");
-        menu.add(0, 2, 1, "Chat Channel");
-        menu.add(0, 3, 2, "Admin Support");
-        menu.add(0, 4, 3, "Logout");
-        m.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
-            @Override public boolean onMenuItemClick(android.view.MenuItem it) {
-                switch (it.getItemId()) {
-                    case 1: open(home.optString("update_channel", "")); break;
-                    case 2: open(home.optString("chat_channel", "")); break;
-                    case 3: open(home.optString("admin_support", "")); break;
-                    case 4:
-                        stopService(new Intent(HomeActivity.this, FloatingActivity.class));
-                        new Thread(new Runnable() { @Override public void run() { LegendNet.post("/api/panel/logout", new JSONObject(), true); } }).start();
-                        goLogin();
-                        break;
-                }
-                return true;
-            }
+    /* ───────────────────────── 3-dot menu ───────────────────────── */
+    private View menuItem(String icon, String label, int tint, final int id, final Runnable action) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(14), 0, dp(14), 0);
+        r.setClickable(true);
+        TextView ic = text(icon, 17, Color.WHITE, false);
+        ic.setGravity(Gravity.CENTER);
+        ic.setBackground(glass(14, (tint & 0x00FFFFFF) | 0x33000000, (tint & 0x00FFFFFF) | 0x66000000));
+        r.addView(ic, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        TextView t = text(label, 15, id == 4 ? 0xFFFFB4C2 : TXT, true);
+        t.setPadding(dp(14), 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView ar = text("›", 20, 0x88A78BFA, true);
+        r.addView(ar);
+        press(r);
+        r.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { closeMenu(action); } });
+        return r;
+    }
+
+    private void openMenu() {
+        if (menuOpen) return;
+        menuOpen = true;
+        menuOverlay.removeAllViews();
+        menuOverlay.setVisibility(View.VISIBLE);
+
+        menuCard = new LinearLayout(this);
+        menuCard.setOrientation(LinearLayout.VERTICAL);
+        menuCard.setPadding(dp(8), dp(10), dp(8), dp(10));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF21143F, 0xFF0E0820});
+        bg.setCornerRadius(dp(26)); bg.setStroke(dp(1), 0x88A855F7);
+        menuCard.setBackground(bg);
+        lift(menuCard, 26, P1);
+
+        TextView hdr = text("QUICK MENU", 10.5f, SUB, true);
+        hdr.setLetterSpacing(0.3f);
+        hdr.setPadding(dp(16), dp(6), 0, dp(8));
+        menuCard.addView(hdr);
+
+        final View[] items = new View[]{
+            menuItem("📢", "Update Channel", CY, 1, new Runnable() { @Override public void run() { open(home.optString("update_channel", "")); } }),
+            menuItem("💬", "Chat Channel", P1, 2, new Runnable() { @Override public void run() { open(home.optString("chat_channel", "")); } }),
+            menuItem("🛟", "Admin Support", GOLD, 3, new Runnable() { @Override public void run() { open(home.optString("admin_support", "")); } }),
+        };
+        for (View it : items) menuCard.addView(it, new LinearLayout.LayoutParams(-1, dp(56)));
+        View div = new View(this);
+        div.setBackgroundColor(0x22FFFFFF);
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-1, dp(1));
+        dl.setMargins(dp(12), dp(6), dp(12), dp(6));
+        menuCard.addView(div, dl);
+        final View logout = menuItem("⏻", "Logout", BAD, 4, new Runnable() { @Override public void run() {
+            stopService(new Intent(HomeActivity.this, FloatingActivity.class));
+            new Thread(new Runnable() { @Override public void run() { LegendNet.post("/api/panel/logout", new JSONObject(), true); } }).start();
+            goLogin();
+        } });
+        menuCard.addView(logout, new LinearLayout.LayoutParams(-1, dp(56)));
+
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(dp(244), -2, Gravity.TOP | Gravity.RIGHT);
+        mp.topMargin = dp(98); mp.rightMargin = dp(20);
+        menuOverlay.addView(menuCard, mp);
+
+        // dim + dots rotation
+        ValueAnimator dim = ValueAnimator.ofInt(0, 0xB0);
+        dim.setDuration(240);
+        dim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator a) { menuOverlay.setBackgroundColor(((Integer) a.getAnimatedValue()) << 24); }
         });
-        m.show();
+        dim.start();
+        dots.animate().rotation(90f).setDuration(300).setInterpolator(new OvershootInterpolator(1.4f)).start();
+
+        // card pops from the top-right corner, items slide in one after another
+        menuCard.post(new Runnable() { @Override public void run() {
+            menuCard.setPivotX(menuCard.getWidth()); menuCard.setPivotY(0f);
+            menuCard.setScaleX(0.55f); menuCard.setScaleY(0.55f); menuCard.setAlpha(0f);
+            menuCard.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(340).setInterpolator(new OvershootInterpolator(1.15f)).start();
+            View[] all = new View[]{items[0], items[1], items[2], logout};
+            for (int i = 0; i < all.length; i++) {
+                all[i].setAlpha(0f); all[i].setTranslationX(dp(34));
+                all[i].animate().alpha(1f).translationX(0f).setStartDelay(90 + i * 60L).setDuration(380).setInterpolator(new DecelerateInterpolator(2f)).start();
+            }
+        } });
+    }
+
+    private void closeMenu(final Runnable after) {
+        if (!menuOpen) { if (after != null) after.run(); return; }
+        menuOpen = false;
+        dots.animate().rotation(0f).setDuration(260).setInterpolator(new AccelerateDecelerateInterpolator()).start();
+        ValueAnimator dim = ValueAnimator.ofInt(0xB0, 0);
+        dim.setDuration(200);
+        dim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator a) { menuOverlay.setBackgroundColor(((Integer) a.getAnimatedValue()) << 24); }
+        });
+        dim.start();
+        menuCard.animate().scaleX(0.6f).scaleY(0.6f).alpha(0f).setDuration(190).setInterpolator(new AccelerateInterpolator())
+                .withEndAction(new Runnable() { @Override public void run() {
+                    menuOverlay.setVisibility(View.GONE);
+                    menuOverlay.removeAllViews();
+                    if (after != null) after.run();
+                } }).start();
     }
 
     private void open(String url) {
@@ -256,6 +635,7 @@ public class HomeActivity extends Activity {
         final String dst = destination(turnOn ? mod : (org.isEmpty() ? mod : org));
         if (mod.isEmpty() || dst.isEmpty()) { Toast.makeText(this, "Admin has not set the file/path yet", Toast.LENGTH_LONG).show(); return; }
         busy = true;
+        paintLoc(false);
         status(turnOn ? "Installing file..." : "Restoring original...");
         new Thread(new Runnable() { @Override public void run() {
             String err = null;
@@ -280,7 +660,7 @@ public class HomeActivity extends Activity {
                     prefs.edit().putBoolean("locOn", turnOn).apply();
                     status(turnOn ? "File installed ✔" : "Original restored ✔");
                 } else status("Failed: " + fe);
-                paintLoc();
+                paintLoc(true);
             } });
         } }).start();
     }
@@ -297,6 +677,4 @@ public class HomeActivity extends Activity {
         os.close(); in.close(); c.disconnect();
         if (out.length() == 0) throw new Exception("Empty file");
     }
-
-    @Override protected void onResume() { super.onResume(); if (tvTitle != null) loadHome(); }
 }
