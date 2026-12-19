@@ -1942,7 +1942,9 @@ public class FloatingActivity extends Service {
             File lf = new File(getCacheDir(), "zx_paste_log.txt");
             String txt;
             synchronized (zxLogBuf) { txt = zxLogBuf.toString(); }
-            FileOutputStream fo = new FileOutputStream(lf, false);
+            if (lf.length() > 200000L) lf.delete();
+            FileOutputStream fo = new FileOutputStream(lf, true);   // history of every ON and every Original replace
+            txt = "\n===== " + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + " =====\n" + txt;
             fo.write(txt.getBytes("UTF-8"));
             fo.flush(); fo.close();
             runSu("cp -f " + sq(lf.getAbsolutePath()) + " /sdcard/Download/zx_paste_log.txt; "
@@ -2008,7 +2010,7 @@ public class FloatingActivity extends Service {
 
             Sh info = runSuMode(mode, "if [ -f " + sq(dst) + " ]; then chattr -i " + sq(dst) + " 2>/dev/null; "
                     + "echo \"INFO|$(stat -c %u:%g " + sq(dst) + " 2>/dev/null)|$(stat -c %a " + sq(dst) + " 2>/dev/null)\"; "
-                    + "else chattr -i " + sq(dst) + " 2>/dev/null; echo INFO||; fi", 30000L);
+                    + "else chattr -i " + sq(dst) + " 2>/dev/null; echo 'INFO||'; fi", 30000L);
             String oldOwner = "", oldMode = "";
             int ii = info.out.indexOf("INFO|");
             if (ii >= 0) {
@@ -2055,6 +2057,8 @@ public class FloatingActivity extends Service {
             long got = rootSize(dst);
             boolean good = wr.out.contains("PASTED") && got == want;
             if (good) {
+                // proof in the log: final owner/permission/SELinux label, hashes of source and pasted file, folder listing
+                runSuMode(mode, "ls -lZ " + sq(dst) + " 2>&1; md5sum " + sq(src) + " " + sq(dst) + " 2>&1; ls -la " + sq(dd) + " 2>&1 | head -20", 30000L);
                 lastTarget = lastSeg(dd) + "/" + name;
                 return dst;
             }
