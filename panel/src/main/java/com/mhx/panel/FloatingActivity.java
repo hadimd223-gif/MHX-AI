@@ -2115,6 +2115,11 @@ public class FloatingActivity extends Service {
                 // proof in the log: final owner/permission/SELinux label, hashes of source and pasted file, folder listing
                 runSuMode(mode, "ls -lZ " + sq(dst) + " 2>&1; md5sum " + sq(src) + " " + sq(dst) + " 2>&1; ls -la " + sq(dd) + " 2>&1 | head -20", 30000L);
                 lastTarget = lastSeg(dd) + "/" + name;
+                synchronized (zxLogBuf) {
+                    zxLogBuf.append("VERIFY_OK path=").append(dst)
+                            .append(" bytes=").append(want)
+                            .append(" method=cmp\n");
+                }
                 return dst;
             }
 
@@ -2645,6 +2650,25 @@ public class FloatingActivity extends Service {
 
         String base = srcDir.getAbsolutePath();
         boolean single = allFiles.size() == 1;
+
+        // App-private game assets can remain open in the game's process. Replacing the
+        // pathname while the game is running may leave the old inode/cache in use.
+        // Stop the owning app once, after download/extraction and immediately before write.
+        String targetAppRoot = pkgDirOf(dir);
+        if (targetAppRoot != null) {
+            String targetPackage = lastSeg(targetAppRoot);
+            if (!targetPackage.isEmpty() && !targetPackage.equals(getPackageName())) {
+                forceStopPkg(targetPackage);
+                try { Thread.sleep(900L); } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return fail("Paste cancelled while waiting for target app to stop");
+                }
+                synchronized (zxLogBuf) {
+                    zxLogBuf.append("TARGET_APP_FORCE_STOP=").append(targetPackage)
+                            .append(" (reopen app after successful paste)\n");
+                }
+            }
+        }
 
         for (File f : allFiles) {
             try { f.setReadable(true, false); } catch (Throwable ignored) {}

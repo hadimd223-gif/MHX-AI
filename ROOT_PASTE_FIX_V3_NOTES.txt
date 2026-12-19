@@ -1,0 +1,9 @@
+ROOT PASTE FIX V3
+
+Changes based on the user's latest zx_paste_log:
+1. The latest log already shows PASTED and source/destination MD5 values matching for the correct avatar target. The file bytes are being written; the remaining likely issue is that the target game process can still have the old asset open/in memory.
+2. Before writing into an app-private package path (/data/data/<package>, /data/user/0/<package>, etc.), stop that target package once after download/extraction. The panel app itself is not stopped. Reopen the game manually after the paste succeeds so it loads the new file from disk.
+3. Add explicit VERIFY_OK logging after the same-root-namespace cmp verification.
+4. Keep existing path normalization, temp-file + atomic rename, owner/mode/SELinux handling, and Original restore logic unchanged.
+
+Important: ZIP integrity and source inspection can be checked here, but no Android device is attached; runtime behavior cannot be guaranteed without testing on the target phone. If the game redownloads or rebuilds its content cache after launch, the game itself may restore the original asset.
