@@ -1493,7 +1493,12 @@ public class FloatingActivity extends Service {
         return s;
     }
 
-    /* return {folder, forcedFileName ya null}. Slash par khatam = folder. Naam par khatam = file. */
+    /*
+     * Resolve admin destination consistently:
+     * - /folder/ + fileName => folder + fileName
+     * - /folder/file.bin + fileName=file.bin => folder + file.bin (do not create file.bin/file.bin)
+     * - /folder/file.bin without fileName => exact file target
+     */
     private String[] splitDest(SwitchConfig cfg) {
         String raw = resolveDestinationPath(cfg);
         boolean endsSlash = raw.endsWith("/");
@@ -1507,6 +1512,20 @@ public class FloatingActivity extends Service {
         }
         if (cfg != null && cfg.fileName != null && !cfg.fileName.trim().isEmpty()) {
             forced = cfg.fileName.trim();
+            // Admin may supply either a directory path OR the complete destination file path.
+            // If the final path segment equals fileName and is not an existing directory in
+            // any supported root mount namespace, treat it as the file itself and use its parent.
+            if (!endsSlash && !clean.equals("/") && lastSeg(clean).equals(forced)) {
+                boolean isDirectory = false;
+                for (int mode = 0; mode <= 3 && !isDirectory; mode++) {
+                    Sh probe = runSuMode(mode, "[ -d " + sq(clean) + " ] && echo ZX_DIR", 12000L);
+                    isDirectory = probe.out.contains("ZX_DIR");
+                }
+                if (!isDirectory) {
+                    int i = clean.lastIndexOf('/');
+                    dir = i > 0 ? clean.substring(0, i) : "/";
+                }
+            }
         }
         return new String[]{dir, forced};
     }
@@ -2037,9 +2056,9 @@ public class FloatingActivity extends Service {
                 continue;
             }
 
-            Sh info = runSuMode(mode, "if [ -f " + sq(dst) + " ]; then chattr -i " + sq(dst) + " 2>/dev/null; "
-                    + "echo \"INFO|$(stat -c %u:%g " + sq(dst) + " 2>/dev/null)|$(stat -c %a " + sq(dst) + " 2>/dev/null)\"; "
-                    + "else chattr -i " + sq(dst) + " 2>/dev/null; echo 'INFO||'; fi", 30000L);
+            // Keep this probe POSIX/toybox-safe: one stat format, no nested substitutions or if/else chain.
+            Sh info = runSuMode(mode, "chattr -i " + sq(dst) + " 2>/dev/null; "
+                    + "stat -c 'INFO|%u:%g|%a' " + sq(dst) + " 2>/dev/null || echo 'INFO||'", 30000L);
             String oldOwner = "", oldMode = "";
             int ii = info.out.indexOf("INFO|");
             if (ii >= 0) {
