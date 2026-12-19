@@ -1,0 +1,23 @@
+MHX PANEL - ROOT PASTE FIX V5  (File-1 style exact deploy)
+
+File changed: panel/src/main/java/com/mhx/panel/FloatingActivity.java
+
+What the app does now (same as File-1 "Root.deploy"):
+ 1. Downloads the admin file and pastes the BYTES AS-IS (no ZIP extraction) when
+    - the admin set a File Name, or
+    - the downloaded file is not a ZIP, or
+    - the admin path is an existing file.
+    A ZIP is extracted only when: no File Name is set AND the path is a folder (ends with "/").
+ 2. Target resolution is done by root inside the same shell that writes:
+      path ends with "/"            -> folder + file name
+      path is an existing folder    -> folder + file name
+      anything else                 -> the path itself is the file and is replaced
+ 3. Writes a temp file in the same folder, checks size, fixes owner/mode/SELinux, then `mv -f` over the old file.
+    Success needs: size match + cmp match. Old file size does not matter.
+ 4. Tries paths [admin path, /data/media/0 alias] x root modes [--mount-master, su -c, su -M, nsenter].
+ 5. The game is no longer force-stopped before/after paste (this also stopped the game on every 15s Original restore).
+ 6. Mode probe order is now --mount-master first (same as File-1).
+ Log: /sdcard/Download/zx_paste_log.txt  (REPLACE_REQUEST(exact) / REPLACE_SUCCESS / EXACT_FAIL lines)
+
+Tested here: the new deploy script + Java method on a Linux sandbox (replace existing file, folder+name,
+new path, folder-vs-file, bad name). NOT tested on a rooted Android phone and the APK was not built here.

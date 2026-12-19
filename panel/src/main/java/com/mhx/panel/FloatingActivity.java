@@ -1896,7 +1896,9 @@ public class FloatingActivity extends Service {
         if (c != null) return c.intValue();
 
         int pick = -1;
-        for (int m = 0; m <= 3; m++) {
+        int[] modeOrder = {1, 2, 0, 3}; // --mount-master first, like File-1
+        for (int mi = 0; mi < modeOrder.length; mi++) {
+            int m = modeOrder[mi];
             Sh r = runSuMode(m,
                     "D=" + sq(key) + "; "
                     + "mkdir -p \"$D\" 2>/dev/null; "
@@ -2197,6 +2199,159 @@ public class FloatingActivity extends Service {
         return totalMatches;
     }
 
+    /* ═══════════ EXACT FILE DEPLOY (same logic as File-1 Root.deploy) ═══════════
+       Admin path + file name -> downloaded bytes are pasted exactly there, as ONE file.
+       - path ends with "/"             -> folder, file = folder + name
+       - path is an existing folder     -> folder, file = folder + name
+       - anything else                  -> the path itself is the file (it is replaced)
+       Decided by root INSIDE the same shell that writes, so the check and the write
+       always see the same mount namespace. No ZIP extraction, no force-stop. */
+
+    /* Android emulated-storage aliases as seen from a root mount namespace. */
+    private String realPathOf(String t) {
+        String[] aliases = {"/sdcard", "/storage/emulated/0", "/storage/self/primary", "/mnt/sdcard"};
+        for (String pre : aliases) {
+            if (t.equals(pre) || t.startsWith(pre + "/")) return "/data/media/0" + t.substring(pre.length());
+        }
+        return null;
+    }
+
+    private String exactName(String raw) {
+        if (raw == null) return null;
+        String n = raw.trim();
+        if (n.isEmpty() || ".".equals(n) || "..".equals(n) || n.length() > 255) return null;
+        for (int i = 0; i < n.length(); i++) {
+            char c = n.charAt(i);
+            if (c < 32 || c == 127 || c == '/' || c == '\\') return null;
+        }
+        return n;
+    }
+
+    private String cleanDerivedName(String raw) {
+        if (raw == null) return "";
+        String n = raw.replaceAll("[\\u0000-\\u001f/\\\\]", "_").trim();
+        if (n.isEmpty() || ".".equals(n) || "..".equals(n)) return "";
+        return n;
+    }
+
+    /* Root test ([ -f ] / [ -d ]) tried in every root mode and on the /data/media alias. */
+    private boolean rootProbe(String flag, String path) {
+        List<String> ps = new ArrayList<String>();
+        ps.add(path);
+        String rp = realPathOf(path);
+        if (rp != null) ps.add(rp);
+        int[] order = {1, 0, 2, 3};
+        for (String q : ps) for (int m : order) {
+            Sh r = runSuMode(m, "[ " + flag + " " + sq(q) + " ] && echo ZX_YES", 20000L);
+            if (r.out.contains("ZX_YES")) return true;
+        }
+        return false;
+    }
+
+    /* true  -> paste the downloaded bytes untouched at the admin path (File-1 behaviour)
+       false -> it is a ZIP meant to be extracted into a folder (old behaviour). */
+    private boolean useExactFileDeploy(SwitchConfig cfg, File dl) {
+        if (cfg.fileName != null && !cfg.fileName.trim().isEmpty()) return true; // admin named the file
+        if (!isZipFile(dl)) return true;                                          // plain file
+        String raw = resolveDestinationPath(cfg);
+        if (raw.endsWith("/")) return false;                                      // folder + ZIP = extract
+        return rootProbe("-f", raw);                                              // ZIP bytes over an existing file
+    }
+
+    private String exactScript(String src, String target, String name, long size) {
+        StringBuilder b = new StringBuilder();
+        b.append("set -eu\n");
+        b.append("T=").append(sq(target)).append("\n");
+        b.append("N=").append(sq(name)).append("\n");
+        b.append("S=").append(sq(src)).append("\n");
+        b.append("EXPECTED=").append(sq(String.valueOf(size))).append("\n");
+        b.append("case \"$T\" in\n");
+        b.append("  */) D=\"${T%/}\"; [ -n \"$D\" ] || D=/; F=\"$D/$N\" ;;\n");
+        b.append("  *) if [ -d \"$T\" ]; then D=\"$T\"; F=\"$D/$N\"; else F=\"$T\"; D=\"${F%/*}\"; if [ \"$D\" = \"$F\" ]; then D=/; fi; fi ;;\n");
+        b.append("esac\n");
+        b.append("[ -n \"$D\" ] || D=/\n");
+        b.append("mkdir -p \"$D\" || { echo 'MKDIR_FAILED'; exit 11; }\n");
+        b.append("if [ -d \"$F\" ]; then echo 'TARGET_IS_DIRECTORY'; exit 17; fi\n");
+        b.append("TMP=\"$D/.mhx-${F##*/}.tmp-$$\"\n");
+        b.append("cleanup() { rm -f \"$TMP\"; }\n");
+        b.append("trap cleanup EXIT\n");
+        b.append("[ -r \"$S\" ] || { echo 'SOURCE_NOT_READABLE'; exit 12; }\n");
+        b.append("cat \"$S\" > \"$TMP\" || { echo 'WRITE_FAILED'; exit 12; }\n");
+        b.append("ACTUAL=$(wc -c < \"$TMP\" | tr -d ' ')\n");
+        b.append("[ \"$ACTUAL\" = \"$EXPECTED\" ] || { echo 'SIZE_MISMATCH'; exit 13; }\n");
+        b.append("chattr -i \"$F\" 2>/dev/null || true\n");
+        b.append("chmod 0644 \"$TMP\" 2>/dev/null || true\n");
+        b.append("OWNER=$(stat -c %u:%g \"$F\" 2>/dev/null || stat -c %u:%g \"$D\" 2>/dev/null || true)\n");
+        b.append("[ -z \"$OWNER\" ] || chown \"$OWNER\" \"$TMP\" 2>/dev/null || true\n");
+        b.append("if command -v restorecon >/dev/null 2>&1; then restorecon \"$TMP\" 2>/dev/null || true; fi\n");
+        b.append("mv -f \"$TMP\" \"$F\" || { echo 'REPLACE_FAILED'; exit 15; }\n");
+        b.append("[ ! -e \"$TMP\" ] || { echo 'REPLACE_FAILED'; exit 15; }\n");
+        b.append("[ ! -d \"$F\" ] || { echo 'TARGET_IS_DIRECTORY'; exit 17; }\n");
+        b.append("if command -v restorecon >/dev/null 2>&1; then restorecon \"$F\" 2>/dev/null || true; fi\n");
+        b.append("FINAL=$(wc -c < \"$F\" | tr -d ' ')\n");
+        b.append("if [ \"$FINAL\" != \"$EXPECTED\" ]; then echo 'FINAL_VERIFY_FAILED'; exit 16; fi\n");
+        b.append("if command -v cmp >/dev/null 2>&1; then cmp -s \"$S\" \"$F\" || { echo 'FINAL_VERIFY_FAILED'; exit 16; }; fi\n");
+        b.append("echo \"MHX_DEPLOY_OK:$F\"\n");
+        return b.toString();
+    }
+
+    /* Returns true on success; sets lastError / lastTarget like the rest of this class. */
+    private boolean deployExactFile(File src, String rawTarget, String rawName) {
+        long want = src.length();
+        if (want <= 0L) return fail("Paste fail: source file khali hai");
+        String target = normPath(rawTarget);
+        if (target.isEmpty() || !target.startsWith("/")) return fail("Paste fail: target must be an absolute path");
+        if (target.length() > 400) return fail("Paste fail: path bohot lamba hai");
+        for (int i = 0; i < target.length(); i++) if (target.charAt(i) < 32) return fail("Paste fail: path galat hai");
+
+        String name = exactName(rawName);
+        if (name == null) return fail("Paste fail: invalid target filename");
+
+        src.setReadable(true, false);
+        synchronized (zxLogBuf) {
+            zxLogBuf.append("REPLACE_REQUEST(exact) sourceBytes=").append(want)
+                    .append(" configuredPath=").append(target)
+                    .append(" fileName=").append(name).append("\n");
+        }
+        List<String> paths = new ArrayList<String>();
+        paths.add(target);
+        String rp = realPathOf(target);
+        if (rp != null && !rp.equals(target)) paths.add(rp);
+        int[] modes = {1, 0, 2, 3};   // --mount-master first (global namespace), then plain su, -M, nsenter
+
+        String last = "Root dile file boshano jayni";
+        for (String path : paths) {
+            String script = exactScript(src.getAbsolutePath(), path, name, want);
+            for (int m : modes) {
+                Sh r = runSuMode(m, script, 300000L);
+                if (r.code == 0 && r.out.contains("MHX_DEPLOY_OK:")) {
+                    String fin = r.out.substring(r.out.indexOf("MHX_DEPLOY_OK:") + 14).split("\\r?\\n")[0].trim();
+                    lastTarget = fin.indexOf('/') >= 0
+                            ? lastSeg(fin.substring(0, fin.lastIndexOf('/'))) + "/" + fin.substring(fin.lastIndexOf('/') + 1)
+                            : name;
+                    synchronized (zxLogBuf) {
+                        zxLogBuf.append("REPLACE_SUCCESS exactTarget=").append(fin)
+                                .append(" sourceBytes=").append(want).append(" mode=").append(m).append("\n");
+                    }
+                    return true;
+                }
+                if (r.code == 124 || "timeout".equals(r.err)) last = "Root command timeout";
+                else if (r.out.contains("MKDIR_FAILED")) last = "Folder banano/access kora jayni: " + path;
+                else if (r.out.contains("WRITE_FAILED") || r.out.contains("SOURCE_NOT_READABLE")) last = "Root shell downloaded file porte/likhte parenni";
+                else if (r.out.contains("SIZE_MISMATCH")) last = "Copy kora file-er size mile ni";
+                else if (r.out.contains("REPLACE_FAILED")) last = "Purano file replace kora jayni: " + path;
+                else if (r.out.contains("FINAL_VERIFY_FAILED")) last = "Replace-er por verify fail";
+                else if (r.out.contains("TARGET_IS_DIRECTORY")) last = "Destination folder, file na. Folder hole path-er shese / din";
+                else last = "Paste fail (" + path + "): " + shortMsg(r.out.isEmpty() ? r.err : r.out);
+                synchronized (zxLogBuf) {
+                    zxLogBuf.append("EXACT_FAIL mode=").append(m).append(" path=").append(path)
+                            .append(" code=").append(r.code).append(" -> ").append(last).append("\n");
+                }
+            }
+        }
+        return fail(last);
+    }
+
     private boolean applyFromUrl(SwitchConfig cfg) {
         synchronized (APPLY_LOCK) { return applyFromUrl0(cfg); }
     }
@@ -2234,6 +2389,14 @@ public class FloatingActivity extends Service {
             if (!ok || !dlFile.exists() || dlFile.length() < 1) {
                 if (dlFile.exists()) dlFile.delete();
                 return fail(lastError.isEmpty() ? "Download fail" : lastError);
+            }
+
+            // File-1 behaviour: admin path + file name -> paste the downloaded file AS-IS at exactly that path.
+            if (!"FILE_CODE".equals(cfg.updateMode) && useExactFileDeploy(cfg, dlFile)) {
+                String nmx = cfg.fileName == null ? "" : cfg.fileName.trim();
+                if (nmx.isEmpty()) nmx = cleanDerivedName(lastDispName);
+                if (nmx.isEmpty()) nmx = cleanDerivedName(nameFromUrl(cfg.url));
+                return deployExactFile(dlFile, resolveDestinationPath(cfg), nmx);
             }
 
             String[] dest = splitDest(cfg);
@@ -2654,24 +2817,7 @@ public class FloatingActivity extends Service {
         String base = srcDir.getAbsolutePath();
         boolean single = allFiles.size() == 1;
 
-        // App-private game assets can remain open in the game's process. Replacing the
-        // pathname while the game is running may leave the old inode/cache in use.
-        // Stop the owning app once, after download/extraction and immediately before write.
-        String targetAppRoot = pkgDirOf(dir);
-        if (targetAppRoot != null) {
-            String targetPackage = lastSeg(targetAppRoot);
-            if (!targetPackage.isEmpty() && !targetPackage.equals(getPackageName())) {
-                forceStopPkg(targetPackage);
-                try { Thread.sleep(900L); } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    return fail("Paste cancelled while waiting for target app to stop");
-                }
-                synchronized (zxLogBuf) {
-                    zxLogBuf.append("TARGET_APP_FORCE_STOP=").append(targetPackage)
-                            .append(" (reopen app after successful paste)\n");
-                }
-            }
-        }
+        // (V5) The target app is NOT force-stopped any more: the file is replaced by atomic rename, exactly like File-1.
 
         for (File f : allFiles) {
             try { f.setReadable(true, false); } catch (Throwable ignored) {}
