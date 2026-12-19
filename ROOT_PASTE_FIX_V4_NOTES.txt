@@ -1,0 +1,14 @@
+MHX PANEL V20 - Root Paste Replacement Fix v4
+
+Changes:
+- Admin-configured destination filename/path is authoritative for single-file uploads; uploaded source filename does not override it.
+- Replacements are staged in the destination directory and atomically moved over the old regular file with mv -f. Previous file size is not used as a restriction.
+- Removed the unverified RootUtil fallback that could report success without proving the requested destination contains the uploaded bytes.
+- Success now requires an exact cmp comparison in the same root/mount namespace after replacement. Size-only success is no longer accepted.
+- Added REPLACE_REQUEST and REPLACE_SUCCESS log lines to show source filename, configured target name, directory, exact final path and source byte count.
+- Existing Original Restore route is not intentionally changed; it uses the same verified copy routine if it invokes copyAllFilesToDestination.
+
+Important:
+- Configure the exact target filename in Admin Controller (or specify the complete target file path). If only a directory is configured and no target filename is provided, the app cannot safely infer which differently named old file should be removed without risking unrelated files.
+- The app only replaces the exact configured target path. It does not delete every file in the destination folder.
+- Not built or tested on a physical Android/rooted device in this environment. Verify the resulting APK and test on a backup/device before relying on it.

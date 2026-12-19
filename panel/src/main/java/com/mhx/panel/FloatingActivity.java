@@ -2105,12 +2105,15 @@ public class FloatingActivity extends Service {
                     + "restorecon \"$D\" >/dev/null 2>&1; "
                     + "FS=$(stat -c %s \"$D\" 2>/dev/null || wc -c < \"$D\" 2>/dev/null); "
                     + "[ \"$FS\" = \"$W\" ] || exit 48; "
-                    + "if cmp -s \"$S\" \"$D\" 2>/dev/null; then echo PASTED; "
-                    + "else C=$?; [ \"$C\" -eq 127 ] && echo PASTED_SIZE || exit 49; fi; sync";
+                    + "cmp -s \"$S\" \"$D\" 2>/dev/null || exit 49; "
+                    + "echo CMP_OK; sync";
             Sh wr = runSuMode(mode, writeCmd, 300000L);
 
             long got = rootSize(dst);
-            boolean good = (wr.out.contains("PASTED") || wr.out.contains("PASTED_SIZE")) && got == want;
+            // Never report success from size-only checks: two different files can have
+            // the same byte count. CMP_OK is emitted only after exact byte comparison
+            // in the same root/mount namespace that performed the replacement.
+            boolean good = wr.out.contains("CMP_OK");
             if (good) {
                 // proof in the log: final owner/permission/SELinux label, hashes of source and pasted file, folder listing
                 runSuMode(mode, "ls -lZ " + sq(dst) + " 2>&1; md5sum " + sq(src) + " " + sq(dst) + " 2>&1; ls -la " + sq(dd) + " 2>&1 | head -20", 30000L);
@@ -2118,7 +2121,7 @@ public class FloatingActivity extends Service {
                 synchronized (zxLogBuf) {
                     zxLogBuf.append("VERIFY_OK path=").append(dst)
                             .append(" bytes=").append(want)
-                            .append(" method=cmp\n");
+                            .append(" method=cmp").append("\n");
                 }
                 return dst;
             }
@@ -2687,12 +2690,20 @@ public class FloatingActivity extends Service {
                 }
             }
 
+            synchronized (zxLogBuf) {
+                zxLogBuf.append("REPLACE_REQUEST sourceName=").append(f.getName())
+                        .append(" targetName=").append(name)
+                        .append(" targetDir=").append(targetDir).append("\n");
+            }
+            // The admin-configured target name/path is authoritative. The uploaded
+            // file's own name is irrelevant for a single-file upload; rootPaste stages
+            // beside the destination and atomically mv -f replaces the old file,
+            // regardless of its previous size. Do not use an unverified fallback.
             String dst = rootPaste(f.getAbsolutePath(), targetDir, name);
-            if (dst == null) {
-                boolean ok = false;
-                try { ok = RootUtil.replaceFile(f.getAbsolutePath(), targetDir + "/" + name); } catch (Throwable ignored) {}
-                if (!ok) return false;
-                lastTarget = lastSeg(targetDir) + "/" + name;
+            if (dst == null) return false;
+            synchronized (zxLogBuf) {
+                zxLogBuf.append("REPLACE_SUCCESS exactTarget=").append(dst)
+                        .append(" sourceBytes=").append(f.length()).append("\n");
             }
         }
 
