@@ -1,0 +1,20 @@
+LEGEND অ্যাপ -> MHX PANEL মডিউলের জায়গায় (panel/)
+=====================================================
+* panel/ মডিউলের পুরনো Kotlin অ্যাপ সরিয়ে LEGEND_MODZ_TEAM (Sketchware) প্রজেক্টের পুরো Java কোড বসানো হয়েছে
+  (LoginActivity, FloatingActivity, StartGate, RootUtil + সব drawable)। প্যাকেজ: com.mhx.panel (আগের মতোই, তাই আপডেট ওভারটপ ইনস্টল হবে)।
+* Firebase পুরোপুরি বাদ। panel/src/main/java/com/google/firebase/database/ এর ছোট "shim" ক্লাসগুলো Legend-এর কোড না বদলে
+  ডেটা আনে MHX সার্ভার থেকে (POST /api/legend/tree)।
+* লগইন: /api/panel/activate (আগের MHX PANEL Key সিস্টেম — tier, ডিভাইস লিমিট, মেয়াদ, ব্যান, Extend সব আগের মতো কাজ করে)।
+* সেশন: ফ্লোটিং মেনু প্রতি ৬০ সেকেন্ডে /api/panel/me চেক করে; Key মেয়াদ শেষ / ব্যান / ডিলিট হলে মেনু নিজে বন্ধ হয়ে যায়।
+* সার্ভার (server/server.py): /api/legend/tree যোগ। বাটনে নতুন ফিল্ড: category (AIMBOT/LOCATION), update_mode (FILE/CODE/FILE_CODE),
+  code_path, code_file, search_code, replace_code, delete_files, enabled। Settings-এ legend (login স্ক্রিন, global, maintenance, update)।
+* অ্যাডমিন (PANEL SETUP): বাটন ফর্মে "LEGEND অ্যাপের জন্য বাড়তি সেটিং" ও নতুন কার্ড "LEGEND অ্যাপ — লগইন স্ক্রিন, মেইনটেন্যান্স ও আপডেট"।
+* admin.html বদলানোর পর  python server/embed.py  চালিয়েছি (server.py-তে ঢোকানো আছে) — শুধু server.py আপলোড করলেই চলবে।
+* Firebase-এ থাকা পুরনো ডেটা (FIXAMODS_USERS ইত্যাদি) অটো আসে না; Key গুলো অ্যাডমিন > MHX PANEL থেকে নতুন বানাতে হবে।
+
+v20_5 — হোম স্ক্রিন
+* অ্যাপের নাম M H X PANEL। Firebase লাগে না (সব server.py থেকে)।
+* লগইনের পর আর সরাসরি ফ্লোটিং খোলে না — HomeActivity (একই বেগুনি থিম): LOCATION বাটন, START, STOP, কী-এর মেয়াদ (বাকি সময়সহ), ডান উপরে ৩ ডট (Update Channel, Chat Channel, Admin Support, Logout)।
+* LOCATION: চাপলে অ্যাডমিনের ফাইল অ্যাডমিনের পাথে বসে (ON); আবার চাপলে Original ফাইল বসে (OFF), Original না থাকলে ফাইল মুছে যায়। (Root লাগে)
+* ফ্লোটিং অ্যাডমিনের দেওয়া সেকেন্ড পর নিজে বন্ধ হয় (0 = বন্ধ হয় না)।
+* অ্যাডমিন > PANEL SETUP: "হোম স্ক্রিন" কার্ড (বাটনের নাম, ফাইল, Original, পাথ, সেকেন্ড, ৩ ডটের লিংক) এবং "একসাথে অনেক Key" (১/৩/৭/১৫/৩০ দিন, সব কপি)।

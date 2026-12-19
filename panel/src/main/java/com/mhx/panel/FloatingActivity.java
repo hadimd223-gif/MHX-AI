@@ -1,0 +1,2774 @@
+package com.mhx.panel;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ArgbEvaluator;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.util.Base64;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+import android.widget.CompoundButton;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.core.app.NotificationCompat;
+
+import com.google.firebase.database.DataSnapshot;
+import com.google.firebase.database.DatabaseError;
+import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.database.ValueEventListener;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.TreeMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/**
+ * ROOT ONLY floating menu.
+ *
+ * FIXES (lag / game stuck):
+ *  1. Menu khulne par FLAG_NOT_FOCUSABLE hata diya jata tha -> overlay focus/touch chheen leta tha.
+ *     Ab flags mein FLAG_NOT_FOCUSABLE hamesha rehta hai.
+ *  2. Saare "sync" commands hata diye (poore phone ka storage flush karke sab apps atka dete the).
+ *  3. Double verify (wc + cmp + stat + cmp) ko kam kiya: ek cmp + ek size check.
+ *  4. runSuMode ka busy-wait loop 4ms -> 50ms.
+ *  5. Download/apply/delete ab single-thread executor par chalte hain (ek saath kai heavy threads nahi).
+ *
+ * DEVICE FIX (paste sirf ek device par hota tha):
+ *  6. Root mode ab /data/data ke generic probe se decide nahi hota.
+ *     Har device par ASLI destination folder par test karke sahi mode (0..3) auto-select hota hai
+ *     (Magisk / KernelSU / SuperSU, Android 11..14 sab par kaam karta hai).
+ *  7. Paste command mein fallback add kiya: cat fail -> dd, cmp fail -> size check,
+ *     chown/chmod fail fatal nahi (kuch devices par permission/SELinux differ karta hai).
+ *
+ * Firebase switch mein optional field: "fileName" (target file ka exact naam).
+ * RootUtil.java same package mein zaroori hai.
+ */
+public class FloatingActivity extends Service {
+
+    private static final String FB_GLOBAL   = "FIXAMODS_CONFIG/global";
+    private static final String FB_SWITCHES = "FIXAMODS_CONFIG/switches";
+
+    private static final String DEFAULT_DESTPATH =
+            "/storage/emulated/0/Android/data/com.dts.freefireth/files/contentcache/Optional/android/gameassetbundles/";
+
+    // START menu settings
+    /** true = har baar logo kholne par START aayega. false = sirf pehli baar (jab tak service chal rahi hai). */
+    private static final boolean ASK_START_EVERY_TIME = false;
+    /** 0 se 100 tak ginti kitne milliseconds mein poori ho (kam = zyada fast). */
+    private static final long COUNT_MS = 1500L;
+    private static final int GATE_H = 130;  // START panel ki body height (dp)
+    private static final int BODY_H = 296;  // pure menu ki body height (dp)
+
+    // Optional built-in logo (base64). Khali chhoda hai: logo admin ke Logo URL se aata hai,
+    // warna login ka cached logo, warna app icon.
+    private static final String DEFAULT_LOGO_BASE64 = "";
+
+    private volatile String currentLogoUrl = "";
+    private static final String CHANNEL_ID = "CHEAT_mods_channel";
+    private static final int    NOTIF_ID   = 1001;
+
+    // Heavy kaam (download / root paste / delete) ek hi background thread par, ek ke baad ek.
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+
+    // Menu band hone par focus na le, aur neeche wala app/game normal chale.
+    private static final int FLAGS_COLLAPSED =
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS |
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+    // Menu khula ho tab bhi FLAG_NOT_FOCUSABLE rakho (yehi lag/stuck ka main fix hai).
+    private static final int FLAGS_OPEN =
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
+
+    private WindowManager windowManager;
+    private View floatingView;
+    private WindowManager.LayoutParams params;
+
+    private LinearLayout linear1, linear_info, linear_info_panel,
+            linear_close, linear_minimize, switchContainer;
+    private LinearLayout tabAimbot, tabLocation, tabInfo;
+    private TextView tabAimbotText, tabLocationText, footerUser;
+    private String activeCategory = "AIMBOT";
+    private String aimbotTabLabel = "AIMBOT", locationTabLabel = "LOCATION";
+    private FrameLayout icon;
+    private TextView textview1, textview2, headerClose, noSwitchesText;
+    private TextView info_user, info_expiry, info_status, info_android, info_device, info_shizuku;
+    private TextView info_btn_icon, info_btn_label, info_btn_arrow;
+    private ImageView imageview1;
+
+    private static final String COLOR_RED       = "#00B7FF";
+    private static final String COLOR_RED_LIGHT = "#58D7FF";
+    private static final String COLOR_BG_PANEL  = "#1A1A1A";
+
+    private SharedPreferences KEY;
+    private boolean infoVisible = false;
+
+    private ObjectAnimator pulseAnimator;
+    private String gDestPath = DEFAULT_DESTPATH;
+
+    // START gate state
+    private GradientDrawable panelBg;
+    private LinearLayout gateBox, bodyWrap;
+    private TextView gateStart, gateCount, gateHint;
+    private FrameLayout gateBarTrack;
+    private View gateBarFill;
+    private int gateBarW;
+    private ValueAnimator gateCounter, gateExpander;
+    private boolean menuActive = false;
+    private boolean panelOpen = false;
+    private final List<Animator> gateAnims = new ArrayList<Animator>();
+    private final Handler gateHandler = new Handler(Looper.getMainLooper());
+
+    private final Map<String, SwitchConfig> switchConfigs = new TreeMap<String, SwitchConfig>();
+    private final Map<String, Switch> runtimeSwitches = new TreeMap<String, Switch>();
+    // Preserve each switch state when Firebase refreshes rows or the user changes tabs.
+    private final Map<String, Boolean> switchStates = new TreeMap<String, Boolean>();
+
+    private DatabaseReference globalRef, switchesRef;
+    private ValueEventListener globalListener, switchesListener;
+
+    private final Queue<ToastItem> toastQueue = new LinkedList<ToastItem>();
+    private boolean isToastShowing = false;
+    private View currentToastView = null;
+
+    private volatile String lastError = "";
+    private volatile String lastTarget = "";
+    private volatile String lastDispName = "";
+
+    // DEVICE FIX: root mode ko fixed /data/data probe se nahi, ASLI destination folder par
+    // test karke decide karte hain. Har device apna sahi mode (0..3) khud pick karega.
+    private final Map<String, Integer> dirModeCache = new TreeMap<String, Integer>();
+    private volatile int globalMode = -1;
+
+    private static class ToastItem {
+        String msg; String type;
+        ToastItem(String msg, String type){ this.msg = msg; this.type = type; }
+    }
+
+    private static class SwitchConfig {
+        String id = "";
+        String label = "MOD";
+        String category = "AIMBOT";
+        String url = "";
+        String updateMode = "FILE";
+        String destPath = "";
+        String fileName = "";
+        // Optional exact text replacement mode configured from Firebase Admin Panel.
+        String targetPath = "";
+        String targetFileName = "";
+        String searchCode = "";
+        String replaceCode = "";
+        boolean enabled = true;
+        List<String> deleteFiles = new ArrayList<String>();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+
+        try { startAsForeground(); } catch (Throwable t) { t.printStackTrace(); }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final boolean granted = isRootReady();
+                new Handler(Looper.getMainLooper()).post(new Runnable() {
+                    @Override public void run() {
+                        if (!granted) {
+                            Toast.makeText(
+                                    FloatingActivity.this,
+                                    "\u26A0\uFE0FPLEASE GRANT ROOT PERMISSION\u26A0\uFE0F",
+                                    Toast.LENGTH_LONG
+                            ).show();
+                            stopSelf();
+                            return;
+                        }
+                        createFloatingMenuAfterRoot();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void createFloatingMenuAfterRoot() {
+        try {
+            floatingView = buildFloatingLayout();
+        } catch (Throwable t) {
+            stopSelf();
+            return;
+        }
+
+        int layout_parms = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+
+        params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                layout_parms,
+                FLAGS_COLLAPSED,
+                PixelFormat.TRANSLUCENT);
+
+        params.gravity = Gravity.TOP | Gravity.START;
+        params.x = 73;
+        params.y = 64;
+
+        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+
+        try {
+            windowManager.addView(floatingView, params);
+        } catch (Throwable t) {
+            stopSelf();
+            return;
+        }
+
+        KEY = getSharedPreferences("FIXAMODS_LOGIN", MODE_PRIVATE);
+        LegendNet.init(this);
+        startSessionWatch();
+        initializeViews();
+        setupClickListeners();
+        setupTouchListeners();
+        loadUserInfo();
+        loadDefaultLogo();
+        startPulseAnimation();
+        loadOnlineConfig();
+        updateRootStatus(true);
+    }
+
+    /* ═══════════ DYNAMIC SWITCH BUILDING ═══════════ */
+    private void rebuildSwitchRows() {
+        if (switchContainer == null) return;
+
+        switchContainer.removeAllViews();
+        runtimeSwitches.clear();
+
+        int visible = 0;
+
+        for (Map.Entry<String, SwitchConfig> entry : switchConfigs.entrySet()) {
+            SwitchConfig cfg = entry.getValue();
+            if (cfg == null || !cfg.enabled || !activeCategory.equals(cfg.category)) continue;
+
+            try {
+                View row = buildSwitchRow(cfg);
+                if (row != null) {
+                    switchContainer.addView(row);
+                    visible++;
+                }
+            } catch (Throwable t) { t.printStackTrace(); }
+        }
+
+        if (noSwitchesText != null) {
+            if (visible == 0) {
+                noSwitchesText.setVisibility(View.VISIBLE);
+                switchContainer.addView(noSwitchesText, new LinearLayout.LayoutParams(-1, -1));
+            } else {
+                noSwitchesText.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private View buildSwitchRow(final SwitchConfig cfg) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), 0, dp(10), 0);
+
+        row.setBackground(panelDrawable(0xFF071426, 0xFF075AAE, 16, 1));
+
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(40));
+        rowLp.topMargin = dp(7);
+        row.setLayoutParams(rowLp);
+
+        TextView arrow = makeText("▸", 12, Color.WHITE, true);
+        arrow.setGravity(Gravity.CENTER);
+        row.addView(arrow, new LinearLayout.LayoutParams(dp(12), dp(20)));
+
+        TextView tv = new TextView(this);
+        tv.setText(cfg.label == null || cfg.label.isEmpty() ? "MOD" : cfg.label.toUpperCase());
+        tv.setTextSize(13);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setTextColor(Color.WHITE);
+        LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tvLp.leftMargin = dp(11);
+        tv.setLayoutParams(tvLp);
+        row.addView(tv);
+
+        final boolean initiallyChecked = Boolean.TRUE.equals(switchStates.get(cfg.id));
+        final TextView stateLabel = makeText(initiallyChecked ? "ON" : "OFF", 10,
+                initiallyChecked ? 0xFF58D7FF : 0xFFAAAAAA, true);
+        stateLabel.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams stateLp = new LinearLayout.LayoutParams(dp(30), -2);
+        stateLp.rightMargin = dp(5);
+        row.addView(stateLabel, stateLp);
+
+        final Switch sw = new Switch(this);
+        sw.setShowText(false);
+        styleSwitch(sw);
+        // Real Switch state controller hai; row tap par toggle hota hai.
+        sw.setVisibility(View.GONE);
+        row.addView(sw, new LinearLayout.LayoutParams(0, 0));
+        Boolean rememberedState = switchStates.get(cfg.id);
+        sw.setChecked(rememberedState != null && rememberedState.booleanValue());
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { sw.setChecked(!sw.isChecked()); }
+        });
+
+        runtimeSwitches.put(cfg.id, sw);
+
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean c) {
+                switchStates.put(cfg.id, Boolean.valueOf(c));
+                stateLabel.setText(c ? "ON" : "OFF");
+                stateLabel.setTextColor(c ? 0xFF58D7FF : 0xFFAAAAAA);
+                if (c) {
+                    if ("CODE".equals(cfg.updateMode)) {
+                        toast("Searching file for " + cfg.label + "...");
+                        replaceCodeInTarget(cfg);
+                    } else {
+                        toast("FILE".equals(cfg.updateMode) ? "Downloading " + cfg.label + "..." : "Downloading + code patching " + cfg.label + "...");
+                        downloadAndApply(cfg);
+                    }
+                } else {
+                    if ("CODE".equals(cfg.updateMode) || "FILE_CODE".equals(cfg.updateMode)) {
+                        toast(cfg.label + " update is one-time; original target is not auto-deleted");
+                    } else {
+                        toast("Removing " + cfg.label + "...");
+                        deleteFromDestination(cfg);
+                    }
+                }
+            }
+        });
+
+        return row;
+    }
+
+    private void styleSwitch(Switch sw) {
+        if (sw == null) return;
+
+        GradientDrawable trackOn = new GradientDrawable();
+        trackOn.setShape(GradientDrawable.RECTANGLE);
+        trackOn.setColor(Color.parseColor(COLOR_RED));
+        trackOn.setCornerRadius(dp(14));
+
+        GradientDrawable trackOff = new GradientDrawable();
+        trackOff.setShape(GradientDrawable.RECTANGLE);
+        trackOff.setColor(Color.parseColor("#2A2A2A"));
+        trackOff.setCornerRadius(dp(14));
+
+        android.graphics.drawable.StateListDrawable track =
+                new android.graphics.drawable.StateListDrawable();
+        track.addState(new int[]{android.R.attr.state_checked}, trackOn);
+        track.addState(new int[]{}, trackOff);
+
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(Color.parseColor("#FFFFFF"));
+        thumb.setStroke(dp(1), Color.parseColor(COLOR_RED_LIGHT));
+        thumb.setSize(dp(22), dp(22));
+
+        sw.setTrackDrawable(track);
+        sw.setThumbDrawable(thumb);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try { sw.setThumbTintList(ColorStateList.valueOf(Color.WHITE)); }
+            catch (Exception ignored) {}
+        }
+    }
+
+    /* Logo: built-in base64 -> login ka cached logo -> app icon */
+    private void loadDefaultLogo() {
+        try {
+            Bitmap bmp = null;
+            if (DEFAULT_LOGO_BASE64.length() > 0) {
+                try {
+                    byte[] data = Base64.decode(DEFAULT_LOGO_BASE64, Base64.DEFAULT);
+                    bmp = BitmapFactory.decodeByteArray(data, 0, data.length);
+                } catch (Throwable ignored) {}
+            }
+            if (bmp == null) {
+                try {
+                    File lf = new File(getCacheDir(), "login_logo.png");
+                    if (lf.exists()) bmp = BitmapFactory.decodeFile(lf.getAbsolutePath());
+                } catch (Throwable ignored) {}
+            }
+            if (bmp == null) {
+                try {
+                    Drawable d = getPackageManager().getApplicationIcon(getApplicationInfo());
+                    Bitmap b = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+                    Canvas c = new Canvas(b);
+                    d.setBounds(0, 0, 192, 192);
+                    d.draw(c);
+                    bmp = b;
+                } catch (Throwable ignored) {}
+            }
+            applyLogoBitmap(bmp);
+        } catch (Throwable t) { t.printStackTrace(); }
+    }
+
+    private void applyLogoBitmap(final Bitmap bmp) {
+        if (bmp == null) return;
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            @Override public void run() {
+                try {
+                    if (imageview1 != null) imageview1.setImageBitmap(bmp);
+                    if (icon != null && icon.getTag() instanceof ImageView) {
+                        ((ImageView) icon.getTag()).setImageBitmap(bmp);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private void loadLogoFromUrl(final String rawUrl) {
+        final String urlValue = rawUrl == null ? "" : rawUrl.trim();
+        currentLogoUrl = urlValue;
+        if (urlValue.length() == 0) {
+            loadDefaultLogo();
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                HttpURLConnection connection = null;
+                InputStream input = null;
+                try {
+                    URL url = new URL(urlValue);
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setConnectTimeout(10000);
+                    connection.setReadTimeout(15000);
+                    connection.setInstanceFollowRedirects(true);
+                    connection.setRequestProperty("User-Agent", "LEGEND-M1-Logo/1.0");
+                    connection.connect();
+                    if (connection.getResponseCode() < 200 || connection.getResponseCode() >= 300) {
+                        throw new Exception("HTTP " + connection.getResponseCode());
+                    }
+                    input = connection.getInputStream();
+                    Bitmap bmp = BitmapFactory.decodeStream(input);
+                    if (bmp != null && urlValue.equals(currentLogoUrl)) applyLogoBitmap(bmp);
+                    else if (bmp == null) throw new Exception("URL did not return a supported image");
+                } catch (Throwable t) {
+                    // Keep the default logo if the URL is invalid or unreachable.
+                    if (urlValue.equals(currentLogoUrl)) loadDefaultLogo();
+                } finally {
+                    try { if (input != null) input.close(); } catch (Throwable ignored) {}
+                    if (connection != null) connection.disconnect();
+                }
+            }
+        }).start();
+    }
+
+    /* ═══════════ CONFIG LOADER ═══════════ */
+    private void loadOnlineConfig() {
+        try {
+            globalRef = FirebaseDatabase.getInstance().getReference(FB_GLOBAL);
+            switchesRef = FirebaseDatabase.getInstance().getReference(FB_SWITCHES);
+
+            globalListener = new ValueEventListener() {
+                @Override public void onDataChange(@NonNull DataSnapshot snap) {
+                    try {
+                        gDestPath = safeStr(snap.child("destPath").getValue(), DEFAULT_DESTPATH);
+                        String logoUrl = safeStr(snap.child("logoUrl").getValue(), "");
+                        if (!logoUrl.equals(currentLogoUrl)) loadLogoFromUrl(logoUrl);
+                        String an = safeStr(snap.child("appName").getValue(), "M H X PANEL");
+                        String sub = "MOD MENU";
+                        aimbotTabLabel = safeStr(snap.child("aimbotLabel").getValue(), "AIMBOT");
+                        locationTabLabel = safeStr(snap.child("locationLabel").getValue(), "LOCATION");
+                        if (tabAimbotText != null) tabAimbotText.setText(aimbotTabLabel);
+                        if (tabLocationText != null) tabLocationText.setText(locationTabLabel);
+                        if (textview1 != null) textview1.setText(an);
+                        if (textview2 != null) textview2.setText(sub);
+                    } catch (Throwable t) { t.printStackTrace(); }
+                }
+                @Override public void onCancelled(@NonNull DatabaseError e) {}
+            };
+            globalRef.addValueEventListener(globalListener);
+
+            switchesListener = new ValueEventListener() {
+                @Override public void onDataChange(@NonNull DataSnapshot snapshot) {
+                    try {
+                        switchConfigs.clear();
+
+                        for (DataSnapshot swSnap : snapshot.getChildren()) {
+                            String id = swSnap.getKey();
+                            if (id == null) continue;
+
+                            SwitchConfig cfg = new SwitchConfig();
+                            cfg.id = id;
+                            cfg.label = safeStr(swSnap.child("label").getValue(), "MOD");
+                            cfg.category = safeStr(swSnap.child("category").getValue(),
+                                    safeStr(swSnap.child("tab").getValue(), "AIMBOT")).trim().toUpperCase(java.util.Locale.US);
+                            if (!"LOCATION".equals(cfg.category)) cfg.category = "AIMBOT";
+                            cfg.url   = safeStr(swSnap.child("url").getValue(), "");
+                            cfg.updateMode = safeStr(swSnap.child("updateMode").getValue(), "FILE").trim().toUpperCase(java.util.Locale.US);
+                            if (!"CODE".equals(cfg.updateMode) && !"FILE_CODE".equals(cfg.updateMode) && !"FILE+CODE".equals(cfg.updateMode)) cfg.updateMode = "FILE";
+                            if ("FILE+CODE".equals(cfg.updateMode)) cfg.updateMode = "FILE_CODE";
+                            cfg.destPath = safeStr(swSnap.child("destPath").getValue(), "");
+                            cfg.fileName = safeStr(swSnap.child("fileName").getValue(), "");
+                            // Admin Panel compatibility:
+                            // Path ID / Target Path may be saved under any of these keys.
+                            cfg.targetPath = safeStr(swSnap.child("pathId").getValue(),
+                                    safeStr(swSnap.child("pathID").getValue(),
+                                    safeStr(swSnap.child("path_id").getValue(),
+                                    safeStr(swSnap.child("targetPath").getValue(),
+                                    safeStr(swSnap.child("folderId").getValue(),
+                                    safeStr(swSnap.child("path").getValue(), ""))))));
+
+                            // The exact target file is resolved by its file name, not by searching
+                            // every file in the folder.
+                            cfg.targetFileName = safeStr(swSnap.child("targetFileName").getValue(),
+                                    safeStr(swSnap.child("fileName").getValue(),
+                                    safeStr(swSnap.child("name").getValue(), "")));
+
+                            // Keep code whitespace/newlines intact for exact matching.
+                            cfg.searchCode = rawStr(swSnap.child("searchCode").getValue());
+                            if (cfg.searchCode.isEmpty()) cfg.searchCode = rawStr(swSnap.child("findCode").getValue());
+                            if (cfg.searchCode.isEmpty()) cfg.searchCode = rawStr(swSnap.child("find_code").getValue());
+                            cfg.replaceCode = rawStr(swSnap.child("replaceCode").getValue());
+                            if (cfg.replaceCode.isEmpty()) cfg.replaceCode = rawStr(swSnap.child("replacementCode").getValue());
+
+                            Object en = swSnap.child("enabled").getValue();
+                            cfg.enabled = en == null || Boolean.parseBoolean(String.valueOf(en));
+
+                            DataSnapshot delSnap = swSnap.child("deleteFiles");
+                            if (delSnap.exists()) {
+                                for (DataSnapshot d : delSnap.getChildren()) {
+                                    String fn = safeStr(d.getValue(), "");
+                                    if (!fn.isEmpty()) cfg.deleteFiles.add(fn);
+                                }
+                            }
+
+                            switchConfigs.put(id, cfg);
+                        }
+
+                        new Handler(Looper.getMainLooper()).post(new Runnable() {
+                            @Override public void run() { rebuildSwitchRows(); }
+                        });
+
+                    } catch (Throwable t) { t.printStackTrace(); }
+                }
+                @Override public void onCancelled(@NonNull DatabaseError error) {}
+            };
+            switchesRef.addValueEventListener(switchesListener);
+
+        } catch (Throwable t) { t.printStackTrace(); }
+    }
+
+    private String safeStr(Object v, String def) {
+        if (v == null) return def;
+        String s = String.valueOf(v).trim();
+        if (s.equals("null") || s.isEmpty()) return def;
+        return s;
+    }
+
+    // Preserve every space/newline in code fields; exact search depends on it.
+    private String rawStr(Object v) {
+        return v == null ? "" : String.valueOf(v);
+    }
+
+    /* ═══════════ FOREGROUND ═══════════ */
+    private void startAsForeground() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) {
+                NotificationChannel ch = new NotificationChannel(
+                        CHANNEL_ID, "M H X PANEL", NotificationManager.IMPORTANCE_LOW);
+                ch.setDescription("Floating menu running");
+                ch.setShowBadge(false);
+                nm.createNotificationChannel(ch);
+            }
+        }
+
+        Notification notification = null;
+        try {
+            notification = new NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setContentTitle("M H X PANEL")
+                    .setContentText("Floating menu is active")
+                    .setSmallIcon(android.R.drawable.ic_menu_manage)
+                    .setPriority(NotificationCompat.PRIORITY_LOW)
+                    .setOngoing(true)
+                    .setColor(Color.parseColor(COLOR_RED))
+                    .build();
+        } catch (Throwable t) {
+            Notification.Builder nb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(this, CHANNEL_ID)
+                    : new Notification.Builder(this);
+            nb.setContentTitle("M H X PANEL")
+              .setContentText("Floating menu is active")
+              .setSmallIcon(android.R.drawable.ic_menu_manage)
+              .setOngoing(true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+                notification = nb.build();
+            }
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIF_ID, notification, 0x40000000);
+            } else {
+                startForeground(NOTIF_ID, notification);
+            }
+        } catch (Throwable t) {
+            try { startForeground(NOTIF_ID, notification); } catch (Throwable ignored) {}
+        }
+    }
+
+    /* ═══════════ ROOT ACCESS ═══════════ */
+    private void checkAndRequestRoot() {
+        io.execute(new Runnable() {
+            @Override public void run() {
+                final boolean ready = isRootReady();
+                new Handler(Looper.getMainLooper()).post(new Runnable() {
+                    @Override public void run() {
+                        if (ready) toastSuccess("Root access granted");
+                        else toastError("Root access unavailable or denied");
+                        updateRootStatus(ready);
+                    }
+                });
+            }
+        });
+    }
+
+    private boolean isRootReady() {
+        try { if (RootUtil.hasRoot()) return true; } catch (Throwable ignored) {}
+        return sh("id", 20000L).out.contains("uid=0");
+    }
+
+    private void updateRootStatus(boolean ready) {
+        if (info_shizuku != null) {
+            info_shizuku.setText(ready ? "Root: Granted" : "Root: Not Granted");
+            info_shizuku.setTextColor(ready ? 0xFF4CAF50 : 0xFFFF9800);
+        }
+    }
+
+    /* ═══════════ INIT VIEWS ═══════════ */
+    private void initializeViews() {
+        linear1.setVisibility(View.GONE);
+        linear_info_panel.setVisibility(View.GONE);
+        icon.setVisibility(View.VISIBLE);
+        if (noSwitchesText != null) noSwitchesText.setVisibility(View.GONE);
+        updateTabAppearance();
+    }
+
+    private GradientDrawable panelDrawable(int fill, int stroke, int radiusDp, int strokeDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setColor(fill);
+        d.setCornerRadius(dp(radiusDp));
+        d.setStroke(dp(strokeDp), stroke);
+        return d;
+    }
+
+    private TextView makeText(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setTypeface(Typeface.DEFAULT, bold ? Typeface.BOLD : Typeface.NORMAL);
+        return t;
+    }
+
+    private LinearLayout makeTab(String label, int weight) {
+        LinearLayout b = new LinearLayout(this);
+        b.setGravity(Gravity.CENTER);
+        b.setOrientation(LinearLayout.HORIZONTAL);
+        b.setPadding(dp(4), dp(4), dp(4), dp(4));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(29), weight);
+        lp.leftMargin = dp(2);
+        lp.rightMargin = dp(2);
+        b.setLayoutParams(lp);
+        TextView tabLabel = makeText(label, 11, Color.WHITE, true);
+        tabLabel.setSingleLine(true);
+        tabLabel.setIncludeFontPadding(false);
+        tabLabel.setGravity(Gravity.CENTER);
+        b.addView(tabLabel, new LinearLayout.LayoutParams(-1, -1));
+        return b;
+    }
+
+    // Lightweight vector-drawn eye and close symbols; no font-glyph substitutions.
+    private class HeaderGlyphView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final boolean eye;
+
+        HeaderGlyphView(boolean drawEye) {
+            super(FloatingActivity.this);
+            eye = drawEye;
+            paint.setColor(0xFF00B7FF);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.8f * getResources().getDisplayMetrics().density);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+            float s = getResources().getDisplayMetrics().density;
+            if (eye) {
+                Path eyePath = new Path();
+                eyePath.moveTo(cx - 9*s, cy);
+                eyePath.quadTo(cx, cy - 8*s, cx + 9*s, cy);
+                eyePath.quadTo(cx, cy + 8*s, cx - 9*s, cy);
+                canvas.drawPath(eyePath, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(cx, cy, 3.1f*s, paint);
+                paint.setStyle(Paint.Style.STROKE);
+            } else {
+                canvas.drawLine(cx - 7*s, cy - 7*s, cx + 7*s, cy + 7*s, paint);
+                canvas.drawLine(cx + 7*s, cy - 7*s, cx - 7*s, cy + 7*s, paint);
+            }
+        }
+    }
+
+    private View buildFloatingLayout() {
+        FrameLayout root = new FrameLayout(this);
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
+
+        linear1 = new LinearLayout(this);
+        linear1.setOrientation(LinearLayout.VERTICAL);
+        linear1.setPadding(dp(11), dp(9), dp(9), dp(7));
+        panelBg = panelDrawable(0xFF020914, 0xFF087DFF, 22, 2);
+        linear1.setBackground(panelBg);
+        // Responsive floating panel width: wider for readable titles, but never full-screen.
+        int availablePanelWidth = getResources().getDisplayMetrics().widthPixels - dp(28);
+        int panelWidth = Math.min(dp(368), Math.max(dp(1), availablePanelWidth));
+        FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(panelWidth, -2, Gravity.TOP | Gravity.LEFT);
+        linear1.setLayoutParams(panelLp);
+        root.addView(linear1);
+
+        // Header: title at left, eye/minimize and X/close circles at right.
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(5), dp(1), dp(1), dp(5));
+        linear1.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        imageview1 = new ImageView(this);
+        imageview1.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        GradientDrawable headerLogoBg = new GradientDrawable();
+        headerLogoBg.setColor(0xFF020914);
+        headerLogoBg.setCornerRadius(dp(18));
+        headerLogoBg.setStroke(dp(1), 0xFF087DFF);
+        imageview1.setBackground(headerLogoBg);
+        imageview1.setClipToOutline(true);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+        logoLp.rightMargin = dp(7);
+        header.addView(imageview1, logoLp);
+
+        LinearLayout titleCol = new LinearLayout(this);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        header.addView(titleCol, new LinearLayout.LayoutParams(0, -1, 1f));
+        textview1 = makeText("M H X PANEL", 17, Color.WHITE, true);
+        textview1.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
+        // Keep custom/long floating titles readable without expanding beyond the screen.
+        textview1.setSingleLine(true);
+        textview1.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
+        textview1.setMarqueeRepeatLimit(-1);
+        textview1.setSelected(true);
+        titleCol.addView(textview1);
+        textview2 = makeText("MOD MENU", 10, 0xFF18CFFF, true);
+        textview2.setPadding(dp(15), 0, 0, 0);
+        titleCol.addView(textview2);
+
+        linear_minimize = new LinearLayout(this);
+        linear_minimize.setGravity(Gravity.CENTER);
+        linear_minimize.setBackground(panelDrawable(Color.TRANSPARENT, 0xFF087DFF, 30, 1));
+        HeaderGlyphView eyeGlyph = new HeaderGlyphView(true);
+        linear_minimize.addView(eyeGlyph, new LinearLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams eyeLp = new LinearLayout.LayoutParams(dp(30), dp(30));
+        eyeLp.rightMargin = dp(5);
+        header.addView(linear_minimize, eyeLp);
+
+        linear_close = new LinearLayout(this);
+        linear_close.setGravity(Gravity.CENTER);
+        linear_close.setBackground(panelDrawable(Color.TRANSPARENT, 0xFF087DFF, 30, 1));
+        HeaderGlyphView closeGlyph = new HeaderGlyphView(false);
+        linear_close.addView(closeGlyph, new LinearLayout.LayoutParams(-1, -1));
+        header.addView(linear_close, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        headerClose = null;
+
+        // START menu (shown first) + the real menu body (hidden until START is done)
+        buildGate();
+        bodyWrap = new LinearLayout(this);
+        bodyWrap.setOrientation(LinearLayout.VERTICAL);
+        linear1.addView(bodyWrap, new LinearLayout.LayoutParams(-1, -2));
+
+        // Three equal tabs: AIMBOT, LOCATION, INFO.
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setGravity(Gravity.CENTER);
+        tabs.setPadding(0, dp(1), 0, dp(6));
+        bodyWrap.addView(tabs, new LinearLayout.LayoutParams(-1, dp(38)));
+        tabAimbot = makeTab(aimbotTabLabel, 1);
+        tabLocation = makeTab(locationTabLabel, 1);
+        tabInfo = makeTab("INFO", 1);
+        tabAimbotText = (TextView) tabAimbot.getChildAt(0);
+        tabLocationText = (TextView) tabLocation.getChildAt(0);
+        tabs.addView(tabAimbot);
+        tabs.addView(tabLocation);
+        tabs.addView(tabInfo);
+
+        FrameLayout contentFrame = new FrameLayout(this);
+        contentFrame.setBackground(panelDrawable(0xFF030B18, 0xFF075AAE, 15, 1));
+        LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(-1, dp(185));
+        contentLp.topMargin = dp(1);
+        bodyWrap.addView(contentFrame, contentLp);
+
+        switchContainer = new LinearLayout(this);
+        switchContainer.setOrientation(LinearLayout.VERTICAL);
+        switchContainer.setPadding(dp(7), dp(3), dp(7), dp(5));
+        contentFrame.addView(switchContainer, new FrameLayout.LayoutParams(-1, -1));
+        noSwitchesText = makeText("NO SWITCHES AVAILABLE", 11, 0xFF999999, true);
+        noSwitchesText.setGravity(Gravity.CENTER);
+        switchContainer.addView(noSwitchesText, new LinearLayout.LayoutParams(-1, -1));
+
+        linear_info_panel = new LinearLayout(this);
+        linear_info_panel.setOrientation(LinearLayout.VERTICAL);
+        linear_info_panel.setPadding(dp(10), dp(8), dp(10), dp(8));
+        contentFrame.addView(linear_info_panel, new FrameLayout.LayoutParams(-1, -1));
+        info_user = makeText("User: --", 12, Color.WHITE, true);
+        info_expiry = makeText("Expiry: --", 12, Color.WHITE, false);
+        info_status = makeText("Status: Active", 12, Color.WHITE, false);
+        info_android = makeText("Android: --", 12, Color.WHITE, false);
+        info_device = makeText("Device: --", 12, Color.WHITE, false);
+        info_shizuku = makeText("Root: Checking...", 12, 0xFFFFB74D, false);
+        linear_info_panel.addView(info_user);
+        linear_info_panel.addView(info_expiry);
+        linear_info_panel.addView(info_status);
+        linear_info_panel.addView(info_android);
+        linear_info_panel.addView(info_device);
+        linear_info_panel.addView(info_shizuku);
+
+        TextView working = makeText("100% WORKING", 11, 0xFF18CFFF, true);
+        working.setGravity(Gravity.CENTER);
+        working.setTypeface(Typeface.create("sans-serif", Typeface.BOLD_ITALIC));
+        working.setBackground(panelDrawable(Color.TRANSPARENT, 0xFF075AAE, 18, 1));
+        LinearLayout.LayoutParams workLp = new LinearLayout.LayoutParams(-1, dp(25));
+        workLp.setMargins(dp(24), dp(6), dp(24), dp(2));
+        bodyWrap.addView(working, workLp);
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        bodyWrap.addView(footer, new LinearLayout.LayoutParams(-1, dp(25)));
+        footerUser = makeText("User : --", 10, 0xFF18CFFF, true);
+        footer.addView(footerUser, new LinearLayout.LayoutParams(0, -1, 1f));
+
+        icon = new FrameLayout(this);
+        icon.setBackground(panelDrawable(0xFF020914, 0xFF087DFF, 40, 2));
+        ImageView floatingLogo = new ImageView(this);
+        floatingLogo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        floatingLogo.setBackground(panelDrawable(0xFF020914, 0xFF087DFF, 40, 2));
+        floatingLogo.setClipToOutline(true);
+        icon.addView(floatingLogo, new FrameLayout.LayoutParams(-1, -1));
+        icon.setTag(floatingLogo);
+        root.addView(icon, new FrameLayout.LayoutParams(dp(54), dp(54), Gravity.TOP | Gravity.LEFT));
+
+        tabAimbot.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { selectCategory("AIMBOT"); }
+        });
+        tabLocation.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { selectCategory("LOCATION"); }
+        });
+        tabInfo.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                infoVisible = !infoVisible;
+                if (infoVisible) { loadUserInfo(); animateInfoPanel(true); checkAndRequestRoot(); }
+                else animateInfoPanel(false);
+                updateTabAppearance();
+            }
+        });
+        updateTabAppearance();
+        showGate(); // first state: empty panel + START
+        return root;
+    }
+
+    private void selectCategory(String category) {
+        activeCategory = category;
+        infoVisible = false;
+        linear_info_panel.setVisibility(View.GONE);
+        switchContainer.setVisibility(View.VISIBLE);
+        updateTabAppearance();
+        rebuildSwitchRows();
+    }
+
+    private void updateTabAppearance() {
+        if (tabAimbot == null) return;
+        tabAimbot.setBackground(panelDrawable("AIMBOT".equals(activeCategory) ? 0xFF087DFF : 0xFF030B18,
+                "AIMBOT".equals(activeCategory) ? 0xFF58D7FF : 0xFF075AAE, 13, 1));
+        tabLocation.setBackground(panelDrawable("LOCATION".equals(activeCategory) ? 0xFF087DFF : 0xFF030B18,
+                "LOCATION".equals(activeCategory) ? 0xFF58D7FF : 0xFF075AAE, 13, 1));
+        tabInfo.setBackground(panelDrawable(infoVisible ? 0xFF087DFF : 0xFF030B18,
+                infoVisible ? 0xFF58D7FF : 0xFF075AAE, 13, 1));
+        if (tabAimbotText != null) tabAimbotText.setText(aimbotTabLabel);
+        if (tabLocationText != null) tabLocationText.setText(locationTabLabel);
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /* ═══════════ START MENU (gate) ═══════════ */
+
+    private void buildGate() {
+        gateBarW = dp(168);
+
+        gateBox = new LinearLayout(this);
+        gateBox.setOrientation(LinearLayout.VERTICAL);
+        gateBox.setGravity(Gravity.CENTER);
+        gateBox.setBackground(panelDrawable(0xFF030B18, 0xFF075AAE, 15, 1));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, dp(GATE_H));
+        glp.topMargin = dp(1);
+        linear1.addView(gateBox, glp);
+
+        gateStart = makeText("START", 17, Color.WHITE, true);
+        gateStart.setGravity(Gravity.CENTER);
+        gateStart.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) gateStart.setLetterSpacing(0.12f);
+        gateStart.setBackground(panelDrawable(0xFF087DFF, 0xFF58D7FF, 24, 1));
+        gateBox.addView(gateStart, new LinearLayout.LayoutParams(dp(150), dp(46)));
+        gateStart.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { onGateStartTapped(); }
+        });
+
+        gateCount = makeText("0%", 36, 0xFF18CFFF, true);
+        gateCount.setGravity(Gravity.CENTER);
+        gateCount.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
+        gateBox.addView(gateCount, new LinearLayout.LayoutParams(-2, -2));
+
+        gateBarTrack = new FrameLayout(this);
+        gateBarTrack.setBackground(panelDrawable(0xFF071426, 0xFF075AAE, 5, 1));
+        gateBarTrack.setPadding(dp(1), dp(1), dp(1), dp(1));
+        gateBarFill = new View(this);
+        gateBarFill.setBackground(panelDrawable(0xFF18CFFF, 0xFF18CFFF, 4, 0));
+        gateBarTrack.addView(gateBarFill, new FrameLayout.LayoutParams(0, -1));
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(gateBarW + dp(2), dp(10));
+        barLp.topMargin = dp(8);
+        gateBox.addView(gateBarTrack, barLp);
+
+        gateHint = makeText("LOADING...", 10, 0xFF9FB4C8, true);
+        gateHint.setGravity(Gravity.CENTER);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) gateHint.setLetterSpacing(0.15f);
+        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-2, -2);
+        hintLp.topMargin = dp(10);
+        gateBox.addView(gateHint, hintLp);
+    }
+
+    private void onGateStartTapped() {
+        if (gateCounter != null && gateCounter.isRunning()) return;
+        gateStart.setClickable(false);
+        gateStart.animate().cancel();
+        gateStart.animate().alpha(0f).scaleX(0.8f).scaleY(0.8f).setDuration(160)
+                .withEndAction(new Runnable() {
+                    @Override public void run() { beginGateCount(); }
+                }).start();
+    }
+
+    private void beginGateCount() {
+        gateStart.setVisibility(View.GONE);
+        gateCount.setText("0%");
+        gateHint.setText("LOADING...");
+        setBarWidth(0);
+        gateFadeIn(gateCount);
+        gateFadeIn(gateBarTrack);
+        gateFadeIn(gateHint);
+
+        final boolean[] stopped = {false};
+        gateCounter = ValueAnimator.ofInt(0, 100);
+        gateCounter.setDuration(COUNT_MS);
+        gateCounter.setInterpolator(new AccelerateDecelerateInterpolator());
+        gateCounter.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator a) {
+                int p = (Integer) a.getAnimatedValue();
+                gateCount.setText(p + "%");
+                setBarWidth(gateBarW * p / 100);
+            }
+        });
+        gateCounter.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationCancel(Animator a) { stopped[0] = true; }
+            @Override public void onAnimationEnd(Animator a) { if (!stopped[0]) onGateCountDone(); }
+        });
+        gateAnims.add(gateCounter);
+        gateCounter.start();
+    }
+
+    private void onGateCountDone() {
+        menuActive = true;
+        gateCount.setText("100%");
+        setBarWidth(gateBarW);
+        gateHint.setText("FLOATING ACTIVE");
+        gateHandler.postDelayed(new Runnable() {
+            @Override public void run() { revealMenu(); }
+        }, 350);
+    }
+
+    private void revealMenu() {
+        if (!menuActive || !panelOpen) return;
+        gateBox.animate().cancel();
+        gateBox.animate().alpha(0f).setDuration(180).withEndAction(new Runnable() {
+            @Override public void run() { expandMenu(); }
+        }).start();
+    }
+
+    private void expandMenu() {
+        gateBox.setVisibility(View.GONE);
+        gateBox.setAlpha(1f);
+        bodyWrap.setVisibility(View.VISIBLE);
+        setBodyHeight(dp(GATE_H));
+
+        for (int i = 0; i < bodyWrap.getChildCount(); i++) {
+            View v = bodyWrap.getChildAt(i);
+            v.animate().cancel();
+            v.setAlpha(0f);
+            v.setTranslationY(dp(26));
+            v.animate().alpha(1f).translationY(0f)
+                    .setStartDelay(120L + i * 100L).setDuration(420)
+                    .setInterpolator(new DecelerateInterpolator(1.6f)).start();
+        }
+
+        final boolean[] stopped = {false};
+        gateExpander = ValueAnimator.ofInt(dp(GATE_H), dp(BODY_H));
+        gateExpander.setDuration(560);
+        gateExpander.setInterpolator(new OvershootInterpolator(1.1f));
+        gateExpander.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator a) {
+                setBodyHeight((Integer) a.getAnimatedValue());
+            }
+        });
+        gateExpander.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationCancel(Animator a) { stopped[0] = true; }
+            @Override public void onAnimationEnd(Animator a) {
+                if (stopped[0]) return;
+                setBodyHeight(LinearLayout.LayoutParams.WRAP_CONTENT);
+                refreshWindow();
+            }
+        });
+        gateAnims.add(gateExpander);
+        gateExpander.start();
+
+        ObjectAnimator px = ObjectAnimator.ofFloat(linear1, "scaleX", 0.95f, 1f);
+        ObjectAnimator py = ObjectAnimator.ofFloat(linear1, "scaleY", 0.95f, 1f);
+        px.setDuration(520);
+        py.setDuration(520);
+        px.setInterpolator(new OvershootInterpolator(1.6f));
+        py.setInterpolator(new OvershootInterpolator(1.6f));
+        gateAnims.add(px);
+        gateAnims.add(py);
+        px.start();
+        py.start();
+
+        ValueAnimator flash = ValueAnimator.ofObject(new ArgbEvaluator(), 0xFF9FEAFF, 0xFF087DFF);
+        flash.setDuration(800);
+        flash.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator a) {
+                if (panelBg != null) panelBg.setStroke(dp(2), (Integer) a.getAnimatedValue());
+            }
+        });
+        gateAnims.add(flash);
+        flash.start();
+    }
+
+    private void settleGate() {
+        if (menuActive && !ASK_START_EVERY_TIME) showMenuInstant();
+        else { menuActive = false; showGate(); }
+    }
+
+    private void showGate() {
+        cancelGateAnimations();
+        resetPanelLook();
+        bodyWrap.setVisibility(View.GONE);
+        setBodyHeight(LinearLayout.LayoutParams.WRAP_CONTENT);
+        resetBodyChildren();
+
+        gateBox.setAlpha(1f);
+        gateBox.setVisibility(View.VISIBLE);
+
+        gateStart.setAlpha(1f);
+        gateStart.setScaleX(1f);
+        gateStart.setScaleY(1f);
+        gateStart.setClickable(true);
+        gateStart.setVisibility(View.VISIBLE);
+
+        gateCount.setVisibility(View.GONE);
+        gateBarTrack.setVisibility(View.GONE);
+        gateHint.setVisibility(View.GONE);
+        gateCount.setAlpha(1f);
+        gateBarTrack.setAlpha(1f);
+        gateHint.setAlpha(1f);
+        setBarWidth(0);
+    }
+
+    private void showMenuInstant() {
+        cancelGateAnimations();
+        resetPanelLook();
+        gateBox.setVisibility(View.GONE);
+        gateBox.setAlpha(1f);
+        bodyWrap.setVisibility(View.VISIBLE);
+        setBodyHeight(LinearLayout.LayoutParams.WRAP_CONTENT);
+        resetBodyChildren();
+    }
+
+    private void cancelGateAnimations() {
+        try {
+            gateHandler.removeCallbacksAndMessages(null);
+            for (Animator a : new ArrayList<Animator>(gateAnims)) {
+                try { a.cancel(); } catch (Throwable ignored) {}
+            }
+            gateAnims.clear();
+            gateCounter = null;
+            gateExpander = null;
+            if (gateStart != null) gateStart.animate().cancel();
+            if (gateCount != null) gateCount.animate().cancel();
+            if (gateBarTrack != null) gateBarTrack.animate().cancel();
+            if (gateHint != null) gateHint.animate().cancel();
+            if (gateBox != null) gateBox.animate().cancel();
+            if (bodyWrap != null) {
+                for (int i = 0; i < bodyWrap.getChildCount(); i++) bodyWrap.getChildAt(i).animate().cancel();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void resetPanelLook() {
+        try {
+            if (linear1 != null) { linear1.setScaleX(1f); linear1.setScaleY(1f); }
+            if (panelBg != null) panelBg.setStroke(dp(2), 0xFF087DFF);
+        } catch (Throwable ignored) {}
+    }
+
+    private void resetBodyChildren() {
+        if (bodyWrap == null) return;
+        for (int i = 0; i < bodyWrap.getChildCount(); i++) {
+            View v = bodyWrap.getChildAt(i);
+            v.setAlpha(1f);
+            v.setTranslationY(0f);
+        }
+    }
+
+    private void setBodyHeight(int h) {
+        if (bodyWrap == null) return;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) bodyWrap.getLayoutParams();
+        lp.height = h;
+        bodyWrap.setLayoutParams(lp);
+    }
+
+    private void setBarWidth(int w) {
+        if (gateBarFill == null) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) gateBarFill.getLayoutParams();
+        lp.width = w;
+        gateBarFill.setLayoutParams(lp);
+    }
+
+    private void gateFadeIn(View v) {
+        v.animate().cancel();
+        v.setAlpha(0f);
+        v.setVisibility(View.VISIBLE);
+        v.animate().alpha(1f).setDuration(200).start();
+    }
+
+    private void refreshWindow() {
+        try { windowManager.updateViewLayout(floatingView, params); }
+        catch (Throwable ignored) {}
+    }
+
+    /* ═══════════ TOAST QUEUE ═══════════ */
+    private void toast(String msg) { toastWithType(msg, "info"); }
+    private void toastSuccess(String msg) { toastWithType(msg, "success"); }
+    private void toastError(String msg) { toastWithType(msg, "error"); }
+
+    private void toastWithType(final String msg, final String type) {
+        try {
+            new Handler(Looper.getMainLooper()).post(new Runnable() {
+                @Override public void run() {
+                    toastQueue.add(new ToastItem(msg, type));
+                    if (!isToastShowing) showNextToast();
+                }
+            });
+        } catch (Throwable t) { t.printStackTrace(); }
+    }
+
+    private void showNextToast() {
+        try {
+            if (toastQueue.isEmpty()) { isToastShowing = false; currentToastView = null; return; }
+            isToastShowing = true;
+            ToastItem item = toastQueue.poll();
+            if (item == null) { isToastShowing = false; return; }
+            showOverlayToast(item.msg, item.type);
+        } catch (Throwable t) { isToastShowing = false; }
+    }
+
+    private void showOverlayToast(final String msg, final String type) {
+        try {
+            if (windowManager == null) {
+                new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override public void run() { showNextToast(); }
+                }, 100);
+                return;
+            }
+
+            final FrameLayout container = new FrameLayout(this);
+            currentToastView = container;
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.HORIZONTAL);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(dp(14), dp(10), dp(14), dp(10));
+
+            int bgColor, borderColor; String iconChar;
+            if ("error".equals(type)) { bgColor = 0xFF1A0000; borderColor = 0xFFFF1744; iconChar = "X"; }
+            else if ("success".equals(type)) { bgColor = 0xFF0A1A0A; borderColor = 0xFF4CAF50; iconChar = "OK"; }
+            else { bgColor = 0xFF061426; borderColor = 0xFF00B7FF; iconChar = "i"; }
+
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.RECTANGLE);
+            bg.setColor(bgColor);
+            bg.setStroke(dp(2), borderColor);
+            bg.setCornerRadius(dp(12));
+            card.setBackground(bg);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) card.setElevation(dp(12));
+
+            TextView iconView = new TextView(this);
+            iconView.setText(iconChar);
+            iconView.setTextSize(14);
+            iconView.setTypeface(null, Typeface.BOLD);
+            iconView.setTextColor(borderColor);
+            iconView.setPadding(0, 0, dp(10), 0);
+            card.addView(iconView);
+
+            TextView tv = new TextView(this);
+            tv.setText(msg);
+            tv.setTextSize(12);
+            tv.setTextColor(Color.WHITE);
+            tv.setMaxWidth(dp(300));
+            tv.setTypeface(null, Typeface.BOLD);
+            card.addView(tv);
+
+            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+            clp.gravity = Gravity.CENTER;
+            card.setLayoutParams(clp);
+            container.addView(card);
+
+            int type_flag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    : WindowManager.LayoutParams.TYPE_PHONE;
+
+            WindowManager.LayoutParams tp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    type_flag,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE |
+                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS |
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            tp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            tp.y = dp(140);
+
+            windowManager.addView(container, tp);
+
+            container.setAlpha(0f);
+            container.setTranslationY(dp(40));
+            container.animate().alpha(1f).translationY(0f)
+                    .setDuration(200)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .start();
+
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override public void run() {
+                    try {
+                        container.animate().alpha(0f).translationY(dp(40))
+                            .setDuration(200)
+                            .setInterpolator(new DecelerateInterpolator())
+                            .withEndAction(new Runnable() {
+                                @Override public void run() {
+                                    try { windowManager.removeView(container); } catch (Throwable ignored) {}
+                                    currentToastView = null;
+                                    new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                                        @Override public void run() { showNextToast(); }
+                                    }, 150);
+                                }
+                            }).start();
+                    } catch (Throwable t) { isToastShowing = false; showNextToast(); }
+                }
+            }, "error".equals(type) ? 7000 : 1800);
+
+        } catch (Throwable t) {
+            t.printStackTrace();
+            isToastShowing = false;
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override public void run() { showNextToast(); }
+            }, 100);
+        }
+    }
+
+    private void clearAllToasts() {
+        try {
+            toastQueue.clear();
+            isToastShowing = false;
+            if (currentToastView != null && windowManager != null) {
+                try { windowManager.removeView(currentToastView); } catch (Throwable ignored) {}
+                currentToastView = null;
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /* ═══════════ DESTINATION RESOLVE ═══════════ */
+
+    private String resolveDestinationPath(SwitchConfig cfg) {
+        String path = (cfg != null && cfg.destPath != null) ? cfg.destPath.trim() : "";
+        if (path.isEmpty()) path = gDestPath;
+        if (path == null || path.trim().isEmpty()) path = DEFAULT_DESTPATH;
+        return path.trim();
+    }
+
+    private boolean looksLikeFile(String path) {
+        String last = lastSeg(path);
+        if (last.isEmpty()) return false;
+        if (!last.matches(".*\\.[A-Za-z0-9]{1,12}$")) return false;
+        String pk = pkgDirOf(path);
+        if (pk != null && pk.equals(stripSlash(path))) return false;
+        return true;
+    }
+
+    private String stripSlash(String p) {
+        String s = p == null ? "" : p.trim();
+        while (s.length() > 1 && s.endsWith("/")) s = s.substring(0, s.length() - 1);
+        return s;
+    }
+
+    /* return {folder, forcedFileName ya null}. Slash par khatam = folder. Naam par khatam = file. */
+    private String[] splitDest(SwitchConfig cfg) {
+        String raw = resolveDestinationPath(cfg);
+        boolean endsSlash = raw.endsWith("/");
+        String clean = stripSlash(raw);
+        String dir = clean;
+        String forced = null;
+        if (!endsSlash && looksLikeFile(clean)) {
+            int i = clean.lastIndexOf('/');
+            forced = clean.substring(i + 1);
+            dir = i > 0 ? clean.substring(0, i) : "/";
+        }
+        if (cfg != null && cfg.fileName != null && !cfg.fileName.trim().isEmpty()) {
+            forced = cfg.fileName.trim();
+        }
+        return new String[]{dir, forced};
+    }
+
+    /* ═══════════ EXACT CODE REPLACE (PATH + FILE NAME) ═══════════ */
+    private void replaceCodeInTarget(final SwitchConfig cfg) {
+        io.execute(new Runnable() {
+            @Override public void run() {
+                boolean ok = false;
+                String detail = "";
+                File stage = null;
+                File edited = null;
+                File localBackup = null;
+                try {
+                    String folder = cfg.targetPath == null ? "" : cfg.targetPath.trim();
+                    String name = cfg.targetFileName == null ? "" : cfg.targetFileName.trim();
+                    if (folder.isEmpty()) throw new Exception("Target PATH / Folder ID missing");
+                    if (name.isEmpty() || name.contains("/") || name.contains("\\") || name.equals(".") || name.equals(".."))
+                        throw new Exception("Exact target FILE NAME required");
+                    if (cfg.searchCode == null || cfg.searchCode.isEmpty()) throw new Exception("SEARCH CODE is empty");
+                    if (cfg.replaceCode == null) throw new Exception("REPLACE CODE is missing");
+                    if (folder.contains("..")) throw new Exception("Invalid target path");
+                    if (!folder.startsWith("/")) throw new Exception("PATH must be an absolute path");
+
+                    String cleanFolder = stripSlash(folder);
+                    List<String> folders = new ArrayList<String>();
+                    folders.add(cleanFolder);
+                    // Same path fallback used by rootPaste(): Android shared-storage path -> real root-side path.
+                    String mediaFolder = toDataMedia(cleanFolder);
+                    if (mediaFolder != null && !folders.contains(mediaFolder)) folders.add(mediaFolder);
+
+                    String safeId = cfg.id == null ? "switch" : cfg.id.replaceAll("[^A-Za-z0-9_-]", "_");
+                    stage = new File(getCacheDir(), "code_replace_" + safeId + ".txt");
+                    edited = new File(getCacheDir(), "code_replace_" + safeId + ".new");
+                    localBackup = new File(getCacheDir(), "code_replace_" + safeId + ".bak");
+                    boolean root = isRootReady();
+                    String target = null;
+                    File source = null;
+                    int readMode = -1;
+                    StringBuilder readErrors = new StringBuilder();
+
+                    // App-readable target first. Root read follows rootPaste's per-directory mount-mode selection.
+                    for (String candidateFolder : folders) {
+                        String candidate = (candidateFolder.equals("/") ? "" : candidateFolder) + "/" + name;
+                        File candidateFile = new File(candidate);
+                        if (candidateFile.isFile() && candidateFile.canRead()) {
+                            target = candidate;
+                            source = candidateFile;
+                            copyLocalFile(candidateFile, stage);
+                            break;
+                        }
+                        if (!root) continue;
+                        String parent = candidateFile.getParent() == null ? "/" : candidateFile.getParent();
+                        int preferred = modeForDir(parent);
+                        int[] modes = new int[]{preferred, 0, 1, 2, 3};
+                        boolean readOk = false;
+                        for (int mode : modes) {
+                            if (mode < 0 || mode > 3) continue;
+                            try { if (stage.exists()) stage.delete(); } catch (Throwable ignored) {}
+                            String readCmd = "if [ -f " + sq(candidate) + " ]; then "
+                                    + "(cat " + sq(candidate) + " > " + sq(stage.getAbsolutePath()) + " 2>/dev/null "
+                                    + "|| dd if=" + sq(candidate) + " of=" + sq(stage.getAbsolutePath()) + " 2>/dev/null) "
+                                    + "&& [ -s " + sq(stage.getAbsolutePath()) + " ] && echo ZXREAD; "
+                                    + "else echo ZXNOFILE; fi";
+                            Sh rd = runSuMode(mode, readCmd, 120000L);
+                            if (rd.out.contains("ZXREAD") && stage.isFile()) {
+                                target = candidate;
+                                source = candidateFile;
+                                readMode = mode;
+                                readOk = true;
+                                break;
+                            }
+                            readErrors.append(" ").append(candidate).append(" mode").append(mode)
+                                    .append("=").append(shortMsg(rd.out + " " + rd.err));
+                        }
+                        if (readOk) break;
+                    }
+                    if (target == null || !stage.isFile()) {
+                        if (!root) throw new Exception("ROOT permission is not available for selected path");
+                        throw new Exception("ROOT cannot read selected target path. File Paste style path/mount fallback tried:" + readErrors.toString());
+                    }
+
+                    byte[] bytes = readAllBytes(stage);
+                    String original = new String(bytes, "UTF-8");
+                    String oldCode = cfg.searchCode;
+                    int matchCount = 0;
+                    int scanFrom = 0;
+                    while (true) {
+                        int found = original.indexOf(oldCode, scanFrom);
+                        if (found < 0) break;
+                        matchCount++;
+                        scanFrom = found + oldCode.length();
+                    }
+                    if (matchCount == 0)
+                        throw new Exception("SEARCH CODE not found in " + name + "; original file unchanged");
+
+                    StringBuilder replaced = new StringBuilder(original.length());
+                    int copyFrom = 0;
+                    while (true) {
+                        int found = original.indexOf(oldCode, copyFrom);
+                        if (found < 0) break;
+                        replaced.append(original, copyFrom, found);
+                        replaced.append(cfg.replaceCode);
+                        copyFrom = found + oldCode.length();
+                    }
+                    replaced.append(original, copyFrom, original.length());
+                    String updated = replaced.toString();
+                    writeLocalFile(localBackup, bytes);
+                    writeLocalFile(edited, updated.getBytes("UTF-8"));
+
+                    if (source != null && source.isFile() && source.canWrite()) {
+                        File externalBackup = new File(target + ".backup." + System.currentTimeMillis());
+                        copyLocalFile(source, externalBackup);
+                        File tmp = new File(source.getParentFile(), source.getName() + ".zxreplace.tmp");
+                        copyLocalFile(edited, tmp);
+                        if (!tmp.renameTo(source)) {
+                            copyLocalFile(tmp, source);
+                            tmp.delete();
+                        }
+                        String verify = new String(readAllBytes(source), "UTF-8");
+                        if (!verify.equals(updated)) throw new Exception("Read-back verification failed; temporary backup retained: " + externalBackup.getAbsolutePath());
+                        boolean backupRemoved = !externalBackup.exists() || externalBackup.delete();
+                        detail = "Replaced " + matchCount + " exact matches and verified. " + (backupRemoved ? "Temporary backup deleted." : "WARNING: temporary backup could not be deleted: " + externalBackup.getAbsolutePath());
+                    } else {
+                        if (!root) throw new Exception("No write permission for target file");
+                        String parent = new File(target).getParent();
+                        int preferred = readMode >= 0 ? readMode : modeForDir(parent == null ? "/" : parent);
+                        int[] modes = new int[]{preferred, 0, 1, 2, 3};
+                        boolean writeOk = false;
+                        StringBuilder writeErrors = new StringBuilder();
+                        String backupPath = target + ".backup." + System.currentTimeMillis();
+                        for (int mode : modes) {
+                            if (mode < 0 || mode > 3 || writeOk) continue;
+                            String tmpPath = target + ".zxreplace.tmp";
+                            // Match rootPaste: write and verify a sibling temp file, then atomically mv it over target.
+                            String cmd = "if [ -f " + sq(target) + " ]; then "
+                                    + "cp -p " + sq(target) + " " + sq(backupPath) + " && "
+                                    + "(cat " + sq(edited.getAbsolutePath()) + " > " + sq(tmpPath) + " 2>/dev/null "
+                                    + "|| dd if=" + sq(edited.getAbsolutePath()) + " of=" + sq(tmpPath) + " 2>/dev/null) && "
+                                    + "(cmp -s " + sq(edited.getAbsolutePath()) + " " + sq(tmpPath) + " 2>/dev/null "
+                                    + "|| [ \"$(wc -c < " + sq(edited.getAbsolutePath()) + " 2>/dev/null)\" = \"$(wc -c < " + sq(tmpPath) + " 2>/dev/null)\" ]) && "
+                                    + "mv -f " + sq(tmpPath) + " " + sq(target) + " && "
+                                    + "cmp -s " + sq(edited.getAbsolutePath()) + " " + sq(target) + " && echo ZXVERIFIED; "
+                                    + "else echo ZXNOFILE; fi";
+                            Sh wr = runSuMode(mode, cmd, 180000L);
+                            if (wr.out.contains("ZXVERIFIED")) {
+                                writeOk = true;
+                                Sh rm = runSuMode(mode, "rm -f " + sq(backupPath) + " " + sq(tmpPath) + " && echo ZXBACKUPCLEAN", 30000L);
+                                detail = "Replaced " + matchCount + " exact matches and verified using root mode " + mode + ". "
+                                        + (rm.out.contains("ZXBACKUPCLEAN") ? "Temporary backup deleted." : "Replacement verified; backup cleanup may need manual attention.");
+                            } else {
+                                writeErrors.append(" mode").append(mode).append("=").append(shortMsg(wr.out + " " + wr.err));
+                            }
+                        }
+                        if (!writeOk) throw new Exception("ROOT replace/verify failed. Original backup (if created) retained at " + backupPath + "." + writeErrors.toString());
+                    }
+                    ok = true;
+                    try { if (localBackup != null) localBackup.delete(); } catch (Throwable ignored) {}
+                    try { if (stage != null) stage.delete(); } catch (Throwable ignored) {}
+                    try { if (edited != null) edited.delete(); } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    detail = t.getMessage() == null ? t.toString() : t.getMessage();
+                }
+                final boolean result = ok;
+                final String message = detail;
+                new Handler(Looper.getMainLooper()).post(new Runnable() {
+                    @Override public void run() {
+                        if (result) toastSuccess(cfg.label + " all matching code blocks replaced + verified. " + message);
+                        else toastError(cfg.label + " replace failed: " + message);
+                        updateRootStatus(isRootReady());
+                    }
+                });
+            }
+        });
+    }
+
+    private void copyLocalFile(File from, File to) throws Exception {
+        File parent = to.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) throw new Exception("Cannot create staging folder");
+        FileInputStream in = new FileInputStream(from);
+        FileOutputStream out = new FileOutputStream(to);
+        byte[] b = new byte[8192]; int n;
+        try { while ((n = in.read(b)) > 0) out.write(b, 0, n); out.flush(); }
+        finally { try { in.close(); } catch (Throwable ignored) {} try { out.close(); } catch (Throwable ignored) {} }
+    }
+
+    private byte[] readAllBytes(File f) throws Exception {
+        FileInputStream in = new FileInputStream(f); ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] b = new byte[8192]; int n;
+        try { while ((n = in.read(b)) > 0) out.write(b, 0, n); }
+        finally { try { in.close(); } catch (Throwable ignored) {} }
+        return out.toByteArray();
+    }
+
+    private void writeLocalFile(File f, byte[] data) throws Exception {
+        FileOutputStream out = new FileOutputStream(f);
+        try { out.write(data); out.flush(); out.getFD().sync(); }
+        finally { try { out.close(); } catch (Throwable ignored) {} }
+    }
+
+    /* ═══════════ DOWNLOAD + (UNZIP) + ROOT REPLACE (3 RETRY) ═══════════ */
+    private void downloadAndApply(final SwitchConfig cfg) {
+        final Handler ui = new Handler(Looper.getMainLooper());
+        io.execute(new Runnable() {
+            @Override public void run() {
+                boolean ok = false;
+                final boolean root = isRootReady();
+                if (root) {
+                    for (int i = 0; i < 3 && !ok; i++) {
+                        lastError = "";
+                        ok = applyFromUrl(cfg);
+                        if (!ok) {
+                            try { Thread.sleep(1200); } catch (Throwable ignored) {}
+                        }
+                    }
+                }
+                final boolean result = ok;
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (!root) toastError("Root permission required");
+                        else if (result) toastSuccess(cfg.label + " Applied");
+                        else        toastError(cfg.label + " Failed: " + (lastError.isEmpty() ? "unknown" : lastError));
+                        updateRootStatus(root);
+                    }
+                });
+            }
+        });
+    }
+
+    /* ═══════════ ROOT SHELL ═══════════ */
+    private boolean fail(String m) { lastError = m; return false; }
+    private String sq(String s) { return "'" + s.replace("'", "'\\''") + "'"; }
+
+    private static class Sh { int code = -1; String out = ""; String err = ""; }
+
+    private static Thread pump(final InputStream in, final StringBuilder sb) {
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    byte[] b = new byte[2048]; int n;
+                    while ((n = in.read(b)) > 0) { if (sb.length() < 4000) sb.append(new String(b, 0, n, "UTF-8")); }
+                } catch (Throwable ignored) {}
+            }
+        });
+        t.setDaemon(true);
+        return t;
+    }
+
+    /* Path ke andar app ka root folder */
+    private String pkgDirOf(String path) {
+        String[] marks = {"/Android/data/", "/Android/obb/", "/Android/media/", "/data/data/", "/data/user/0/", "/data/user_de/0/"};
+        for (String m : marks) {
+            int i = path.indexOf(m);
+            if (i >= 0) {
+                String rest = path.substring(i + m.length());
+                int s = rest.indexOf('/');
+                String pkg = s >= 0 ? rest.substring(0, s) : rest;
+                if (pkg.contains(".")) return path.substring(0, i + m.length() + pkg.length());
+            }
+        }
+        return null;
+    }
+
+    /* /storage/emulated/0 ya /sdcard ka asli root-side path */
+    private String toDataMedia(String p) {
+        if (p.startsWith("/storage/emulated/0/")) return "/data/media/0/" + p.substring(20);
+        if (p.startsWith("/sdcard/")) return "/data/media/0/" + p.substring(8);
+        return null;
+    }
+
+    /* ───── ROOT MODE: Android 11+ app-data-isolation fix ─────
+       DEVICE FIX: mode ab generic /data/data probe se nahi, ASLI destination folder par
+       mkdir+touch test se decide hota hai. Isliye har device (Magisk/KernelSU/SuperSU,
+       Android 11..14) apna sahi mode khud pick karega. */
+    private final StringBuilder zxLogBuf = new StringBuilder();
+
+    private String[] suArgs(int mode, String cmd) {
+        switch (mode) {
+            case 1: return new String[]{"su", "--mount-master", "-c", cmd};
+            case 2: return new String[]{"su", "-M", "-c", cmd};
+            case 3: return new String[]{"su", "-c", "nsenter --mount=/proc/1/ns/mnt -- sh -c " + sq(cmd)};
+            default: return new String[]{"su", "-c", cmd};
+        }
+    }
+
+    /** Is folder mein root se write ho sakta hai kya — modes 0..3 ko usi folder par try karke. */
+    private int modeForDir(String dir) {
+        String key = stripSlash(dir);
+        if (key.isEmpty()) key = "/";
+        Integer c = dirModeCache.get(key);
+        if (c != null) return c.intValue();
+
+        int pick = -1;
+        for (int m = 0; m <= 3; m++) {
+            Sh r = runSuMode(m,
+                    "D=" + sq(key) + "; "
+                    + "mkdir -p \"$D\" 2>/dev/null; "
+                    + "touch \"$D/.zxprobe\" 2>/dev/null && rm -f \"$D/.zxprobe\" && echo ZXOK",
+                    20000L);
+            if (r.out.contains("ZXOK")) { pick = m; break; }
+        }
+        if (pick < 0) pick = 0; // koi mode kaam na kare to default (phir bhi try hoga)
+        dirModeCache.put(key, Integer.valueOf(pick));
+        synchronized (zxLogBuf) { zxLogBuf.append("MODE dir=").append(key).append(" mode=").append(pick).append("\n"); }
+        return pick;
+    }
+
+    /** Generic root shell (delete, force-stop, log copy etc.). */
+    private Sh sh(String cmd, long timeoutMs) {
+        if (globalMode < 0) globalMode = modeForDir(DEFAULT_DESTPATH);
+        return runSuMode(globalMode, cmd, timeoutMs);
+    }
+
+    private Sh runSu(String cmd, long timeoutMs) { return sh(cmd, timeoutMs); }
+
+    private Sh runSuMode(int mode, String cmd, long timeoutMs) {
+        Sh r = new Sh();
+        try {
+            ProcessBuilder pb = new ProcessBuilder(suArgs(mode, cmd));
+            pb.redirectErrorStream(true);
+            final Process p = pb.start();
+            try { p.getOutputStream().close(); } catch (Throwable ignored) {}
+            StringBuilder sb = new StringBuilder();
+            Thread rd = pump(p.getInputStream(), sb);
+            rd.start();
+            long end = System.currentTimeMillis() + timeoutMs;
+            boolean done = false;
+            while (System.currentTimeMillis() < end) {
+                try { r.code = p.exitValue(); done = true; break; }
+                catch (IllegalThreadStateException nt) {
+                    // FIX: 4ms busy-wait CPU kha raha tha -> 50ms
+                    try { Thread.sleep(50); } catch (InterruptedException ie) { break; }
+                }
+            }
+            if (!done) { try { p.destroy(); } catch (Throwable ignored) {} r.code = -1; r.err = "timeout"; }
+            try { rd.join(800); } catch (Throwable ignored) {}
+            r.out = sb.toString().trim();
+        } catch (Throwable e) {
+            r.err = "su: " + e.getClass().getSimpleName() + " " + e.getMessage();
+        }
+        try {
+            String c = cmd.length() > 500 ? cmd.substring(0, 500) + "..." : cmd;
+            String o = r.out.length() > 400 ? r.out.substring(0, 400) + "..." : r.out;
+            synchronized (zxLogBuf) {
+                zxLogBuf.append("$ ").append(c).append("\n  code=").append(r.code)
+                        .append(" out=").append(o.replace("\n", " | "))
+                        .append(r.err.isEmpty() ? "" : " err=" + r.err).append("\n");
+            }
+        } catch (Throwable ignored) {}
+        return r;
+    }
+
+    /* log: /sdcard/Download/zx_paste_log.txt */
+    private void flushZxLog() {
+        try {
+            File lf = new File(getCacheDir(), "zx_paste_log.txt");
+            String txt;
+            synchronized (zxLogBuf) { txt = zxLogBuf.toString(); }
+            FileOutputStream fo = new FileOutputStream(lf, false);
+            fo.write(txt.getBytes("UTF-8"));
+            fo.flush(); fo.close();
+            runSu("cp -f " + sq(lf.getAbsolutePath()) + " /sdcard/Download/zx_paste_log.txt; "
+                    + "chmod 666 /sdcard/Download/zx_paste_log.txt", 20000L);
+        } catch (Throwable ignored) {}
+    }
+
+    private String shortMsg(String m) {
+        if (m == null) return "";
+        m = m.trim().replace("\n", " ");
+        return m.length() > 90 ? m.substring(0, 90) : m;
+    }
+
+    /* Destination file ka size (stat). -1 = unknown. Usi mode se jo us folder ka sahi hai. */
+    private long rootSize(String dst) {
+        long sz = -1L;
+        int i = dst.lastIndexOf('/');
+        String par = i > 0 ? dst.substring(0, i) : "/";
+        Sh r = runSuMode(modeForDir(par),
+                "s=$(stat -c %s " + sq(dst) + " 2>/dev/null); "
+                + "[ -z \"$s\" ] && s=$(wc -c < " + sq(dst) + " 2>/dev/null); echo SZ=$s", 60000L);
+        try {
+            for (String l : r.out.split("\\r?\\n")) {
+                String t = l.trim();
+                if (t.startsWith("SZ=")) {
+                    String v = t.substring(3).trim();
+                    if (v.matches("\\d{1,18}")) sz = Long.parseLong(v);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return sz;
+    }
+
+    /* Ek file: purani DELETE -> nayi paste (temp file par likh ke verify, phir mv) -> owner/mode/SELinux -> size verify.
+       DEVICE FIX: har device apna sahi root mode khud use karta hai (modeForDir).
+       Fallbacks: cat fail -> dd; cmp fail -> size check; chown/chmod fail fatal nahi.
+       Kamyab = final path, warna null. Pehle diya hua path, phir /data/media/0 */
+    private String rootPaste(String src, String dir, String name) {
+        long want = new File(src).length();
+        if (want <= 0L) {
+            lastError = "Paste fail: source file khali hai";
+            return null;
+        }
+
+        List<String> dirs = new ArrayList<String>();
+        dirs.add(dir);
+        String alt = toDataMedia(dir);
+        if (alt != null && !alt.equals(dir)) dirs.add(alt);
+        String why = "";
+
+        for (String d : dirs) {
+            String dd = stripSlash(d);
+            String dst = dd + "/" + name;
+            String tmp = dst + ".zxnew." + System.currentTimeMillis();
+            String own = pkgDirOf(dd);
+            int mode = modeForDir(dd); // DEVICE FIX: is device/folder ka sahi mode
+
+            Sh prep = runSuMode(mode, "mkdir -p " + sq(dd) + " && [ -d " + sq(dd) + " ] && echo READY", 30000L);
+            if (!prep.out.contains("READY")) {
+                why += (why.isEmpty() ? "" : " | ") + "mkdir " + shortMsg(prep.out.isEmpty() ? prep.err : prep.out);
+                continue;
+            }
+
+            Sh info = runSuMode(mode, "if [ -f " + sq(dst) + " ]; then chattr -i " + sq(dst) + " 2>/dev/null; "
+                    + "echo \"INFO|$(stat -c %u:%g " + sq(dst) + " 2>/dev/null)|$(stat -c %a " + sq(dst) + " 2>/dev/null)\"; "
+                    + "else chattr -i " + sq(dst) + " 2>/dev/null; echo INFO||; fi", 30000L);
+            String oldOwner = "", oldMode = "";
+            int ii = info.out.indexOf("INFO|");
+            if (ii >= 0) {
+                String[] pp = info.out.substring(ii).split("\\r?\\n")[0].split("\\|", -1);
+                if (pp.length > 1) oldOwner = pp[1].trim();
+                if (pp.length > 2) oldMode = pp[2].trim();
+            }
+
+            String refDir = own != null ? own : dd;
+            String ownerExpr = !oldOwner.isEmpty() ? sq(oldOwner)
+                    : "\"$(stat -c %u:%g " + sq(refDir) + " 2>/dev/null)\"";
+            String modeExpr = !oldMode.isEmpty() ? sq(oldMode) : (own != null ? "600" : "666");
+
+            String dirFix = "";
+            if (own != null && dd.startsWith(own)) {
+                dirFix = "O=$(stat -c %u:%g " + sq(own) + " 2>/dev/null); X=" + sq(dd) + "; "
+                        + "while [ -n \"$O\" ] && [ \"$X\" != " + sq(own)
+                        + " ] && [ \"$X\" != / ]; do chown \"$O\" \"$X\" 2>/dev/null; X=$(dirname \"$X\"); done; ";
+            }
+
+            // Temp file par likho, verify karo, phir purani replace karo (failed paste par old file safe).
+            // DEVICE FIX: cat fail ho to dd fallback; cmp fail ho to size-check fallback;
+            // chown/chmod fail ko fatal nahi maante (kuch devices par differ karta hai).
+            String writeCmd = dirFix
+                    + "rm -f " + sq(tmp) + "; "
+                    + "(cat " + sq(src) + " > " + sq(tmp) + " 2>/dev/null "
+                    + "|| dd if=" + sq(src) + " of=" + sq(tmp) + " 2>/dev/null) || exit 41; "
+                    + "(cmp -s " + sq(src) + " " + sq(tmp) + " 2>/dev/null "
+                    + "|| [ \"$(stat -c %s " + sq(tmp) + " 2>/dev/null || wc -c < " + sq(tmp) + " 2>/dev/null)\" = \"" + want + "\" ]) || exit 43; "
+                    + "o=" + ownerExpr + "; [ -z \"$o\" ] || chown \"$o\" " + sq(tmp) + " 2>/dev/null; "
+                    + "chmod " + modeExpr + " " + sq(tmp) + " 2>/dev/null; "
+                    + "restorecon " + sq(tmp) + " >/dev/null 2>&1; "
+                    + "chattr -i " + sq(dst) + " 2>/dev/null; "
+                    + "rm -rf " + sq(dst) + " 2>/dev/null || exit 46; "
+                    + "mv -f " + sq(tmp) + " " + sq(dst) + " || exit 47; "
+                    + "chmod " + modeExpr + " " + sq(dst) + " 2>/dev/null; "
+                    + "restorecon " + sq(dst) + " >/dev/null 2>&1; "
+                    + "touch " + sq(dst) + "; echo PASTED";
+            Sh wr = runSuMode(mode, writeCmd, 300000L);
+
+            long got = rootSize(dst);
+            boolean good = wr.out.contains("PASTED") && got == want;
+            if (good) {
+                lastTarget = lastSeg(dd) + "/" + name;
+                return dst;
+            }
+
+            runSuMode(mode, "rm -f " + sq(tmp), 15000L);
+            String detail = wr.out.isEmpty() ? wr.err : wr.out;
+            why += (why.isEmpty() ? "" : " | ") + "size " + want + "/" + got
+                    + (detail.isEmpty() ? "" : " " + shortMsg(detail));
+        }
+        lastError = "Paste fail: " + why;
+        return null;
+    }
+
+    private void forceStopPkg(String pkg) {
+        sh("am force-stop " + sq(pkg), 20000L);
+        try { RootUtil.forceStop(pkg); } catch (Throwable ignored) {}
+    }
+
+    private String lastSeg(String p) {
+        String s = p == null ? "" : p.trim();
+        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
+        int i = s.lastIndexOf('/');
+        return i >= 0 ? s.substring(i + 1) : s;
+    }
+
+    /* FILE + CODE: patch text files inside the downloaded archive before normal rootPaste.
+       Relative folders and original file names are preserved by copyAllFilesToDestination(). */
+    private int replaceCodeInExtractedFiles(File rootDir, SwitchConfig cfg) throws Exception {
+        if (cfg.searchCode == null || cfg.searchCode.length() == 0) throw new Exception("SEARCH CODE / FIND is empty");
+        if (cfg.replaceCode == null) throw new Exception("REPLACE CODE is missing");
+        List<File> files = new ArrayList<File>();
+        collectFiles(rootDir, files);
+        int totalMatches = 0;
+        int patchedFiles = 0;
+        for (File f : files) {
+            if (!f.isFile() || f.length() > 32L * 1024L * 1024L) continue;
+            byte[] bytes = readAllBytes(f);
+            boolean binary = false;
+            for (int i = 0; i < bytes.length && i < 8192; i++) {
+                if (bytes[i] == 0) { binary = true; break; }
+            }
+            if (binary) continue;
+            String original = new String(bytes, "UTF-8");
+            // Avoid rewriting arbitrary binary/invalid UTF-8 payloads.
+            if (!java.util.Arrays.equals(original.getBytes("UTF-8"), bytes)) continue;
+            int count = 0;
+            int from = 0;
+            while (true) {
+                int at = original.indexOf(cfg.searchCode, from);
+                if (at < 0) break;
+                count++;
+                from = at + cfg.searchCode.length();
+            }
+            if (count == 0) continue;
+            StringBuilder out = new StringBuilder(original.length());
+            int cursor = 0;
+            while (true) {
+                int at = original.indexOf(cfg.searchCode, cursor);
+                if (at < 0) break;
+                out.append(original, cursor, at).append(cfg.replaceCode);
+                cursor = at + cfg.searchCode.length();
+            }
+            out.append(original, cursor, original.length());
+            writeLocalFile(f, out.toString().getBytes("UTF-8"));
+            totalMatches += count;
+            patchedFiles++;
+        }
+        if (totalMatches == 0) throw new Exception("SEARCH CODE not found in downloaded ZIP; no files were changed");
+        synchronized (zxLogBuf) {
+            zxLogBuf.append("FILE_CODE patchedFiles=").append(patchedFiles)
+                    .append(" totalMatches=").append(totalMatches).append("\n");
+        }
+        return totalMatches;
+    }
+
+    private boolean applyFromUrl(SwitchConfig cfg) {
+        if (cfg == null || cfg.url == null || cfg.url.isEmpty()) return fail("ZIP URL khali (admin mein SAVE SWITCHES karo)");
+        synchronized (zxLogBuf) {
+            zxLogBuf.setLength(0);
+            zxLogBuf.append("SWITCH=").append(cfg.id).append(" URL=").append(cfg.url)
+                    .append(" DEST=").append(cfg.destPath).append(" FILE=").append(cfg.fileName).append("\n");
+        }
+        // DEVICE FIX: naya apply = purana mode cache reset (har device fresh detect kare)
+        dirModeCache.clear();
+        globalMode = -1;
+        if (!isRootReady()) { flushZxLog(); return fail("Root nahi mila"); }
+
+        File dlFile = null, extractDir = null;
+        try {
+            File extCache = getCacheDir();
+            lastDispName = "";
+
+            dlFile = new File(extCache, "dl_" + System.currentTimeMillis() + ".bin");
+            if (dlFile.exists()) dlFile.delete();
+
+            boolean ok = downloadFile(cfg.url, dlFile);
+            if (!ok || !dlFile.exists() || dlFile.length() < 1) {
+                if (dlFile.exists()) dlFile.delete();
+                return fail(lastError.isEmpty() ? "Download fail" : lastError);
+            }
+
+            String[] dest = splitDest(cfg);
+            String dir = dest[0];
+            String forced = dest[1];
+            if ("FILE_CODE".equals(cfg.updateMode)) {
+                // In combined mode the Path ID is always a destination folder; keep every archive filename unchanged.
+                dir = stripSlash(cfg.destPath);
+                forced = null;
+                if (dir.length() == 0) throw new Exception("PATH ID / destination folder is empty");
+            }
+
+            extractDir = new File(extCache, "ext_" + System.currentTimeMillis());
+            deleteRecursive(extractDir);
+            extractDir.mkdirs();
+
+            if (isZipFile(dlFile)) {
+                unzip(dlFile, extractDir);
+            } else {
+                String nm = forced;
+                if (nm == null || nm.isEmpty()) nm = lastDispName;
+                if (nm == null || nm.isEmpty()) nm = nameFromUrl(cfg.url);
+                copyFile(dlFile, new File(extractDir, nm));
+                forced = null; // naam already set
+            }
+            if ("FILE_CODE".equals(cfg.updateMode)) {
+                int patched = replaceCodeInExtractedFiles(extractDir, cfg);
+                synchronized (zxLogBuf) { zxLogBuf.append("FILE_CODE matches=").append(patched).append("; preserving archive file names\n"); }
+            }
+            return copyAllFilesToDestination(extractDir, dir, forced);
+
+        } catch (Throwable t) {
+            t.printStackTrace();
+            return fail("Error: " + t.getClass().getSimpleName() + " " + t.getMessage());
+        } finally {
+            synchronized (zxLogBuf) { zxLogBuf.append("RESULT lastError=").append(lastError).append(" target=").append(lastTarget).append("\n"); }
+            flushZxLog();
+            if (dlFile != null) try { dlFile.delete(); } catch (Exception ignored) {}
+            if (extractDir != null) deleteRecursive(extractDir);
+        }
+    }
+
+    private boolean isZipFile(File f) {
+        FileInputStream in = null;
+        try {
+            in = new FileInputStream(f);
+            byte[] b = new byte[4];
+            int n = in.read(b);
+            return n == 4 && b[0] == 0x50 && b[1] == 0x4B && (b[2] == 0x03 || b[2] == 0x05 || b[2] == 0x07);
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private String nameFromUrl(String url) {
+        try {
+            String path = new URL(url.trim()).getPath();
+            int s = path.lastIndexOf('/');
+            String seg = Uri.decode(s >= 0 ? path.substring(s + 1) : path);
+            if (seg != null) {
+                seg = seg.replace("/", "").replace("\\", "").trim();
+                if (!seg.isEmpty()) return seg;
+            }
+        } catch (Throwable ignored) {}
+        return "mod_file.bin";
+    }
+
+    private String nameFromDisposition(String cd) {
+        try {
+            if (cd == null) return "";
+            String low = cd.toLowerCase();
+            int i = low.indexOf("filename*=");
+            if (i >= 0) {
+                String v = cd.substring(i + 10).trim();
+                int semi = v.indexOf(';');
+                if (semi >= 0) v = v.substring(0, semi);
+                int q = v.indexOf("''");
+                if (q >= 0) v = v.substring(q + 2);
+                v = Uri.decode(v.replace("\"", "")).trim();
+                return v.replace("/", "").replace("\\", "");
+            }
+            i = low.indexOf("filename=");
+            if (i >= 0) {
+                String v = cd.substring(i + 9).trim();
+                int semi = v.indexOf(';');
+                if (semi >= 0) v = v.substring(0, semi);
+                v = v.replace("\"", "").replace("'", "").trim();
+                return v.replace("/", "").replace("\\", "");
+            }
+        } catch (Throwable ignored) {}
+        return "";
+    }
+
+    /* ═══════════ UNIVERSAL DOWNLOADER (MediaFire / Dropbox / GitHub / GDrive) ═══════════ */
+    private boolean downloadFile(String urlStr, File outFile) {
+        try {
+            String currentUrl = normalizeUrl(urlStr);
+            if (currentUrl == null) return false;
+
+            int hops = 0;
+
+            while (hops++ < 12) {
+                HttpURLConnection conn = null;
+                try {
+                    URL u = new URL(currentUrl);
+                    conn = (HttpURLConnection) u.openConnection();
+                    conn.setConnectTimeout(30000);
+                    conn.setReadTimeout(90000);
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setUseCaches(false);
+                    conn.setRequestProperty("User-Agent",
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+                    conn.setRequestProperty("Accept", "*/*");
+                    conn.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
+                    conn.setRequestProperty("Accept-Encoding", "identity");
+                    conn.setRequestProperty("Connection", "keep-alive");
+
+                    int code = conn.getResponseCode();
+
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                        String loc = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        if (loc == null || loc.isEmpty()) return false;
+
+                        if (loc.startsWith("/")) {
+                            URL base = new URL(currentUrl);
+                            loc = base.getProtocol() + "://" + base.getHost() + loc;
+                        }
+                        currentUrl = loc;
+                        continue;
+                    }
+
+                    if (code != 200 && code != 206) {
+                        lastError = "Download HTTP " + code + " (URL check karo)";
+                        conn.disconnect();
+                        return false;
+                    }
+
+                    String ctype = conn.getContentType();
+                    boolean isHtml = ctype != null &&
+                            (ctype.toLowerCase().contains("text/html") ||
+                             ctype.toLowerCase().contains("application/xhtml"));
+
+                    if (isHtml) {
+                        String html = readStream(conn.getInputStream());
+                        conn.disconnect();
+
+                        String direct = extractDirectLink(html, currentUrl);
+                        if (direct != null && !direct.equals(currentUrl)) {
+                            currentUrl = direct;
+                            continue;
+                        }
+                        lastError = "URL direct file nahi, HTML page aaya";
+                        return false;
+                    }
+
+                    String disp = nameFromDisposition(conn.getHeaderField("Content-Disposition"));
+                    if (disp.isEmpty()) {
+                        try {
+                            String fromFinal = nameFromUrl(currentUrl);
+                            if (fromFinal != null && !fromFinal.equals("mod_file.bin")) disp = fromFinal;
+                        } catch (Throwable ignored) {}
+                    }
+                    lastDispName = disp;
+
+                    long expected = -1L;
+                    try {
+                        String cl = conn.getHeaderField("Content-Length");
+                        if (cl != null) expected = Long.parseLong(cl.trim());
+                    } catch (Throwable ignored) {}
+
+                    InputStream is = conn.getInputStream();
+                    FileOutputStream fos = new FileOutputStream(outFile);
+                    byte[] buf = new byte[65536];
+                    int len; long total = 0;
+                    while ((len = is.read(buf)) > 0) {
+                        fos.write(buf, 0, len);
+                        total += len;
+                    }
+                    fos.flush(); fos.close(); is.close();
+                    conn.disconnect();
+
+                    if (expected >= 0 && total != expected) {
+                        lastError = "Download adhura (size mismatch)";
+                        outFile.delete();
+                        return false;
+                    }
+                    return total > 0;
+
+                } catch (Throwable inner) {
+                    inner.printStackTrace();
+                    lastError = "Net: " + inner.getClass().getSimpleName() + " " + inner.getMessage();
+                    if (conn != null) try { conn.disconnect(); } catch (Throwable ignored) {}
+                    return false;
+                }
+            }
+            return false;
+
+        } catch (Throwable t) {
+            t.printStackTrace();
+            return false;
+        }
+    }
+
+    private String normalizeUrl(String url) {
+        if (url == null) return null;
+        url = url.trim();
+        if (url.isEmpty()) return null;
+
+        if (url.contains("github.com/") && url.contains("/blob/")) {
+            url = url.replace("github.com/", "raw.githubusercontent.com/")
+                     .replace("/blob/", "/");
+        }
+        if (url.contains("gist.github.com/") && !url.contains("/raw")) {
+            url = url.replaceAll("/+$", "") + "/raw";
+        }
+
+        if (url.contains("dropbox.com")) {
+            if (url.contains("dl=0")) url = url.replace("dl=0", "dl=1");
+            else if (!url.contains("dl=1") && !url.contains("raw=1")) {
+                url = url + (url.contains("?") ? "&" : "?") + "dl=1";
+            }
+        }
+
+        if (url.contains("drive.google.com/file/d/")) {
+            try {
+                String id = url.substring(url.indexOf("/d/") + 3);
+                if (id.contains("/")) id = id.substring(0, id.indexOf("/"));
+                if (id.contains("?")) id = id.substring(0, id.indexOf("?"));
+                url = "https://drive.google.com/uc?export=download&id=" + id;
+            } catch (Throwable ignored) {}
+        }
+        return url;
+    }
+
+    private String extractDirectLink(String html, String baseUrl) {
+        if (html == null || html.isEmpty()) return null;
+
+        try {
+            String lower = html.toLowerCase();
+
+            int btnIdx = lower.indexOf("downloadbutton");
+            if (btnIdx > 0) {
+                String link = findHrefNear(html, btnIdx);
+                if (link != null && link.startsWith("http")) return link;
+            }
+            int mf = lower.indexOf("download.mediafire.com");
+            if (mf > 0) {
+                String link = findHrefNear(html, mf);
+                if (link != null && link.startsWith("http")) return link;
+                int httpIdx = html.lastIndexOf("http", mf);
+                if (httpIdx >= 0) {
+                    int end = html.indexOf("\"", mf);
+                    int end2 = html.indexOf("'", mf);
+                    if (end2 > 0 && (end < 0 || end2 < end)) end = end2;
+                    if (end > httpIdx) return html.substring(httpIdx, end);
+                }
+            }
+
+            int db = lower.indexOf("dl.dropboxusercontent.com");
+            if (db > 0) {
+                String link = findHrefNear(html, db);
+                if (link != null) return link;
+                int httpIdx = html.lastIndexOf("http", db);
+                if (httpIdx >= 0) {
+                    int end = html.indexOf("\"", db);
+                    if (end > httpIdx) return html.substring(httpIdx, end);
+                }
+            }
+
+            int mr = lower.indexOf("http-equiv=\"refresh\"");
+            if (mr > 0) {
+                int uIdx = lower.indexOf("url=", mr);
+                if (uIdx > 0) {
+                    int start = uIdx + 4;
+                    char q = html.charAt(start);
+                    int end;
+                    if (q == '"' || q == '\'') { start++; end = html.indexOf(q, start); }
+                    else end = html.indexOf(">", start);
+                    if (end > start) {
+                        String link = html.substring(start, end).trim();
+                        if (link.startsWith("http")) return link;
+                    }
+                }
+            }
+
+            String[] jsKeys = {"window.location.href", "location.href", "window.location"};
+            for (String key : jsKeys) {
+                int ji = lower.indexOf(key.toLowerCase());
+                if (ji > 0) {
+                    int httpIdx = html.indexOf("http", ji);
+                    if (httpIdx > 0 && httpIdx - ji < 200) {
+                        int end = html.indexOf("\"", httpIdx);
+                        int end2 = html.indexOf("'", httpIdx);
+                        if (end2 > 0 && (end < 0 || end2 < end)) end = end2;
+                        if (end > httpIdx) {
+                            String link = html.substring(httpIdx, end);
+                            if (link.length() < 2000) return link;
+                        }
+                    }
+                }
+            }
+
+            String[] exts = {".zip", ".rar", ".7z", ".tar"};
+            for (String ext : exts) {
+                int idx = 0;
+                while ((idx = lower.indexOf(ext, idx)) >= 0) {
+                    int httpIdx = html.lastIndexOf("http", idx);
+                    if (httpIdx >= 0) {
+                        int end = idx + ext.length();
+                        while (end < html.length()) {
+                            char c = html.charAt(end);
+                            if (c == '"' || c == '\'' || c == '<' || c == '>' || c == ' ' || c == '\n') break;
+                            end++;
+                        }
+                        String link = html.substring(httpIdx, end);
+                        if (link.contains("://") && link.length() < 2000) return link;
+                    }
+                    idx += ext.length();
+                }
+            }
+
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+        return null;
+    }
+
+    private String findHrefNear(String html, int index) {
+        try {
+            int back = Math.max(0, index - 800);
+            int fwd  = Math.min(html.length(), index + 800);
+            String region = html.substring(back, fwd);
+
+            int h1 = region.lastIndexOf("href=\"");
+            int h2 = region.lastIndexOf("href='");
+            int hrefIdx = Math.max(h1, h2);
+            if (hrefIdx < 0) {
+                int h3 = region.indexOf("href=\"");
+                int h4 = region.indexOf("href='");
+                if (h3 < 0) hrefIdx = h4;
+                else if (h4 < 0) hrefIdx = h3;
+                else hrefIdx = Math.min(h3, h4);
+            }
+            if (hrefIdx < 0) return null;
+
+            char quote = region.charAt(hrefIdx + 5);
+            int start = hrefIdx + 6;
+            int end = region.indexOf(quote, start);
+            if (end <= start) return null;
+
+            String link = region.substring(start, end);
+            if (link.startsWith("http")) return link;
+            if (link.startsWith("//")) return "https:" + link;
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private String readStream(InputStream is) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int len;
+        while ((len = is.read(buf)) > 0) bos.write(buf, 0, len);
+        is.close();
+        return new String(bos.toByteArray(), "UTF-8");
+    }
+
+    /* ═══════════ UNZIP ═══════════ */
+    private void unzip(File zipFile, File targetDir) throws Exception {
+        ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile));
+        ZipEntry entry; byte[] buf = new byte[8192];
+        String base = targetDir.getCanonicalPath() + File.separator;
+        while ((entry = zis.getNextEntry()) != null) {
+            File outFile = new File(targetDir, entry.getName());
+            if (!outFile.getCanonicalPath().startsWith(base)) continue;
+            if (entry.isDirectory()) outFile.mkdirs();
+            else {
+                outFile.getParentFile().mkdirs();
+                FileOutputStream fos = new FileOutputStream(outFile);
+                int len; while ((len = zis.read(buf)) > 0) fos.write(buf, 0, len);
+                fos.close();
+            }
+            zis.closeEntry();
+        }
+        zis.close();
+    }
+
+    /* ═══════════ ROOT PASTE / REPLACE ═══════════ */
+    private boolean copyAllFilesToDestination(File srcDir, String destDir, String forcedName) {
+        List<File> allFiles = new ArrayList<File>();
+        collectFiles(srcDir, allFiles);
+        if (allFiles.isEmpty()) return fail("ZIP khali, koi file nahi mili");
+
+        if (!isRootReady()) return fail("Root nahi mila");
+
+        String dir = stripSlash(destDir);
+        if (dir.isEmpty()) return fail("Path khali");
+
+        String base = srcDir.getAbsolutePath();
+        boolean single = allFiles.size() == 1;
+
+        for (File f : allFiles) {
+            try { f.setReadable(true, false); } catch (Throwable ignored) {}
+
+            String name = f.getName();
+            String targetDir = dir;
+
+            if (single && forcedName != null && !forcedName.isEmpty()) {
+                name = forcedName;
+            } else {
+                String parent = f.getParentFile() == null ? "" : f.getParentFile().getAbsolutePath();
+                if (parent.length() > base.length()) {
+                    String rel = parent.substring(base.length()).replace("\\", "/");
+                    if (!rel.startsWith("/")) rel = "/" + rel;
+                    targetDir = dir + rel;
+                }
+            }
+
+            String dst = rootPaste(f.getAbsolutePath(), targetDir, name);
+            if (dst == null) {
+                boolean ok = false;
+                try { ok = RootUtil.replaceFile(f.getAbsolutePath(), targetDir + "/" + name); } catch (Throwable ignored) {}
+                if (!ok) return false;
+                lastTarget = lastSeg(targetDir) + "/" + name;
+            }
+        }
+
+        // FIX: global "sync" hata diya (poore storage ko flush karke game ko atkata tha).
+        return true;
+    }
+
+    private String pkgFromPath(String path) {
+        try {
+            String[] marks = {"/Android/data/", "/Android/obb/", "/Android/media/", "/data/data/", "/data/user/0/"};
+            for (String m : marks) {
+                int i = path.indexOf(m);
+                if (i >= 0) {
+                    String rest = path.substring(i + m.length());
+                    int s = rest.indexOf('/');
+                    String pkg = s >= 0 ? rest.substring(0, s) : rest;
+                    if (pkg.contains(".")) return pkg;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private void collectFiles(File dir, List<File> out) {
+        if (dir == null || !dir.exists()) return;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isFile()) out.add(f);
+            else if (f.isDirectory()) collectFiles(f, out);
+        }
+    }
+
+    private void copyFile(File src, File dst) throws Exception {
+        InputStream in = new FileInputStream(src);
+        OutputStream out = new FileOutputStream(dst);
+        byte[] buf = new byte[65536]; int len;
+        while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+        out.flush(); out.close(); in.close();
+    }
+
+    private void deleteRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] ch = f.listFiles();
+            if (ch != null) for (File c : ch) deleteRecursive(c);
+        }
+        f.delete();
+    }
+
+    private void deleteFromDestination(SwitchConfig cfg) {
+        if (cfg == null) return;
+        final List<String> files = new ArrayList<String>(cfg.deleteFiles);
+        final String[] dest = splitDest(cfg);
+        if (files.isEmpty() && dest[1] != null && !dest[1].isEmpty()) files.add(dest[1]);
+        final String destPath = dest[0];
+        io.execute(new Runnable() {
+            @Override public void run() {
+                try {
+                    if (files.isEmpty()) return;
+                    if (!isRootReady()) return;
+
+                    String dir = stripSlash(destPath);
+
+                    String alt = toDataMedia(dir);
+                    for (String fn : files) {
+                        sh("chattr -i " + sq(dir + "/" + fn) + " 2>/dev/null; rm -f " + sq(dir + "/" + fn), 30000L);
+                        if (alt != null) sh("rm -f " + sq(alt + "/" + fn), 30000L);
+                        try { RootUtil.remove(dir + "/" + fn); } catch (Throwable ignored) {}
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    /* ═══════════ ANIMATIONS ═══════════ */
+    private void startPulseAnimation() {
+        // Intentionally no continuous animation: overlay responsive rehta hai.
+    }
+
+    private void stopPulseAnimation() {
+        try {
+            if (pulseAnimator != null) { pulseAnimator.cancel(); pulseAnimator = null; }
+            if (icon != null) icon.setAlpha(1f);
+        } catch (Throwable ignored) {}
+    }
+
+    private void animateIconTap() {
+        // Tap response immediate.
+    }
+
+    private void animateOpenPanel() {
+        linear1.animate().cancel();
+        linear1.setVisibility(View.VISIBLE);
+        linear1.setAlpha(1f);
+        linear1.setScaleX(1f);
+        linear1.setScaleY(1f);
+    }
+
+    private void animateClosePanel(final Runnable onEnd) {
+        linear1.animate().cancel();
+        linear1.animate().alpha(0f)
+            .setDuration(90)
+            .withEndAction(new Runnable() {
+                @Override public void run() {
+                    linear1.setVisibility(View.GONE);
+                    linear1.setAlpha(1f); linear1.setScaleX(1f); linear1.setScaleY(1f);
+                    if (onEnd != null) onEnd.run();
+                }
+            }).start();
+    }
+
+    private void animateInfoPanel(final boolean show) {
+        if (show) {
+            if (switchContainer != null) switchContainer.setVisibility(View.GONE);
+            updateInfoButtonText(true);
+
+            linear_info_panel.setVisibility(View.VISIBLE);
+            linear_info_panel.setAlpha(0f);
+            linear_info_panel.setTranslationY(-20f);
+            linear_info_panel.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(250)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .start();
+        } else {
+            linear_info_panel.animate()
+                    .alpha(0f)
+                    .translationY(-20f)
+                    .setDuration(200)
+                    .withEndAction(new Runnable() {
+                        @Override public void run() {
+                            linear_info_panel.setVisibility(View.GONE);
+                            linear_info_panel.setAlpha(1f);
+                            linear_info_panel.setTranslationY(0f);
+
+                            if (switchContainer != null) {
+                                switchContainer.setVisibility(View.VISIBLE);
+                                switchContainer.setAlpha(0f);
+                                switchContainer.animate().alpha(1f).setDuration(200).start();
+                            }
+
+                            updateInfoButtonText(false);
+                        }
+                    })
+                    .start();
+        }
+
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() {
+                try { windowManager.updateViewLayout(floatingView, params); }
+                catch (Throwable ignored) {}
+            }
+        }, 300);
+    }
+
+    private void updateInfoButtonText(boolean isInfoOpen) {
+        try {
+            infoVisible = isInfoOpen;
+            updateTabAppearance();
+            if (info_btn_icon != null) {
+                info_btn_icon.setText(isInfoOpen ? "\u2190" : "\u24D8");
+            }
+            if (info_btn_label != null) {
+                info_btn_label.setText(isInfoOpen ? "BACK TO MENU" : "ACCOUNT INFO");
+            }
+            if (info_btn_arrow != null) {
+                info_btn_arrow.setText(isInfoOpen ? "" : "\u203A");
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void animateRow(View v) {
+        try {
+            final View fv = v;
+            fv.animate().scaleX(1.03f).scaleY(1.03f).setDuration(100)
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        fv.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+                    }
+                })
+                .start();
+        } catch (Throwable ignored) {}
+    }
+
+    /* ═══════════ USER INFO ═══════════ */
+    private void loadUserInfo() {
+        String user   = KEY.getString("username", "Unknown");
+        String expiry = KEY.getString("validity", "--");
+
+        if (info_user != null)    info_user.setText("User: " + user);
+        if (footerUser != null)   footerUser.setText("User: " + user);
+        if (info_status != null)  info_status.setText("Status: Active");
+        if (info_expiry != null)  info_expiry.setText("Expiry: " + (expiry == null || expiry.isEmpty() ? "--" : expiry));
+        if (info_android != null) info_android.setText("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+        if (info_device != null)  info_device.setText("Device: " + Build.MANUFACTURER + " " + Build.MODEL);
+
+        if (info_shizuku != null) {
+            info_shizuku.setText("Root: Checking...");
+            info_shizuku.setTextColor(0xFFFFC107);
+        }
+    }
+
+    /* ═══════════ CLICK LISTENERS ═══════════ */
+    private void setupClickListeners() {
+        linear_minimize.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                animateRow(v);
+                new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override public void run() { closeFloatingMenu(); }
+                }, 100);
+            }
+        });
+
+        linear_close.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                animateRow(v);
+                new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override public void run() { stopSelf(); }
+                }, 150);
+            }
+        });
+
+        if (headerClose != null) {
+            headerClose.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    animateRow(v);
+                    new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                        @Override public void run() { stopSelf(); }
+                    }, 150);
+                }
+            });
+        }
+
+        icon.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                animateIconTap();
+                new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override public void run() { openFloatingMenu(); }
+                }, 120);
+            }
+        });
+    }
+
+    /* ═══════════ DRAG ═══════════ */
+    private void setupTouchListeners() {
+        icon.setOnTouchListener(new DragTouchListener(true));
+        linear1.setOnTouchListener(new DragTouchListener(false));
+    }
+
+    private class DragTouchListener implements View.OnTouchListener {
+        private final boolean openOnTap;
+        private int ix, iy; private float tx, ty;
+        private boolean dragging = false;
+        private final int SLOP = 10;
+
+        DragTouchListener(boolean t) { openOnTap = t; }
+
+        @Override public boolean onTouch(View v, MotionEvent e) {
+            switch (e.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    ix = params.x; iy = params.y;
+                    tx = e.getRawX(); ty = e.getRawY();
+                    dragging = false;
+                    stopPulseAnimation();
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = Math.abs(e.getRawX() - tx);
+                    float dy = Math.abs(e.getRawY() - ty);
+                    if (dx > SLOP || dy > SLOP) {
+                        dragging = true;
+                        int nextX = ix + (int)(e.getRawX() - tx);
+                        int nextY = iy + (int)(e.getRawY() - ty);
+                        if (Math.abs(nextX - params.x) >= 2 || Math.abs(nextY - params.y) >= 2) {
+                            params.x = nextX;
+                            params.y = nextY;
+                            try { windowManager.updateViewLayout(floatingView, params); }
+                            catch (Exception ignored) {}
+                        }
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (openOnTap && !dragging) openFloatingMenu();
+                    if (icon.getVisibility() == View.VISIBLE) startPulseAnimation();
+                    return dragging;
+            }
+            return false;
+        }
+    }
+
+    private void openFloatingMenu() {
+        if (panelOpen) return; // tap par ye do baar bulaya jata hai, dusri baar ignore
+        panelOpen = true;
+        stopPulseAnimation();
+        animateOpenPanel();
+        icon.setVisibility(View.GONE);
+        infoVisible = false;
+        updateInfoButtonText(false);
+        if (linear_info_panel != null) linear_info_panel.setVisibility(View.GONE);
+        if (switchContainer != null) switchContainer.setVisibility(View.VISIBLE);
+        settleGate();
+
+        // FIX (main): FLAG_NOT_FOCUSABLE ab hamesha rehta hai -> neeche wala app/game stuck nahi hoga.
+        params.flags = FLAGS_OPEN;
+        try { windowManager.updateViewLayout(floatingView, params); }
+        catch (Exception ignored) {}
+    }
+
+    private void closeFloatingMenu() {
+        panelOpen = false;
+        cancelGateAnimations();
+        animateClosePanel(new Runnable() {
+            @Override public void run() {
+                settleGate();
+                icon.setVisibility(View.VISIBLE);
+                icon.setAlpha(0f); icon.setScaleX(0.5f); icon.setScaleY(0.5f);
+                icon.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .setDuration(300).setInterpolator(new OvershootInterpolator(2f))
+                    .withEndAction(new Runnable() {
+                        @Override public void run() { startPulseAnimation(); }
+                    }).start();
+            }
+        });
+        infoVisible = false;
+        updateInfoButtonText(false);
+        if (linear_info_panel != null) linear_info_panel.setVisibility(View.GONE);
+        if (switchContainer != null) switchContainer.setVisibility(View.VISIBLE);
+
+        params.flags = FLAGS_COLLAPSED;
+        try { windowManager.updateViewLayout(floatingView, params); }
+        catch (Exception ignored) {}
+    }
+
+    /* ═══════════ SESSION WATCH (server decides: expired / banned / key deleted) ═══════════ */
+    private final Handler sessionHandler = new Handler(Looper.getMainLooper());
+    private boolean sessionRunning = false;
+
+    private void startSessionWatch() {
+        LegendNet.expiredHook = new Runnable() {
+            @Override public void run() {
+                try { toastError("Key expired or blocked — login again"); } catch (Throwable ignored) {}
+                stopSelf();
+            }
+        };
+        sessionRunning = true;
+        try {
+            int secs = getSharedPreferences(LegendNet.PREF, MODE_PRIVATE).getInt("floatSecs", 0);
+            if (secs > 0) sessionHandler.postDelayed(new Runnable() { @Override public void run() { stopSelf(); } }, secs * 1000L);
+        } catch (Throwable ignored) {}
+        sessionHandler.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (!sessionRunning) return;
+                io.execute(new Runnable() { @Override public void run() { LegendNet.checkMe(); } });
+                sessionHandler.postDelayed(this, 60000L);
+            }
+        }, 20000L);
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        sessionRunning = false;
+        sessionHandler.removeCallbacksAndMessages(null);
+        LegendNet.expiredHook = null;
+        stopPulseAnimation();
+        cancelGateAnimations();
+        clearAllToasts();
+        try { io.shutdownNow(); } catch (Throwable ignored) {}
+        try { if (globalRef != null && globalListener != null) globalRef.removeEventListener(globalListener); } catch (Throwable ignored) {}
+        try { if (switchesRef != null && switchesListener != null) switchesRef.removeEventListener(switchesListener); } catch (Throwable ignored) {}
+        if (floatingView != null && windowManager != null) {
+            try { windowManager.removeView(floatingView); } catch (Exception ignored) {}
+        }
+        try { stopForeground(true); } catch (Throwable ignored) {}
+    }
+}
