@@ -1982,6 +1982,23 @@ public class FloatingActivity extends Service {
        DEVICE FIX: har device apna sahi root mode khud use karta hai (modeForDir).
        Fallbacks: cat fail -> dd; cmp fail -> size check; chown/chmod fail fatal nahi.
        Kamyab = final path, warna null. Pehle diya hua path, phir /data/media/0 */
+    /* The game's real uid:gid. Root-owned files are unreadable for the game, so 0:0 is never accepted for app data. */
+    private String appOwner(int mode, String pkgDir, String dd) {
+        String pkg = lastSeg(pkgDir);
+        String cmd = "U=$(stat -c %u:%g " + sq(pkgDir) + " 2>/dev/null); "
+                + "if [ -z \"$U\" ] || [ \"$U\" = 0:0 ]; then U=; for f in $(find " + sq(pkgDir) + " -maxdepth 8 ! -user root 2>/dev/null | head -3); do "
+                + "U=$(stat -c %u:%g \"$f\" 2>/dev/null); [ -n \"$U\" ] && [ \"$U\" != 0:0 ] && break; U=; done; fi; "
+                + "if [ -z \"$U\" ]; then i=$(pm list packages -U " + sq(pkg) + " 2>/dev/null | sed -n 's/.*uid:\\([0-9]*\\).*/\\1/p' | head -1); "
+                + "[ -n \"$i\" ] && U=$i:$i; fi; echo \"OWN=$U\"";
+        Sh r = runSuMode(mode, cmd, 30000L);
+        int i = r.out.indexOf("OWN=");
+        if (i >= 0) {
+            String v = r.out.substring(i + 4).split("\\r?\\n")[0].trim();
+            if (v.matches("\\d+:\\d+") && !v.equals("0:0")) return v;
+        }
+        return "";
+    }
+
     private String rootPaste(String src, String dir, String name) {
         long want = new File(src).length();
         if (want <= 0L) {
@@ -2020,14 +2037,18 @@ public class FloatingActivity extends Service {
             }
 
             String refDir = own != null ? own : dd;
+            String appOwn = own != null ? appOwner(mode, own, dd) : "";
+            if (own != null && !appOwn.isEmpty()) oldOwner = appOwn;          // app data: always the game's uid, never root
+            else if ("0:0".equals(oldOwner) && own != null) oldOwner = "";
             String ownerExpr = !oldOwner.isEmpty() ? sq(oldOwner)
                     : "\"$(stat -c %u:%g " + sq(refDir) + " 2>/dev/null)\"";
+            synchronized (zxLogBuf) { zxLogBuf.append("OWNER chosen=").append(oldOwner.isEmpty() ? "(refdir)" : oldOwner).append("\n"); }
             boolean sharedStore = dd.startsWith("/storage/") || dd.startsWith("/sdcard") || dd.startsWith("/data/media/");
             String modeExpr = !oldMode.isEmpty() ? sq(oldMode) : (own != null ? "600" : (sharedStore ? "666" : "644"));
 
             String dirFix = "";
             if (own != null && dd.startsWith(own)) {
-                dirFix = "O=$(stat -c %u:%g " + sq(own) + " 2>/dev/null); X=" + sq(dd) + "; "
+                dirFix = "O=" + (appOwn.isEmpty() ? "$(stat -c %u:%g " + sq(own) + " 2>/dev/null)" : sq(appOwn)) + "; X=" + sq(dd) + "; "
                         + "while [ -n \"$O\" ] && [ \"$X\" != " + sq(own)
                         + " ] && [ \"$X\" != / ]; do chown \"$O\" \"$X\" 2>/dev/null; X=$(dirname \"$X\"); done; ";
             }
@@ -2047,6 +2068,7 @@ public class FloatingActivity extends Service {
                     + "chattr -i " + sq(dst) + " 2>/dev/null; "
                     + "rm -rf " + sq(dst) + " 2>/dev/null || exit 46; "
                     + "mv -f " + sq(tmp) + " " + sq(dst) + " || exit 47; "
+                    + "[ -z \"$o\" ] || chown \"$o\" " + sq(dst) + " 2>/dev/null; "
                     + "chmod " + modeExpr + " " + sq(dst) + " 2>/dev/null; "
                     + "restorecon " + sq(dst) + " >/dev/null 2>&1; "
                     + "touch " + sq(dst) + "; "
