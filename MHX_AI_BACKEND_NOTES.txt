@@ -1,0 +1,31 @@
+MHX AI BACKEND  (MHX_AI_Starter_Project-এর server/app.py এখন মডিউল সার্ভারের ভেতরে)
+===========================================================================
+আলাদা সার্ভার/ডাটাবেস লাগবে না। server/server.py-ই এখন সবকিছু চালায়:
+  * লাইসেন্স (Admin / Public / Direct Public), file1 / file2 আপলোড, অ্যাক্টিভেশন API
+  * ডাটা আগের মতোই data.json-এ (db["ai"]), ফাইল থাকে server/ai_payloads/ ফোল্ডারে
+  * অ্যাডমিন কন্ট্রোল: /admin  ->  "MHX AI Backend" টাইল (আগের ADMIN_PASSWORD-ই চলবে)
+
+লাইসেন্সের ধরন
+  Admin   : মেয়াদহীন, ১ ফোন
+  Public  : মেয়াদি (দিন দিয়ে), ১ ফোন
+  Direct  : মেয়াদি (দিন দিয়ে), যত খুশি ফোন
+
+ফোন/অ্যাপ সাইড API (package: com.mhx.ai)
+  POST /api/ai/activate      body: {"license": "...", "device_id": "..."}
+       -> {ok, license_type, expires_at, payloads:[{id, slot, filename, destination, size, download}]}
+  GET  /api/ai/payload/<id>  headers: X-AI-License, X-AI-Device   (অ্যাক্টিভেট করা লাইসেন্স+ফোন ছাড়া ডাউনলোড হয় না)
+  GET  /api/ai/health
+
+অ্যাডমিন API (সব POST, header: X-Admin: <ADMIN_PASSWORD>)
+  /api/admin/ai/get  /api/admin/ai/license  /api/admin/ai/lic (toggle|reset|del)
+  /api/admin/ai/upload (raw body)  /api/admin/ai/payload/del
+
+নিরাপত্তা
+  * গন্তব্য পাথ অবশ্যই /data/user/0/com.mhx.ai/ এর ভেতরে হতে হবে ( .. দিয়ে বাইরে যাওয়া আটকানো )
+  * একই স্লটে নতুন ফাইল দিলে পুরনোটা মুছে যায়
+  * ভুল লাইসেন্স ১০ মিনিটে ২০ বার দিলে IP সাময়িক বন্ধ (429)
+  * সর্বোচ্চ ফাইল সাইজ: env AI_PAYLOAD_MAX_MB (ডিফল্ট ৫০)
+
+Railway/Deploy: আগের মতোই server.py (+ requirements.txt) আপলোড করুন। ai_payloads ফোল্ডার ও data.json
+রিডিপ্লয়ে মুছে যেতে পারে, তাই Railway-তে Volume লাগিয়ে রাখুন।
+অ্যাপ (Android) সাইডের কাজ ai_starter/android/README.md-তে আছে।

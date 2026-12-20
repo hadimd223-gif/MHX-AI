@@ -10,8 +10,8 @@ android {
         applicationId "com.mhx.panel"
         minSdk 26
         targetSdk 34
-        versionCode 1006000
-        versionName "1.6"
+        versionCode 1000000
+        versionName "1"
     }
     buildTypes {
         // same fixed key as the other MHX apps, so every new APK installs over the old one
