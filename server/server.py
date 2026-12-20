@@ -4028,49 +4028,105 @@ if mhx_place "$1" "$2"; then echo PLACED; else echo PLACE_FAIL; exit 1; fi
 """
 
 _MOD_SERVICE = """#!/system/bin/sh
-# watches the foreground app; when TARGET_PKG is in front, the floating MHX Loader box is opened.
-# NOTE: the box itself takes window focus, so we look at mFocusedApp (the app activity) as well as mCurrentFocus,
-# and only hide the box after the target app has been gone for ~6 seconds in a row.
+# Watches the foreground app; when TARGET_PKG is in front the floating MHX Loader box is opened.
+# The box takes window focus itself, so besides mCurrentFocus we also look at mFocusedApp (the app activity),
+# and the box is hidden only after the target app has been gone ~6 seconds in a row.
+# Everything is logged to /data/local/tmp/mhx_service.log (run mhx_debug.sh to see the state).
 case "$0" in */*) MODDIR="${0%/*}";; *) MODDIR=".";; esac
 . "$MODDIR/mhx.conf"
 LOADER=com.mhx.loader
+LOG=/data/local/tmp/mhx_service.log
+log() { echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null; }
+[ -f "$LOG" ] && [ "$(wc -c < "$LOG" 2>/dev/null || echo 0)" -gt 100000 ] && : > "$LOG"
+log "service.sh started: target=$TARGET_PKG server=$SERVER_URL"
 while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 5; done
 sleep 10
-if [ -f "$MODDIR/loader.apk" ] && ! pm path "$LOADER" >/dev/null 2>&1; then
-  cp -f "$MODDIR/loader.apk" /data/local/tmp/mhx_loader.apk && pm install -r /data/local/tmp/mhx_loader.apk >/dev/null 2>&1
+
+install_loader() {
+  [ -f "$MODDIR/loader.apk" ] || return 0
+  mark="$(md5sum "$MODDIR/loader.apk" 2>/dev/null | cut -d' ' -f1)"
+  if pm path "$LOADER" >/dev/null 2>&1 && [ "$(cat "$MODDIR/.loader_mark" 2>/dev/null)" = "$mark" ]; then return 0; fi
+  cp -f "$MODDIR/loader.apk" /data/local/tmp/mhx_loader.apk
+  out="$(pm install -r /data/local/tmp/mhx_loader.apk 2>&1)"
+  if ! pm path "$LOADER" >/dev/null 2>&1 || echo "$out" | grep -qi "fail"; then
+    log "install failed ($out) -> uninstall old loader and retry"
+    pm uninstall "$LOADER" >/dev/null 2>&1
+    out="$(pm install -r /data/local/tmp/mhx_loader.apk 2>&1)"
+  fi
+  log "loader install: $out"
   rm -f /data/local/tmp/mhx_loader.apk
-fi
+  pm path "$LOADER" >/dev/null 2>&1 && echo "$mark" > "$MODDIR/.loader_mark"
+}
+install_loader
 appops set "$LOADER" SYSTEM_ALERT_WINDOW allow 2>/dev/null
 pm grant "$LOADER" android.permission.POST_NOTIFICATIONS 2>/dev/null
+
+is_fg() {
+  l="$(dumpsys window 2>/dev/null | grep -E 'mFocusedApp|mCurrentFocus' | grep -m1 "$TARGET_PKG")"
+  [ -n "$l" ] && { FGWHY="$l"; return 0; }
+  if [ "$((poll % 3))" = "0" ]; then   # slower second opinion, every 3rd poll
+    l="$(dumpsys activity activities 2>/dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep "$TARGET_PKG")"
+    [ -n "$l" ] && { FGWHY="$l"; return 0; }
+  fi
+  return 1
+}
+
 shown=0
 miss=0
+tries=0
+poll=0
 while true; do
-  fg="$(dumpsys window 2>/dev/null | grep -E 'mFocusedApp|mCurrentFocus' | grep -m1 "$TARGET_PKG/")"
-  if [ -n "$fg" ]; then
+  poll=$((poll+1))
+  if is_fg; then
     miss=0
-    if [ "$shown" = "0" ]; then
-      am start-foreground-service -n "$LOADER/.OverlayService" --es cmd show --es dir "$MODDIR" --es name "$MODNAME" --es server "$SERVER_URL" --ei delay "$DELAY" >/dev/null 2>&1
-      shown=1
+    if [ "$shown" = "0" ] && [ "$tries" -lt 6 ]; then
+      out="$(am start-foreground-service -n "$LOADER/.OverlayService" --es cmd show --es dir "$MODDIR" --es name "$MODNAME" --es server "$SERVER_URL" --ei delay "$DELAY" 2>&1)"
+      log "target in front ($FGWHY) -> show box: $out"
+      if echo "$out" | grep -qiE "error|exception|not found|unable"; then tries=$((tries+1)); else shown=1; fi
     fi
   elif [ "$shown" = "1" ]; then
     miss=$((miss+1))
     if [ "$miss" -ge 3 ]; then
-      am start-foreground-service -n "$LOADER/.OverlayService" --es cmd hide >/dev/null 2>&1
+      out="$(am start-foreground-service -n "$LOADER/.OverlayService" --es cmd hide 2>&1)"
+      log "target left -> hide box: $out"
       shown=0
       miss=0
     fi
+  else
+    tries=0
   fi
   sleep 2
 done
 """
 
+_MOD_DEBUG = """#!/system/bin/sh
+# Run as root, e.g. in Termux:  su -c sh /data/adb/modules/<module id>/mhx_debug.sh
+case "$0" in */*) MODDIR="${0%/*}";; *) MODDIR=".";; esac
+. "$MODDIR/mhx.conf"
+LOADER=com.mhx.loader
+echo "== module =="; echo "target=$TARGET_PKG  server=$SERVER_URL  delay=$DELAY"
+echo "== loader app =="
+pm path "$LOADER" || echo "NOT INSTALLED  (service.sh installs it ~10 s after boot; see log below)"
+dumpsys package "$LOADER" 2>/dev/null | grep -m2 -E "versionName|versionCode"
+echo "== overlay permission =="; appops get "$LOADER" SYSTEM_ALERT_WINDOW
+echo "== service.sh running? =="; ps -A 2>/dev/null | grep -c "[s]ervice.sh"
+echo "== what the phone says is in front =="; dumpsys window 2>/dev/null | grep -E "mFocusedApp|mCurrentFocus"
+echo "== showing the box now =="
+am start-foreground-service -n "$LOADER/.OverlayService" --es cmd show --es dir "$MODDIR" --es name "$MODNAME" --es server "$SERVER_URL" --ei delay "$DELAY" 2>&1
+echo "== loader last error =="; cat /data/data/$LOADER/files/last_error.txt 2>/dev/null || echo "(none)"
+echo "== service log (last 25 lines) =="; tail -n 25 /data/local/tmp/mhx_service.log 2>/dev/null || echo "(no log yet)"
+"""
+
 _MOD_CUSTOMIZE = """ui_print "- MHX module: $(grep_prop name $MODPATH/module.prop)"
 set_perm_recursive "$MODPATH" 0 0 0755 0644
-for f in service.sh common.sh mhx_place.sh; do set_perm "$MODPATH/$f" 0 0 0755; done
+for f in service.sh common.sh mhx_place.sh mhx_debug.sh; do set_perm "$MODPATH/$f" 0 0 0755; done
 if [ -f "$MODPATH/loader.apk" ]; then
   ui_print "- Installing MHX Loader (floating box)"
   cp -f "$MODPATH/loader.apk" /data/local/tmp/mhx_loader.apk
-  pm install -r /data/local/tmp/mhx_loader.apk >/dev/null 2>&1 || ui_print "  (will retry at next boot)"
+  if ! pm install -r /data/local/tmp/mhx_loader.apk >/dev/null 2>&1; then
+    pm uninstall com.mhx.loader >/dev/null 2>&1
+    pm install -r /data/local/tmp/mhx_loader.apk >/dev/null 2>&1 || ui_print "  (will retry at next boot)"
+  fi
   rm -f /data/local/tmp/mhx_loader.apk
 else
   ui_print "! No MHX Loader APK inside: the floating box will not appear"
@@ -4105,6 +4161,7 @@ def ai_build_module(pkg, name, delay, server):
         add("common.sh", _MOD_COMMON, 0o755)
         add("mhx_place.sh", _MOD_PLACE, 0o755)
         add("service.sh", _MOD_SERVICE, 0o755)
+        add("mhx_debug.sh", _MOD_DEBUG, 0o755)
         if os.path.isfile(LOADER_APK):
             with open(LOADER_APK, "rb") as f:
                 add("loader.apk", f.read())

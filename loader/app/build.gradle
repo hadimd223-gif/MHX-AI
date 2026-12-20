@@ -3,6 +3,10 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.mhx.loader'
     compileSdk 34
+    signingConfigs {
+        // same fixed key as the other MHX apps -> every new Loader APK installs over the old one
+        debug { storeFile file('../../app/mhx.keystore'); storePassword 'mhxupdate'; keyAlias 'mhx'; keyPassword 'mhxupdate' }
+    }
     defaultConfig {
         applicationId "com.mhx.loader"
         minSdk 26

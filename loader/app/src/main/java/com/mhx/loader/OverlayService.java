@@ -82,9 +82,21 @@ public class OverlayService extends Service {
             delay = i.getIntExtra("delay", delay);
         }
         deviceId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
-        if (dir.isEmpty() || server.isEmpty()) { stopSelf(); return START_NOT_STICKY; }
-        if (root == null && !jobRunning) build();
+        if (dir.isEmpty() || server.isEmpty()) { logError("missing dir/server extras"); stopSelf(); return START_NOT_STICKY; }
+        try {
+            if (root == null && !jobRunning) build();
+        } catch (Throwable t) { logError(t); stopSelf(); }
         return START_NOT_STICKY;
+    }
+
+    /** root can read /data/data/com.mhx.loader/files/last_error.txt (mhx_debug.sh prints it) */
+    private void logError(Object what) {
+        try {
+            String txt = what instanceof Throwable ? android.util.Log.getStackTraceString((Throwable) what) : String.valueOf(what);
+            try (FileOutputStream o = new FileOutputStream(new File(getFilesDir(), "last_error.txt"))) {
+                o.write((new java.util.Date() + "\n" + txt).getBytes("UTF-8"));
+            }
+        } catch (Exception ignored) { }
     }
 
     private void startFg() {
@@ -168,7 +180,10 @@ public class OverlayService extends Service {
                 return false;
             }
         });
-        try { wm.addView(root, lp); } catch (Exception ex) { root = null; stopSelf(); return; }
+        try { wm.addView(root, lp); } catch (Exception ex) {
+            logError("addView failed (overlay permission?): " + ex);
+            root = null; stopSelf(); return;
+        }
 
         // Android lets an app read the clipboard only while its window has focus -> do it on first focus
         root.getViewTreeObserver().addOnWindowFocusChangeListener(new ViewTreeObserver.OnWindowFocusChangeListener() {
