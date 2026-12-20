@@ -179,14 +179,16 @@ code{color:#7a3b00}
       <div class="row" style="margin-top:14px"><button class="btn g" id="ss"></button><span id="sst" class="fn"></span></div>
       <p class="warn">সবচেয়ে শক্তিশালী: লিংকে {url} লিখুন, যেমন https://provider.com/api?api=KEY&amp;url={url}&amp;format=text — তখন প্রতিটি টিকেটের জন্য আলাদা লিংক তৈরি হবে। সাধারণ স্থির লিংকও চলবে।</p>
     </div></section><section class="pg" id="pg-aibk" data-t="MHX AI Backend" data-s="com.mhx.ai — লাইসেন্স ও ফাইল কন্ট্রোল" hidden>
-<div class="card"><h2 id="aib_h1"></h2><p class="hint">AI অ্যাপ (<b>com.mhx.ai</b>) এর লাইসেন্স তৈরি করুন। <b>Admin</b> = মেয়াদহীন, ১ ফোন · <b>Public</b> = মেয়াদি, ১ ফোন · <b>Direct</b> = মেয়াদি, যত খুশি ফোন।</p>
+<div class="card"><h2 id="aib_h1"></h2><p class="hint">মডিউলের ফ্লোটিং বক্সে যে পাসওয়ার্ড দেওয়া হবে সেটা এখানে বানান। প্রতিটা পাসওয়ার্ডে আলাদা করে ঠিক করুন কতটা ফোনে চলবে আর কত দিন চলবে। পরে এডিটও করা যাবে।</p>
   <div class="f2">
-    <div><span class="lbl">ধরন</span><select id="aib_kind" style="width:100%"><option value="admin">Admin (মেয়াদহীন, ১ ফোন)</option><option value="public">Public (মেয়াদি, ১ ফোন)</option><option value="direct">Direct Public (মেয়াদি, আনলিমিটেড ফোন)</option></select></div>
-    <div><span class="lbl">কত দিন (Admin হলে লাগবে না)</span><input id="aib_days" type="number" min="1" max="36500" value="30" style="width:100%"></div>
+    <div><span class="lbl">পাসওয়ার্ড (ফাঁকা রাখলে নিজে বানাবে)</span><input id="aib_code" maxlength="64" style="width:100%" placeholder="যেমন RAHIM-2026" autocomplete="off"></div>
+    <div><span class="lbl">নোট (কার জন্য, ঐচ্ছিক)</span><input id="aib_note" maxlength="80" style="width:100%" placeholder="যেমন Rahim"></div>
+    <div><span class="lbl">কতটা ফোনে চলবে (০ = আনলিমিটেড)</span><input id="aib_dev" type="number" min="0" max="100000" value="1" style="width:100%"></div>
+    <div><span class="lbl">কত দিন চলবে (০ = মেয়াদহীন)</span><input id="aib_days" type="number" min="0" max="36500" value="30" style="width:100%"></div>
   </div>
   <div class="row" style="margin-top:14px"><button class="btn g" id="aib_mk"></button></div>
   <div class="res" id="aib_res"></div>
-  <p class="hint" style="margin-top:12px">অ্যাপ যে লিংকে লাইসেন্স দিয়ে অ্যাক্টিভেট করবে: <code id="aib_api" data-c=""></code></p>
+  <p class="hint" style="margin-top:12px">ফোন সংখ্যা মানে একই পাসওয়ার্ড দিয়ে সর্বোচ্চ কয়টা আলাদা ফোন চালু করা যাবে। ফোনগুলো প্রথম ব্যবহারের সময় নিজে গোনা হয়। পাসওয়ার্ড অনলাইনে চেক হয়: <code id="aib_api" data-c=""></code></p>
 </div>
 <div class="card"><h2 id="aib_h2"></h2><p class="hint">দুটি স্লট: <b>file1</b> ও <b>file2</b>। একই স্লটে নতুন ফাইল দিলে পুরনোটা মুছে নতুনটা বসবে। গন্তব্য হিসেবে <b>যেকোনো রুট পাথ</b> দিতে পারবেন (যেমন <code id="aib_pre"></code>)। অ্যাপ অ্যাক্টিভেশনের পর ফাইলটি নামিয়ে Root দিয়ে ওই পাথে বসাবে। ভুল পাথ দিলে ডিভাইসের ক্ষতি হতে পারে, তাই সাবধানে দিন।</p>
   <div class="f2">
@@ -198,11 +200,11 @@ code{color:#7a3b00}
   <div class="pb" id="aib_pbar"><i></i></div><div class="lg" id="aib_lg"></div>
   <div class="tbl" style="margin-top:14px"><table id="aib_ptbl" style="min-width:560px"></table></div>
 </div>
-<div class="card vip"><h2 id="aib_g1"></h2><p class="hint">ওপরে file1 (ও চাইলে file2) আপলোড করে গন্তব্য পাথ দেওয়ার পর এখানে অ্যাপের নাম আর পাসওয়ার্ড দিয়ে <b>জেনারেট</b> চাপুন। আপনি একটা ফ্ল্যাশযোগ্য মডিউল ZIP পাবেন (Magisk / KernelSU / APatch)। টার্গেট অ্যাপ খুললে ফ্লোটিং বক্সে আগে পাসওয়ার্ড চাইবে, সঠিক হলে START আসবে। START চাপলে file1 বসবে, নির্দিষ্ট সেকেন্ড পরে file2 বসবে।</p>
+<div class="card vip"><h2 id="aib_g1"></h2><p class="hint">টার্গেট অ্যাপ আর সেকেন্ড দিয়ে <b>জেনারেট</b> চাপুন। একটা ফ্ল্যাশযোগ্য মডিউল ZIP পাবেন (Magisk / KernelSU / APatch)। মডিউলের ভেতরে কোনো ফাইল বা পাসওয়ার্ড থাকে না: ফ্লোটিং বক্স পাসওয়ার্ড সার্ভারে চেক করে, ঠিক হলে START আসে। START চাপলে সার্ভার থেকে file1 নেমে নিজের পাথে বসে, নির্দিষ্ট সেকেন্ড পরে file2 বসে। ওপরে আপলোড করা file1/file2 বদলালে মডিউল আবার বানাতে হয় না।</p>
   <div class="f2">
     <div><span class="lbl">টার্গেট অ্যাপের প্যাকেজ (যেমন com.mhx.ai)</span><input id="aib_pkg" style="width:100%" placeholder="com.mhx.ai" autocomplete="off"></div>
     <div><span class="lbl">মডিউলের নাম</span><input id="aib_mname" maxlength="60" style="width:100%" placeholder="MHX Module"></div>
-    <div><span class="lbl">মডিউলের পাসওয়ার্ড</span><input id="aib_mpw" maxlength="64" style="width:100%" placeholder="কমপক্ষে ৪ অক্ষর" autocomplete="off"></div>
+    <div><span class="lbl">সার্ভারের ঠিকানা (মডিউল এখানে পাসওয়ার্ড চেক করবে)</span><input id="aib_srv" style="width:100%" autocomplete="off"></div>
     <div><span class="lbl">file1 এর কত সেকেন্ড পরে file2</span><input id="aib_delay" type="number" min="0" max="3600" value="15" style="width:100%"></div>
   </div>
   <p class="hint" id="aib_gsum" style="margin-top:10px"></p>
@@ -828,18 +830,18 @@ document.addEventListener('click',async e=>{const c=e.target.closest('[data-fc],
 let AIB=null;
 $('#aib_h1').innerHTML=ic('key')+' লাইসেন্স তৈরি';$('#aib_h2').innerHTML=ic('up')+' ফাইল আপলোড (file1 / file2)';$('#aib_h3').innerHTML=ic('list')+' লাইসেন্স তালিকা';
 $('#aib_mk').innerHTML=ic('plus')+' লাইসেন্স বানান';$('#aib_up').innerHTML=ic('up')+' ফাইল আপলোড করুন';$('#aib_rf').innerHTML=ic('re')+' রিফ্রেশ';$('#aib_fb').innerHTML=ic('file')+' ফাইল বাছুন';
-$('#aib_api').textContent=$('#aib_api').dataset.c=location.origin+'/api/ai/activate';
+$('#aib_api').textContent=$('#aib_api').dataset.c=location.origin+'/api/ai/activate';$('#aib_srv').value=location.origin;
 const _openPgAib=openPg;openPg=function(id){_openPgAib(id);if(id==='aibk')loadAib().catch(toast)};
 async function loadAib(){AIB=await api('ai/get');$('#aib_pre').textContent='/data/adb/modules/…/file.bin';drawModules(await api('panel/cfg'));drawAib()}
 function drawAib(){const kn={admin:'Admin',public:'Public',direct:'Direct'};
  $('#aib_ptbl').innerHTML='<tr><th>স্লট</th><th>ফাইল</th><th>সাইজ</th><th>গন্তব্য</th><th></th></tr>'+(AIB.payloads.map(p=>`<tr><td><b>${esc(p.slot)}</b></td><td>${esc(p.filename)}</td><td>${mb(p.size)}</td><td><small>${esc(p.destination)}</small></td><td><button class="ic d" data-aipd="${p.id}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো ফাইল নেই</td></tr>');
  const now=Date.now()/1000;
- $('#aib_ltbl').innerHTML='<tr><th>লাইসেন্স</th><th>ধরন</th><th>মেয়াদ শেষ</th><th>ফোন</th><th>অবস্থা</th><th></th></tr>'+(AIB.licenses.map(l=>{const dead=l.expires_at&&l.expires_at<now;const st=!l.active?'<span class="bd no">বন্ধ</span>':dead?'<span class="bd mu">মেয়াদ শেষ</span>':'<span class="bd ok">চালু</span>';
-  return `<tr><td><code data-c="${esc(l.code)}" title="কপি">${esc(l.code)}</code></td><td>${kn[l.kind]||esc(l.kind)}</td><td>${l.expires_at?f(l.expires_at):'কখনো না'}</td><td>${bn(l.devices)} / ${l.device_limit==null?'∞':bn(l.device_limit)}</td><td>${st}</td>
-  <td style="white-space:nowrap"><button class="ic" data-c="${esc(l.code)}" title="কপি">${ic('copy')}</button><button class="ic" data-ail="toggle" data-code="${esc(l.code)}" title="${l.active?'বন্ধ করুন':'চালু করুন'}">${ic('shield')}</button><button class="ic" data-ail="reset" data-code="${esc(l.code)}" title="ফোন রিসেট">${ic('re')}</button><button class="ic d" data-ail="del" data-code="${esc(l.code)}" title="মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="6" class="emp">কোনো লাইসেন্স নেই</td></tr>')}
+ $('#aib_ltbl').innerHTML='<tr><th>পাসওয়ার্ড</th><th>নোট</th><th>মেয়াদ শেষ</th><th>ফোন</th><th>অবস্থা</th><th></th></tr>'+(AIB.licenses.map(l=>{const dead=l.expires_at&&l.expires_at<now;const st=!l.active?'<span class="bd no">বন্ধ</span>':dead?'<span class="bd mu">মেয়াদ শেষ</span>':'<span class="bd ok">চালু</span>';
+  return `<tr><td><code data-c="${esc(l.code)}" title="কপি">${esc(l.code)}</code></td><td>${esc(l.note||kn[l.kind]||'')}</td><td>${l.expires_at?f(l.expires_at):'কখনো না'}</td><td>${bn(l.devices)} / ${l.device_limit==null?'∞':bn(l.device_limit)}</td><td>${st}</td>
+  <td style="white-space:nowrap"><button class="ic" data-c="${esc(l.code)}" title="কপি">${ic('copy')}</button><button class="ic" data-ail="edit" data-code="${esc(l.code)}" data-dev="${l.device_limit==null?0:l.device_limit}" data-note="${esc(l.note||'')}" title="ফোন / দিন / নোট বদলান">${ic('user')}</button><button class="ic" data-ail="toggle" data-code="${esc(l.code)}" title="${l.active?'বন্ধ করুন':'চালু করুন'}">${ic('shield')}</button><button class="ic" data-ail="reset" data-code="${esc(l.code)}" title="ফোন রিসেট">${ic('re')}</button><button class="ic d" data-ail="del" data-code="${esc(l.code)}" title="মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="6" class="emp">কোনো লাইসেন্স নেই</td></tr>')}
 $('#aib_rf').onclick=()=>loadAib().then(()=>toast('রিফ্রেশ হয়েছে')).catch(toast);
-$('#aib_mk').onclick=async()=>{try{const j=await api('ai/license',{kind:$('#aib_kind').value,days:+$('#aib_days').value||1});
- const r=$('#aib_res');r.innerHTML=`<div><span>লাইসেন্স</span><code data-c="${esc(j.code)}">${esc(j.code)}</code></div><div><span>মেয়াদ</span><b>${j.days?bn(j.days)+' দিন':'মেয়াদহীন'}</b></div>`;r.classList.add('on');cp(j.code,'লাইসেন্স কপি হয়েছে');loadAib()}catch(e){toast(e)}};
+$('#aib_mk').onclick=async()=>{try{const j=await api('ai/license',{code:$('#aib_code').value.trim(),note:$('#aib_note').value.trim(),devices:+$('#aib_dev').value,days:+$('#aib_days').value});
+ const r=$('#aib_res');r.innerHTML=`<div><span>পাসওয়ার্ড</span><code data-c="${esc(j.code)}">${esc(j.code)}</code></div><div><span>ফোন</span><b>${j.devices?bn(j.devices)+'টি':'আনলিমিটেড'}</b></div><div><span>মেয়াদ</span><b>${j.days?bn(j.days)+' দিন':'মেয়াদহীন'}</b></div>`;r.classList.add('on');cp(j.code,'পাসওয়ার্ড কপি হয়েছে');$('#aib_code').value='';loadAib()}catch(e){toast(e)}};
 $('#aib_file').onchange=e=>{const fl=e.target.files[0];$('#aib_fn').textContent=fl?fl.name+' · '+mb(fl.size):'কোনো ফাইল বাছা হয়নি'};
 $('#aib_up').onclick=async()=>{const fl=$('#aib_file').files[0];if(!fl)return toast('আগে ফাইল বাছুন');const dest=$('#aib_dest').value.trim();if(!dest)return toast('গন্তব্য পাথ লিখুন');
  const b64=s=>{let t='';for(const x of new TextEncoder().encode(s))t+=String.fromCharCode(x);return btoa(t)};
@@ -848,7 +850,7 @@ $('#aib_up').onclick=async()=>{const fl=$('#aib_file').files[0];if(!fl)return to
   $('#aib_lg').textContent='✓ '+j.slot+' ← '+j.name+' → '+j.destination;$('#aib_file').value='';$('#aib_fn').textContent='কোনো ফাইল বাছা হয়নি';toast('ফাইল আপলোড হয়েছে');await loadAib()}
  catch(e){$('#aib_lg').textContent='✗ '+e;toast(e)}$('#aib_up').disabled=false};
 document.addEventListener('click',async e=>{const l=e.target.closest('[data-ail]'),d=e.target.closest('[data-aipd]');
- try{if(l){const c=l.dataset.ail;if(c==='del'&&!confirm('এই লাইসেন্স মুছবেন? যারা এটা দিয়ে ঢুকেছে তারা আর ফাইল নামাতে পারবে না।'))return;if(c==='reset'&&!confirm('এই লাইসেন্সের সব ফোন মুছে ফেলবেন? নতুন ফোনে আবার ব্যবহার করা যাবে।'))return;await api('ai/lic',{code:l.dataset.code,cmd:c});await loadAib();toast('সম্পন্ন')}
+ try{if(l){const c=l.dataset.ail;if(c==='edit'){const dv=prompt('কতটা ফোনে চলবে? (০ = আনলিমিটেড)',l.dataset.dev);if(dv===null)return;const dy=prompt('আজ থেকে আরও কত দিন চলবে? (০ = মেয়াদহীন, ফাঁকা = মেয়াদ বদলাবে না)','');if(dy===null)return;const nt=prompt('নোট',l.dataset.note);if(nt===null)return;const body={code:l.dataset.code,cmd:'edit',devices:+dv,note:nt};if(dy.trim()!=='')body.days=+dy;await api('ai/lic',body);await loadAib();return toast('আপডেট হয়েছে')}if(c==='del'&&!confirm('এই লাইসেন্স মুছবেন? যারা এটা দিয়ে ঢুকেছে তারা আর ফাইল নামাতে পারবে না।'))return;if(c==='reset'&&!confirm('এই লাইসেন্সের সব ফোন মুছে ফেলবেন? নতুন ফোনে আবার ব্যবহার করা যাবে।'))return;await api('ai/lic',{code:l.dataset.code,cmd:c});await loadAib();toast('সম্পন্ন')}
  if(d&&confirm('এই ফাইলটি মুছবেন?')){await api('ai/payload/del',{id:+d.dataset.aipd});await loadAib();toast('মুছে ফেলা হয়েছে')}}catch(x){toast(x)}});
 $('#aib_h4').innerHTML=ic('file')+' মডিউল ZIP — ডাউনলোড লিংক';$('#aib_mfb').innerHTML=ic('file')+' ZIP বাছুন';$('#aib_mup').innerHTML=ic('up')+' মডিউল আপলোড করুন';
 const aibLink=f=>location.origin+'/pf/'+f.id+'/'+encodeURIComponent(f.name);
@@ -870,8 +872,8 @@ const _drawAib0=drawAib;drawAib=function(){_drawAib0();
 $('#aib_lfile').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;$('#aib_lfn').textContent=fl.name+' · '+mb(fl.size);
  try{await sendRaw('ai/loader',fl,{'Content-Type':'application/octet-stream'},p=>{$('#aib_lfn').textContent='আপলোড হচ্ছে… '+p+'%'});toast('Loader APK আপলোড হয়েছে');$('#aib_lfn').textContent='✓ '+fl.name;await loadAib()}catch(x){toast(x)}e.target.value=''};
 $('#aib_gen').onclick=async()=>{$('#aib_gen').disabled=true;try{
- const j=await api('ai/build',{package:$('#aib_pkg').value.trim(),name:$('#aib_mname').value.trim(),password:$('#aib_mpw').value,delay:+$('#aib_delay').value});
+ const j=await api('ai/build',{package:$('#aib_pkg').value.trim(),name:$('#aib_mname').value.trim(),server:$('#aib_srv').value.trim(),delay:+$('#aib_delay').value});
  const url=location.origin+j.path,r=$('#aib_gres');
- r.innerHTML=`<div><span>মডিউল</span><b>${esc(j.name)} · ${mb(j.size)}</b></div><div><span>ডাউনলোড লিংক</span><code data-c="${esc(url)}">${esc(url)}</code></div><div><span>ফাইল</span><b>${j.files}টি${j.loader?'':' · ⚠ Loader APK নেই'}</b></div>`;r.classList.add('on');cp(url,'ডাউনলোড লিংক কপি হয়েছে');await loadAib()}catch(e){toast(e)}$('#aib_gen').disabled=false};
+ r.innerHTML=`<div><span>মডিউল</span><b>${esc(j.name)} · ${mb(j.size)}</b></div><div><span>ডাউনলোড লিংক</span><code data-c="${esc(url)}">${esc(url)}</code></div><div><span>চেক হবে</span><b>${esc(j.server)}${j.loader?'':' · ⚠ Loader APK নেই'}${j.slots.includes('file1')?'':' · ⚠ file1 এখনো আপলোড হয়নি'}</b></div>`;r.classList.add('on');cp(url,'ডাউনলোড লিংক কপি হয়েছে');await loadAib()}catch(e){toast(e)}$('#aib_gen').disabled=false};
 </script>
 </body></html>

@@ -21,21 +21,34 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import android.provider.Settings;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 /**
  * Floating box opened by the module's service.sh when the target app is in front.
- * Step 1: password -> runs  su -c "sh <dir>/mhx_check.sh '<password>'"
- * Step 2: START    -> runs  su -c "sh <dir>/mhx_start.sh '<password>'"  (file1, wait, file2)
- * Extras: "dir" = module folder, "name" = title.
+ * Step 1: password -> POST <server>/api/ai/activate {license, device_id}  (the admin panel decides: phones, days, on/off)
+ * Step 2: START    -> downloads file1, places it (su + <dir>/mhx_place.sh), waits <delay> s, same for file2
+ * Extras: "dir" = module folder, "name" = title, "server" = https://..., "delay" = seconds.
  */
 public class OverlayService extends Service {
     private WindowManager wm;
     private LinearLayout root;
     private WindowManager.LayoutParams lp;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private String dir = "", pass = "";
+    private String dir = "", pass = "", server = "", deviceId = "";
+    private int delay = 15;
+    private JSONArray payloads = new JSONArray();
     private EditText pw;
     private Button action;
     private TextView status;
@@ -48,7 +61,10 @@ public class OverlayService extends Service {
         if (i != null && root == null) {
             dir = i.getStringExtra("dir") == null ? "" : i.getStringExtra("dir");
             String name = i.getStringExtra("name");
-            if (dir.isEmpty()) { stopSelf(); return START_NOT_STICKY; }
+            server = i.getStringExtra("server") == null ? "" : i.getStringExtra("server");
+            delay = i.getIntExtra("delay", 15);
+            deviceId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+            if (dir.isEmpty() || server.isEmpty()) { stopSelf(); return START_NOT_STICKY; }
             build(name == null ? "MHX" : name);
         }
         return START_NOT_STICKY;
@@ -140,67 +156,129 @@ public class OverlayService extends Service {
         if (!unlocked) {
             pass = pw.getText().toString();
             if (pass.isEmpty()) { status.setText("Enter the password"); return; }
-            run("mhx_check.sh", false);
+            run("check", false);
         } else {
-            run("mhx_start.sh", true);
+            run("start", true);
         }
     }
 
     private static String q(String s) { return "'" + s.replace("'", "'\\''") + "'"; }
 
-    private void run(final String script, final boolean start) {
+    private void say(final String t) { ui.post(() -> status.setText(t)); }
+
+    private void run(final String what, final boolean start) {
         busy = true;
         action.setEnabled(false);
-        status.setText(start ? "Starting…" : "Checking…");
+        status.setText(start ? "Starting…" : "Checking password…");
         new Thread(() -> {
-            final StringBuilder all = new StringBuilder();
-            try {
-                Process p = new ProcessBuilder("su", "-c", "sh " + q(dir + "/" + script) + " " + q(pass))
-                        .redirectErrorStream(true).start();
-                BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
-                String line;
-                while ((line = r.readLine()) != null) {
-                    final String l = line.trim();
-                    all.append(l).append('\n');
-                    ui.post(() -> status.setText(pretty(l)));
-                }
-                p.waitFor();
-            } catch (Exception e) {
-                all.append("NO_ROOT");
-            }
-            final String out = all.toString();
+            String result;
+            try { result = start ? doStart() : doUnlock(); } catch (Exception e) { result = "NETWORK: " + e.getMessage(); }
+            final String out = result;
             ui.post(() -> finish(start, out));
         }).start();
     }
 
-    private String pretty(String l) {
-        if (l.startsWith("WAIT")) return "File 1 done. Waiting " + l.substring(4).trim() + " s for file 2…";
-        switch (l) {
-            case "FILE1_START": return "Placing file 1…";
-            case "FILE1_OK": return "File 1 placed";
-            case "FILE2_START": return "Placing file 2…";
-            case "FILE2_OK": return "File 2 placed";
-            case "DONE": return "Done ✓";
-            case "WRONG_PASSWORD": return "Wrong password";
-            default: return l;
+    private HttpURLConnection open(String path) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(server + path).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(60000);
+        return c;
+    }
+
+    private String doUnlock() throws Exception {
+        HttpURLConnection c = open("/api/ai/activate");
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json");
+        JSONObject b = new JSONObject();
+        b.put("license", pass);
+        b.put("device_id", deviceId);
+        try (OutputStream o = c.getOutputStream()) { o.write(b.toString().getBytes("UTF-8")); }
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        StringBuilder sb = new StringBuilder();
+        if (in != null) {
+            BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+            String l;
+            while ((l = r.readLine()) != null) sb.append(l);
+        }
+        JSONObject j = new JSONObject(sb.toString());
+        if (j.optBoolean("ok")) { payloads = j.optJSONArray("payloads"); return "OK"; }
+        return "ERR:" + j.optString("error", "unknown");
+    }
+
+    private JSONObject slot(String name) {
+        for (int i = 0; payloads != null && i < payloads.length(); i++) {
+            JSONObject p = payloads.optJSONObject(i);
+            if (p != null && name.equals(p.optString("slot"))) return p;
+        }
+        return null;
+    }
+
+    /** download one payload with license+phone headers, then place it as root */
+    private boolean fetchAndPlace(JSONObject p, String label) throws Exception {
+        say("Downloading " + label + "…");
+        File tmp = new File(getCacheDir(), "mhx_" + label + ".bin");
+        HttpURLConnection c = open(p.getString("download"));
+        c.setRequestProperty("X-AI-License", pass);
+        c.setRequestProperty("X-AI-Device", deviceId);
+        if (c.getResponseCode() != 200) return false;
+        try (InputStream in = c.getInputStream(); FileOutputStream o = new FileOutputStream(tmp)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+        }
+        tmp.setReadable(true, false);
+        say("Placing " + label + "…");
+        Process pr = new ProcessBuilder("su", "-c", "sh " + q(dir + "/mhx_place.sh") + " " + q(tmp.getAbsolutePath())
+                + " " + q(p.getString("destination"))).redirectErrorStream(true).start();
+        BufferedReader r = new BufferedReader(new InputStreamReader(pr.getInputStream()));
+        StringBuilder sb = new StringBuilder();
+        String l;
+        while ((l = r.readLine()) != null) sb.append(l);
+        pr.waitFor();
+        tmp.delete();
+        return sb.toString().contains("PLACED");
+    }
+
+    private String doStart() throws Exception {
+        JSONObject f1 = slot("file1"), f2 = slot("file2");
+        if (f1 == null) return "FAIL: no file1 on the server";
+        if (!fetchAndPlace(f1, "file1")) return "FAIL: file1 (root / path / download)";
+        say("File 1 placed ✓");
+        if (f2 != null) {
+            for (int s = delay; s > 0; s--) { say("File 1 placed ✓  —  file 2 in " + s + " s"); Thread.sleep(1000); }
+            if (!fetchAndPlace(f2, "file2")) return "FAIL: file2 (root / path / download)";
+        }
+        return "DONE";
+    }
+
+    private String pretty(String err) {
+        switch (err) {
+            case "invalid_license": return "Wrong password";
+            case "expired": return "This password has expired";
+            case "device_limit": return "Phone limit reached for this password";
+            case "too_many_tries": return "Too many tries, wait a few minutes";
+            case "missing_fields": return "Enter the password";
+            default: return err;
         }
     }
 
     private void finish(boolean start, String out) {
         busy = false;
         action.setEnabled(true);
-        if (out.contains("WRONG_PASSWORD")) { status.setText("Wrong password"); return; }
-        if (out.contains("NO_ROOT")) { status.setText("Root not granted"); return; }
+        if (out.startsWith("ERR:")) { status.setText(pretty(out.substring(4))); return; }
+        if (out.startsWith("NETWORK")) { status.setText("No internet / server not reachable"); return; }
         if (!start) {
-            if (out.contains("OK")) {
+            if (out.equals("OK")) {
                 unlocked = true;
                 pw.setVisibility(View.GONE);
                 action.setText("START");
                 status.setText("Unlocked. Tap START.");
-            } else status.setText("Check failed");
+            } else status.setText(out);
         } else {
-            if (out.contains("FAIL")) status.setText("Failed: " + out.trim());
-            else if (out.contains("DONE")) { action.setText("START again"); status.setText("Done ✓"); }
+            if (out.equals("DONE")) { action.setText("START again"); status.setText("Done ✓"); }
+            else status.setText(out);
         }
     }
 
