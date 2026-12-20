@@ -21,7 +21,7 @@ MHX AI BACKEND  (MHX_AI_Starter_Project-এর server/app.py এখন মডি
   /api/admin/ai/upload (raw body)  /api/admin/ai/payload/del
 
 নিরাপত্তা
-  * গন্তব্য পাথ অবশ্যই /data/user/0/com.mhx.ai/ এর ভেতরে হতে হবে ( .. দিয়ে বাইরে যাওয়া আটকানো )
+  * গন্তব্য পাথ: যেকোনো রুট পাথ (/ দিয়ে শুরু); .. ও কন্ট্রোল ক্যারেক্টার বন্ধ
   * একই স্লটে নতুন ফাইল দিলে পুরনোটা মুছে যায়
   * ভুল লাইসেন্স ১০ মিনিটে ২০ বার দিলে IP সাময়িক বন্ধ (429)
   * সর্বোচ্চ ফাইল সাইজ: env AI_PAYLOAD_MAX_MB (ডিফল্ট ৫০)
@@ -29,3 +29,18 @@ MHX AI BACKEND  (MHX_AI_Starter_Project-এর server/app.py এখন মডি
 Railway/Deploy: আগের মতোই server.py (+ requirements.txt) আপলোড করুন। ai_payloads ফোল্ডার ও data.json
 রিডিপ্লয়ে মুছে যেতে পারে, তাই Railway-তে Volume লাগিয়ে রাখুন।
 অ্যাপ (Android) সাইডের কাজ ai_starter/android/README.md-তে আছে।
+
+
+MODULE GENERATOR (নতুন)
+=======================
+অ্যাডমিন: /admin -> MHX AI Backend -> "নতুন মডিউল জেনারেটর"
+  1) ওপরের কার্ডে file1 (ও file2) আপলোড করুন, প্রতিটার রুট গন্তব্য পাথ দিন
+  2) টার্গেট অ্যাপের প্যাকেজ (যেমন com.mhx.ai), মডিউলের নাম, পাসওয়ার্ড, সেকেন্ড (ডিফল্ট ১৫) দিন
+  3) "মডিউল জেনারেট করুন" -> ফ্ল্যাশযোগ্য ZIP + ডাউনলোড লিংক (MHX PANEL -> Magisk MODULE Manager তালিকাতেও আসে)
+ZIP-এর ভেতরে: META-INF, module.prop, customize.sh, service.sh, mhx.conf, mhx_check.sh, mhx_start.sh,
+  files/file1, files/file2, loader.apk (ফ্লোটিং বক্স)
+কাজের ধারা: ফোন চালু -> service.sh টার্গেট অ্যাপ সামনে এলে ফ্লোটিং বক্স খোলে -> পাসওয়ার্ড -> START ->
+  file1 বসে -> N সেকেন্ড পরে file2 বসে (ফোল্ডার না থাকলে তৈরি হয়, মালিক/SELinux মিলিয়ে দেয়)
+ফ্লোটিং বক্স = loader/ ফোল্ডারের MHX Loader অ্যাপ (আলাদা Gradle প্রজেক্ট, অন্য অ্যাপে হাত দেয়নি)
+  বিল্ড: GitHub Actions -> "Build MHX Loader" -> artifact MHX-Loader-apk -> অ্যাডমিন পেজে "MHX Loader APK" এ একবার আপলোড
+সীমাবদ্ধতা: পাসওয়ার্ড মডিউলের ভেতরে হ্যাশ হয়ে থাকে (অফলাইন গেট); ফাইলগুলোও ZIP-এ থাকে, তাই রুট ইউজার চাইলে ZIP খুলে ফাইল পেতে পারে।

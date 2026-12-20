@@ -188,16 +188,34 @@ code{color:#7a3b00}
   <div class="res" id="aib_res"></div>
   <p class="hint" style="margin-top:12px">অ্যাপ যে লিংকে লাইসেন্স দিয়ে অ্যাক্টিভেট করবে: <code id="aib_api" data-c=""></code></p>
 </div>
-<div class="card"><h2 id="aib_h2"></h2><p class="hint">দুটি স্লট: <b>file1</b> ও <b>file2</b>। একই স্লটে নতুন ফাইল দিলে পুরনোটা মুছে নতুনটা বসবে। গন্তব্য পাথ অবশ্যই <code id="aib_pre"></code> এর ভেতরে হতে হবে। অ্যাপ অ্যাক্টিভেশনের পর ফাইলটি নামিয়ে নিজেই ওই পাথে বসাবে।</p>
+<div class="card"><h2 id="aib_h2"></h2><p class="hint">দুটি স্লট: <b>file1</b> ও <b>file2</b>। একই স্লটে নতুন ফাইল দিলে পুরনোটা মুছে নতুনটা বসবে। গন্তব্য হিসেবে <b>যেকোনো রুট পাথ</b> দিতে পারবেন (যেমন <code id="aib_pre"></code>)। অ্যাপ অ্যাক্টিভেশনের পর ফাইলটি নামিয়ে Root দিয়ে ওই পাথে বসাবে। ভুল পাথ দিলে ডিভাইসের ক্ষতি হতে পারে, তাই সাবধানে দিন।</p>
   <div class="f2">
     <div><span class="lbl">স্লট</span><select id="aib_slot" style="width:100%"><option>file1</option><option>file2</option></select></div>
     <div><span class="lbl">ফাইল</span><div class="file"><label class="btn gh sm" for="aib_file" id="aib_fb"></label><input id="aib_file" type="file"><span class="fn" id="aib_fn">কোনো ফাইল বাছা হয়নি</span></div></div>
   </div>
-  <span class="lbl">গন্তব্য পাথ (শেষে / দিলে ফাইলের নাম নিজে বসবে)</span><input id="aib_dest" style="width:100%" placeholder="/data/user/0/com.mhx.ai/files/example.bin" autocomplete="off">
+  <span class="lbl">গন্তব্য পাথ (শেষে / দিলে ফাইলের নাম নিজে বসবে)</span><input id="aib_dest" style="width:100%" placeholder="/data/adb/modules/mymodule/file.bin  অথবা  /sdcard/Download/" autocomplete="off">
   <div style="margin-top:14px"><button class="btn g" id="aib_up"></button></div>
   <div class="pb" id="aib_pbar"><i></i></div><div class="lg" id="aib_lg"></div>
   <div class="tbl" style="margin-top:14px"><table id="aib_ptbl" style="min-width:560px"></table></div>
 </div>
+<div class="card vip"><h2 id="aib_g1"></h2><p class="hint">ওপরে file1 (ও চাইলে file2) আপলোড করে গন্তব্য পাথ দেওয়ার পর এখানে অ্যাপের নাম আর পাসওয়ার্ড দিয়ে <b>জেনারেট</b> চাপুন। আপনি একটা ফ্ল্যাশযোগ্য মডিউল ZIP পাবেন (Magisk / KernelSU / APatch)। টার্গেট অ্যাপ খুললে ফ্লোটিং বক্সে আগে পাসওয়ার্ড চাইবে, সঠিক হলে START আসবে। START চাপলে file1 বসবে, নির্দিষ্ট সেকেন্ড পরে file2 বসবে।</p>
+  <div class="f2">
+    <div><span class="lbl">টার্গেট অ্যাপের প্যাকেজ (যেমন com.mhx.ai)</span><input id="aib_pkg" style="width:100%" placeholder="com.mhx.ai" autocomplete="off"></div>
+    <div><span class="lbl">মডিউলের নাম</span><input id="aib_mname" maxlength="60" style="width:100%" placeholder="MHX Module"></div>
+    <div><span class="lbl">মডিউলের পাসওয়ার্ড</span><input id="aib_mpw" maxlength="64" style="width:100%" placeholder="কমপক্ষে ৪ অক্ষর" autocomplete="off"></div>
+    <div><span class="lbl">file1 এর কত সেকেন্ড পরে file2</span><input id="aib_delay" type="number" min="0" max="3600" value="15" style="width:100%"></div>
+  </div>
+  <p class="hint" id="aib_gsum" style="margin-top:10px"></p>
+  <div style="margin-top:6px"><span class="lbl">MHX Loader APK (ফ্লোটিং বক্স) <small id="aib_lst" style="color:var(--ok)"></small></span>
+   <div class="file"><label class="btn gh sm" for="aib_lfile" id="aib_lfb"></label><input id="aib_lfile" type="file" accept=".apk,application/vnd.android.package-archive"><span class="fn" id="aib_lfn">একবার আপলোড করলেই হবে — সব মডিউলে ঢুকে যাবে</span></div></div>
+  <div class="row" style="margin-top:14px"><button class="btn g" id="aib_gen"></button></div>
+  <div class="res" id="aib_gres"></div>
+</div>
+<div class="card vip"><h2 id="aib_h4"></h2><p class="hint">আপনার পুরো MHX মডিউলের ZIP এখানে আপলোড করুন (অথবা MHX PANEL পেজেও একই তালিকা)। আপলোড শেষে নিচে ডাউনলোড লিংক আসবে, কপি করে যে কাউকে দিতে পারবেন।</p>
+  <div class="file"><label class="btn gh sm" for="aib_mfile" id="aib_mfb"></label><input id="aib_mfile" type="file" accept=".zip,application/zip"><span class="fn" id="aib_mfn">কোনো ZIP বাছা হয়নি</span></div>
+  <div style="margin-top:14px"><button class="btn g" id="aib_mup"></button></div>
+  <div class="pb" id="aib_mpbar"><i></i></div><div class="lg" id="aib_mlg"></div>
+  <div class="tbl" style="margin-top:14px"><table id="aib_mtbl" style="min-width:520px"></table></div></div>
 <div class="card"><div class="hd"><h2 id="aib_h3"></h2><button class="btn gh sm" id="aib_rf"></button></div>
   <div class="tbl"><table id="aib_ltbl" style="min-width:640px"></table></div></div>
 </section><section class="pg" id="pg-apk-ai" data-t="MHX AI APK" data-s="শুধু AI অ্যাপ-এর আপডেট" hidden><div class="card"><h2 id="h5-ai"></h2><p class="hint">এই পেজ <b>শুধু AI অ্যাপ-এর</b> জন্য। এখানে APK দিলে অন্য দুই অ্যাপের আপডেটে কোনো প্রভাব পড়বে না। পুরাতন ভার্সনের ইউজাররা অ্যাপে ঢুকলেই "আপডেট অ্যাভেলেবেল" ও "আপডেট নাও" বাটন দেখবে। <br><span id="alat-ai" style="color:var(--ok);font-weight:600"></span></p>
@@ -812,7 +830,7 @@ $('#aib_h1').innerHTML=ic('key')+' লাইসেন্স তৈরি';$('#ai
 $('#aib_mk').innerHTML=ic('plus')+' লাইসেন্স বানান';$('#aib_up').innerHTML=ic('up')+' ফাইল আপলোড করুন';$('#aib_rf').innerHTML=ic('re')+' রিফ্রেশ';$('#aib_fb').innerHTML=ic('file')+' ফাইল বাছুন';
 $('#aib_api').textContent=$('#aib_api').dataset.c=location.origin+'/api/ai/activate';
 const _openPgAib=openPg;openPg=function(id){_openPgAib(id);if(id==='aibk')loadAib().catch(toast)};
-async function loadAib(){AIB=await api('ai/get');$('#aib_pre').textContent=AIB.prefix;if(!$('#aib_dest').value)$('#aib_dest').value=AIB.prefix+'files/';drawAib()}
+async function loadAib(){AIB=await api('ai/get');$('#aib_pre').textContent='/data/adb/modules/…/file.bin';drawModules(await api('panel/cfg'));drawAib()}
 function drawAib(){const kn={admin:'Admin',public:'Public',direct:'Direct'};
  $('#aib_ptbl').innerHTML='<tr><th>স্লট</th><th>ফাইল</th><th>সাইজ</th><th>গন্তব্য</th><th></th></tr>'+(AIB.payloads.map(p=>`<tr><td><b>${esc(p.slot)}</b></td><td>${esc(p.filename)}</td><td>${mb(p.size)}</td><td><small>${esc(p.destination)}</small></td><td><button class="ic d" data-aipd="${p.id}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো ফাইল নেই</td></tr>');
  const now=Date.now()/1000;
@@ -832,5 +850,28 @@ $('#aib_up').onclick=async()=>{const fl=$('#aib_file').files[0];if(!fl)return to
 document.addEventListener('click',async e=>{const l=e.target.closest('[data-ail]'),d=e.target.closest('[data-aipd]');
  try{if(l){const c=l.dataset.ail;if(c==='del'&&!confirm('এই লাইসেন্স মুছবেন? যারা এটা দিয়ে ঢুকেছে তারা আর ফাইল নামাতে পারবে না।'))return;if(c==='reset'&&!confirm('এই লাইসেন্সের সব ফোন মুছে ফেলবেন? নতুন ফোনে আবার ব্যবহার করা যাবে।'))return;await api('ai/lic',{code:l.dataset.code,cmd:c});await loadAib();toast('সম্পন্ন')}
  if(d&&confirm('এই ফাইলটি মুছবেন?')){await api('ai/payload/del',{id:+d.dataset.aipd});await loadAib();toast('মুছে ফেলা হয়েছে')}}catch(x){toast(x)}});
+$('#aib_h4').innerHTML=ic('file')+' মডিউল ZIP — ডাউনলোড লিংক';$('#aib_mfb').innerHTML=ic('file')+' ZIP বাছুন';$('#aib_mup').innerHTML=ic('up')+' মডিউল আপলোড করুন';
+const aibLink=f=>location.origin+'/pf/'+f.id+'/'+encodeURIComponent(f.name);
+function drawModules(c){const M=(c.files||[]).filter(f=>f.category==='module');
+ $('#aib_mtbl').innerHTML='<tr><th>ফাইল</th><th>সাইজ</th><th>ডাউনলোড লিংক</th><th></th></tr>'+(M.map(f=>`<tr><td><b>${esc(f.name)}</b></td><td>${mb(f.size)}</td><td><code data-c="${esc(aibLink(f))}" title="কপি" style="font-size:11px">${esc(aibLink(f))}</code></td><td style="white-space:nowrap"><button class="ic" data-c="${esc(aibLink(f))}" title="লিংক কপি">${ic('copy')}</button><button class="ic d" data-aimx="${esc(f.id)}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="4" class="emp">এখনো কোনো মডিউল ZIP নেই</td></tr>')}
+$('#aib_mfile').onchange=e=>{const fl=e.target.files[0];$('#aib_mfn').textContent=fl?fl.name+' · '+mb(fl.size):'কোনো ZIP বাছা হয়নি'};
+$('#aib_mup').onclick=async()=>{const fl=$('#aib_mfile').files[0];if(!fl)return toast('আগে ZIP বাছুন');if(!fl.name.toLowerCase().endsWith('.zip'))return toast('শুধু .zip দিন');
+ const b64=s=>{let t='';for(const x of new TextEncoder().encode(s))t+=String.fromCharCode(x);return btoa(t)};
+ $('#aib_mup').disabled=true;bar('#aib_mpbar',1);$('#aib_mlg').textContent='আপলোড হচ্ছে…';
+ try{const j=await sendRaw('panel/upload',fl,{'X-Filename-B64':b64(fl.name),'X-File-Category':'module','Content-Type':'application/octet-stream'},p=>{bar('#aib_mpbar',p);$('#aib_mlg').textContent='আপলোড হচ্ছে… '+p+'%'});
+  $('#aib_mlg').textContent='✓ আপলোড হয়েছে: '+(j.name||fl.name);if(j.path)cp(location.origin+j.path,'ডাউনলোড লিংক কপি হয়েছে');$('#aib_mfile').value='';$('#aib_mfn').textContent='কোনো ZIP বাছা হয়নি';await loadAib()}
+ catch(e){$('#aib_mlg').textContent='✗ '+e;toast(e)}$('#aib_mup').disabled=false};
+document.addEventListener('click',async e=>{const x=e.target.closest('[data-aimx]');if(!x||!confirm('এই মডিউল ফাইল মুছবেন? লিংকটি আর কাজ করবে না।'))return;try{await api('panel/file/del',{id:x.dataset.aimx});await loadAib();toast('মুছে ফেলা হয়েছে')}catch(y){toast(y)}});
+$('#aib_g1').innerHTML=ic('plus')+' নতুন মডিউল জেনারেটর';$('#aib_gen').innerHTML=ic('plus')+' মডিউল জেনারেট করুন';$('#aib_lfb').innerHTML=ic('file')+' Loader APK বাছুন';
+const _drawAib0=drawAib;drawAib=function(){_drawAib0();
+ const P=AIB.payloads,p1=P.find(x=>x.slot==='file1'),p2=P.find(x=>x.slot==='file2');
+ $('#aib_gsum').innerHTML='file1: '+(p1?'<b>'+esc(p1.destination)+'</b>':'<span style="color:var(--no)">এখনো নেই</span>')+'<br>file2: '+(p2?'<b>'+esc(p2.destination)+'</b>':'নেই (ঐচ্ছিক)');
+ $('#aib_lst').textContent=AIB.loader?'✓ আপলোড আছে ('+mb(AIB.loader)+')':'⚠ এখনো আপলোড করা হয়নি — এটা ছাড়া ফ্লোটিং বক্স আসবে না'};
+$('#aib_lfile').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;$('#aib_lfn').textContent=fl.name+' · '+mb(fl.size);
+ try{await sendRaw('ai/loader',fl,{'Content-Type':'application/octet-stream'},p=>{$('#aib_lfn').textContent='আপলোড হচ্ছে… '+p+'%'});toast('Loader APK আপলোড হয়েছে');$('#aib_lfn').textContent='✓ '+fl.name;await loadAib()}catch(x){toast(x)}e.target.value=''};
+$('#aib_gen').onclick=async()=>{$('#aib_gen').disabled=true;try{
+ const j=await api('ai/build',{package:$('#aib_pkg').value.trim(),name:$('#aib_mname').value.trim(),password:$('#aib_mpw').value,delay:+$('#aib_delay').value});
+ const url=location.origin+j.path,r=$('#aib_gres');
+ r.innerHTML=`<div><span>মডিউল</span><b>${esc(j.name)} · ${mb(j.size)}</b></div><div><span>ডাউনলোড লিংক</span><code data-c="${esc(url)}">${esc(url)}</code></div><div><span>ফাইল</span><b>${j.files}টি${j.loader?'':' · ⚠ Loader APK নেই'}</b></div>`;r.classList.add('on');cp(url,'ডাউনলোড লিংক কপি হয়েছে');await loadAib()}catch(e){toast(e)}$('#aib_gen').disabled=false};
 </script>
 </body></html>
