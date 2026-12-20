@@ -62,3 +62,12 @@ Termux/টার্মিনালে:  su -c sh /data/adb/modules/mhx_<প্�
 Loader-এর শেষ এরর (/data/data/com.mhx.loader/files/last_error.txt) এবং লগ (/data/local/tmp/mhx_service.log)।
 * Loader এখন সব বিল্ডে একই সাইনিং কী (app/mhx.keystore) ব্যবহার করে; আগের ভিন্ন-কী ইনস্টল থাকলে মডিউল সেটা মুছে নতুনটা বসায়।
 * টার্গেট অ্যাপ ধরা এখন প্যাকেজ নাম যেকোনোভাবে মিললেই (স্ল্যাশ ছাড়াও) এবং দ্বিতীয় উপায়ে (activity dump) যাচাই করে।
+
+ফাইল রুট পাথে না বসার সমাধান + অটো রুট পারমিশন
+================================================
+* Loader এখন ফাইল বসাতে MHX PANEL অ্যাপের হুবহু RootUtil ব্যবহার করে (loader/.../RootUtil.java):
+  চারটা su মোড (সাধারণ / --mount-master / -M / nsenter) চেষ্টা করে, temp ফাইল লিখে mv করে (মালিক, পারমিশন, SELinux মিলিয়ে),
+  সাইজ + বাইট মিলিয়ে যাচাই করে; না হলে সরাসরি overwrite, dd, মুছে cp এবং /sdcard এর জন্য /data/media/0 পাথ চেষ্টা করে।
+* ব্যর্থ হলে কারণ /data/data/com.mhx.loader/files/last_error.txt এ লেখা থাকে (mhx_debug.sh সেটা দেখায়)।
+* মডিউল ফ্ল্যাশের সময় ও প্রতি বুটে Loader অ্যাপকে Magisk-এর policies টেবিলে রুট অনুমতি দেওয়া হয় (কোনো পপআপ ছাড়া)।
+  KernelSU / APatch হলে এটা অটো হয় না: প্রথমবার START চাপলে ম্যানেজারের পপআপে একবার Allow দিন।

@@ -4057,7 +4057,18 @@ install_loader() {
   rm -f /data/local/tmp/mhx_loader.apk
   pm path "$LOADER" >/dev/null 2>&1 && echo "$mark" > "$MODDIR/.loader_mark"
 }
+grant_root() {  # give the MHX Loader app root automatically (Magisk and its forks; no popup)
+  uid="$(pm list packages -U "$LOADER" 2>/dev/null | sed -n "s/^package:$LOADER uid:\\([0-9]*\\).*/\\1/p" | head -n1)"
+  [ -n "$uid" ] || return 1
+  for mg in magisk /data/adb/magisk/magisk /debug_ramdisk/magisk /sbin/magisk /data/adb/ksu/bin/magisk; do
+    if command -v "$mg" >/dev/null 2>&1 || [ -x "$mg" ]; then
+      "$mg" --sqlite "REPLACE INTO policies (uid,policy,until,logging,notification) VALUES($uid,2,0,1,0);" >/dev/null 2>&1 && return 0
+    fi
+  done
+  return 2
+}
 install_loader
+grant_root; log "root policy for Loader: exit $? (0 = granted automatically; 2 = not Magisk -> allow it once in your root manager)"
 appops set "$LOADER" SYSTEM_ALERT_WINDOW allow 2>/dev/null
 pm grant "$LOADER" android.permission.POST_NOTIFICATIONS 2>/dev/null
 
@@ -4109,6 +4120,7 @@ echo "== loader app =="
 pm path "$LOADER" || echo "NOT INSTALLED  (service.sh installs it ~10 s after boot; see log below)"
 dumpsys package "$LOADER" 2>/dev/null | grep -m2 -E "versionName|versionCode"
 echo "== overlay permission =="; appops get "$LOADER" SYSTEM_ALERT_WINDOW
+echo "== loader uid / root policy (Magisk) =="; pm list packages -U "$LOADER" 2>/dev/null; magisk --sqlite "SELECT uid,policy FROM policies;" 2>/dev/null || echo "(not Magisk / no policy table)"
 echo "== service.sh running? =="; ps -A 2>/dev/null | grep -c "[s]ervice.sh"
 echo "== what the phone says is in front =="; dumpsys window 2>/dev/null | grep -E "mFocusedApp|mCurrentFocus"
 echo "== showing the box now =="
@@ -4128,6 +4140,18 @@ if [ -f "$MODPATH/loader.apk" ]; then
     pm install -r /data/local/tmp/mhx_loader.apk >/dev/null 2>&1 || ui_print "  (will retry at next boot)"
   fi
   rm -f /data/local/tmp/mhx_loader.apk
+  LOADER=com.mhx.loader
+grant_root() {  # give the MHX Loader app root automatically (Magisk and its forks; no popup)
+  uid="$(pm list packages -U "$LOADER" 2>/dev/null | sed -n "s/^package:$LOADER uid:\\([0-9]*\\).*/\\1/p" | head -n1)"
+  [ -n "$uid" ] || return 1
+  for mg in magisk /data/adb/magisk/magisk /debug_ramdisk/magisk /sbin/magisk /data/adb/ksu/bin/magisk; do
+    if command -v "$mg" >/dev/null 2>&1 || [ -x "$mg" ]; then
+      "$mg" --sqlite "REPLACE INTO policies (uid,policy,until,logging,notification) VALUES($uid,2,0,1,0);" >/dev/null 2>&1 && return 0
+    fi
+  done
+  return 2
+}
+  if grant_root; then ui_print "- Root permission given to MHX Loader automatically"; else ui_print "- Root: allow MHX Loader once in your root manager (first START)"; fi
 else
   ui_print "! No MHX Loader APK inside: the floating box will not appear"
 fi

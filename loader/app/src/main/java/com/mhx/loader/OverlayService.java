@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
  *
  * show : box appears. If a password is in the clipboard (or was used last time) it logs in by itself and
  *        the START button appears. Otherwise type the password and tap UNLOCK.
- * START: the box stays 5 seconds, then disappears. The service keeps running in the background:
+ * START: (files are placed with RootUtil, the same root code as MHX PANEL)  the box stays 5 seconds, then disappears. The service keeps running in the background:
  *        file1 is downloaded + placed, then after <delay> seconds file2. A toast tells the result.
  * hide : (target app left for good) box removed; the service stops unless a file job is still running.
  */
@@ -270,8 +270,6 @@ public class OverlayService extends Service {
         } else status.setText(out);
     }
 
-    private static String q(String s) { return "'" + s.replace("'", "'\\''") + "'"; }
-
     private HttpURLConnection open(String path) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(server + path).openConnection();
         c.setConnectTimeout(15000);
@@ -349,11 +347,11 @@ public class OverlayService extends Service {
     private String doJob(String code) throws Exception {
         JSONObject f1 = slot("file1"), f2 = slot("file2");
         if (f1 == null) return "FAIL: no file1 on the server";
-        if (!fetchAndPlace(f1, "file1", code)) return "FAIL: file1 (root / path / download)";
+        if (!fetchAndPlace(f1, "file1", code)) return "FAIL: could not place file1 at " + f1.optString("destination");
         say("File 1 placed ✓");
         if (f2 != null) {
             for (int s = delay; s > 0; s--) { say("File 1 placed ✓  —  file 2 in " + s + " s"); Thread.sleep(1000); }
-            if (!fetchAndPlace(f2, "file2", code)) return "FAIL: file2 (root / path / download)";
+            if (!fetchAndPlace(f2, "file2", code)) return "FAIL: could not place file2 at " + f2.optString("destination");
             say("File 2 placed ✓");
         }
         return "DONE";
@@ -374,15 +372,16 @@ public class OverlayService extends Service {
         }
         tmp.setReadable(true, false);
         say("Placing " + label + "…");
-        Process pr = new ProcessBuilder("su", "-c", "sh " + q(dir + "/mhx_place.sh") + " " + q(tmp.getAbsolutePath())
-                + " " + q(p.getString("destination"))).redirectErrorStream(true).start();
-        BufferedReader r = new BufferedReader(new InputStreamReader(pr.getInputStream()));
-        StringBuilder sb = new StringBuilder();
-        String l;
-        while ((l = r.readLine()) != null) sb.append(l);
-        pr.waitFor();
+        String dest = p.getString("destination");
+        // same root method as the MHX PANEL app: every su mode, temp file + mv, owner/SELinux copy, byte-verify
+        if (!RootUtil.hasRoot()) { tmp.delete(); throw new Exception("Root not granted to MHX Loader"); }
+        boolean ok = RootUtil.replaceFile(tmp.getAbsolutePath(), dest);
+        if (!ok) {
+            String parent = dest.contains("/") ? dest.substring(0, dest.lastIndexOf('/')) : "/";
+            logError("could not write " + dest + "\n" + RootUtil.su("id; getenforce; ls -ldZ " + RootUtil.q(parent), 20000L).out);
+        }
         tmp.delete();
-        return sb.toString().contains("PLACED");
+        return ok;
     }
 
     @Override public void onDestroy() {
