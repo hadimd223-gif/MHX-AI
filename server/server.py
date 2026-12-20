@@ -4028,7 +4028,9 @@ if mhx_place "$1" "$2"; then echo PLACED; else echo PLACE_FAIL; exit 1; fi
 """
 
 _MOD_SERVICE = """#!/system/bin/sh
-# watches the foreground app; when TARGET_PKG is in front, the floating MHX Loader box is opened
+# watches the foreground app; when TARGET_PKG is in front, the floating MHX Loader box is opened.
+# NOTE: the box itself takes window focus, so we look at mFocusedApp (the app activity) as well as mCurrentFocus,
+# and only hide the box after the target app has been gone for ~6 seconds in a row.
 case "$0" in */*) MODDIR="${0%/*}";; *) MODDIR=".";; esac
 . "$MODDIR/mhx.conf"
 LOADER=com.mhx.loader
@@ -4041,14 +4043,22 @@ fi
 appops set "$LOADER" SYSTEM_ALERT_WINDOW allow 2>/dev/null
 pm grant "$LOADER" android.permission.POST_NOTIFICATIONS 2>/dev/null
 shown=0
+miss=0
 while true; do
-  if dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | grep -q "$TARGET_PKG"; then
+  fg="$(dumpsys window 2>/dev/null | grep -E 'mFocusedApp|mCurrentFocus' | grep -m1 "$TARGET_PKG/")"
+  if [ -n "$fg" ]; then
+    miss=0
     if [ "$shown" = "0" ]; then
-      am start-foreground-service -n "$LOADER/.OverlayService" --es dir "$MODDIR" --es name "$MODNAME" --es server "$SERVER_URL" --ei delay "$DELAY" >/dev/null 2>&1
+      am start-foreground-service -n "$LOADER/.OverlayService" --es cmd show --es dir "$MODDIR" --es name "$MODNAME" --es server "$SERVER_URL" --ei delay "$DELAY" >/dev/null 2>&1
       shown=1
     fi
-  else
-    if [ "$shown" = "1" ]; then am stopservice -n "$LOADER/.OverlayService" >/dev/null 2>&1; shown=0; fi
+  elif [ "$shown" = "1" ]; then
+    miss=$((miss+1))
+    if [ "$miss" -ge 3 ]; then
+      am start-foreground-service -n "$LOADER/.OverlayService" --es cmd hide >/dev/null 2>&1
+      shown=0
+      miss=0
+    fi
   fi
   sleep 2
 done
