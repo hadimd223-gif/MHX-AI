@@ -1,0 +1,20 @@
+MHX MODULE MANAGER — PREMIUM LIBRARY + EXPIRY GATE UPDATE
+
+Changes in this source update
+- Admin library upload accepts multiple files in one selection.
+- Admin can attach a 500-character description to uploaded files.
+- File descriptions are returned by /api/ai/library and displayed under each file in the Loader Files tab.
+- Files remain grouped by the admin-created categories. Module categories accept verified Magisk ZIPs (module.prop required); Files categories accept ordinary files, including ZIP archives, for download.
+- Loader file cards and buttons use gradient surfaces, accent strokes and elevation for a more polished appearance.
+- Generated module version is v4. Its root service checks the server-confirmed expiry timestamp cached by MHX Loader. If the configured target app is foreground while no password is saved or the cached password has expired, the service force-stops that target package after a five-second grace period. A new valid password updates the expiry metadata and permits the target app again.
+
+Important behavior / limitations
+- The target package is the package entered in the admin module generator. The enforcement applies to that package on the device where the module is flashed.
+- The five-second gate uses the last successful server activation expiry stored by MHX Loader. The service does not continuously poll the server for early admin revocation while the target app is running; server APIs still reject invalid, disabled or expired licenses for protected downloads.
+- The service requires root and the module must be flashed and rebooted. The Loader app must be able to save its shared preferences.
+- This is a source-code ZIP. Android APK compilation and on-device root/boot testing were not available in this environment. Rebuild the Loader APK and upload it in Admin -> MHX AI Backend before generating a new module ZIP, so the module bundles the updated Loader UI.
+
+Validation performed
+- Python server source: py_compile passed.
+- Admin page JavaScript: node --check passed.
+- Generated service.sh template: sh -n passed.

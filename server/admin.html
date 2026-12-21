@@ -212,13 +212,14 @@ code{color:#7a3b00}
   <div class="tbl" style="margin-top:12px"><table id="aib_ctbl" style="min-width:420px"></table></div>
   <div class="f2" style="margin-top:14px">
     <div><span class="lbl">ক্যাটাগরি</span><select id="aib_lcat" style="width:100%"></select></div>
-    <div><span class="lbl">ফাইল</span><div class="file"><label class="btn gh sm" for="aib_lfile2" id="aib_lfb2"></label><input id="aib_lfile2" type="file"><span class="fn" id="aib_lfn2">কোনো ফাইল বাছা হয়নি</span></div></div>
+    <div><span class="lbl">ফাইল</span><div class="file"><label class="btn gh sm" for="aib_lfile2" id="aib_lfb2"></label><input id="aib_lfile2" type="file" multiple><span class="fn" id="aib_lfn2">কোনো ফাইল বাছা হয়নি</span></div></div>
   </div>
+  <div style="margin-top:12px"><span class="lbl">ফাইলের কাজ / বিবরণ (ইউজাররা Files ট্যাবে দেখবে)</span><textarea id="aib_ldesc" maxlength="500" rows="3" style="width:100%;resize:vertical" placeholder="এই ফাইলটি কী কাজ করে, কীভাবে ব্যবহার করতে হবে…"></textarea></div>
   <div style="margin-top:12px"><button class="btn g" id="aib_lup"></button></div>
   <div class="pb" id="aib_lpbar"><i></i></div><div class="lg" id="aib_llg"></div>
   <div class="tbl" style="margin-top:14px"><table id="aib_lftbl" style="min-width:520px"></table></div>
 </div>
-<div class="card vip"><h2 id="aib_g1"></h2><p class="hint">টার্গেট অ্যাপ আর সেকেন্ড দিয়ে <b>জেনারেট</b> চাপুন। একটা ফ্ল্যাশযোগ্য মডিউল ZIP পাবেন (Magisk / KernelSU / APatch)। মডিউলের ভেতরে কোনো ফাইল বা পাসওয়ার্ড থাকে না: ফ্লোটিং বক্স পাসওয়ার্ড সার্ভারে চেক করে, ঠিক হলে START আসে। START চাপলে সার্ভার থেকে file1 নেমে নিজের পাথে বসে, নির্দিষ্ট সেকেন্ড পরে file2 বসে। ওপরে আপলোড করা file1/file2 বদলালে মডিউল আবার বানাতে হয় না।</p>
+<div class="card vip"><h2 id="aib_g1"></h2><p class="hint">টার্গেট অ্যাপের প্যাকেজ আর সেকেন্ড দিয়ে <b>জেনারেট</b> চাপুন। ফ্ল্যাশযোগ্য ZIP পাবেন (Magisk / KernelSU / APatch)। টার্গেট অ্যাপ খোলার সময় লাইসেন্স না থাকলে বা মেয়াদ শেষ হলে ৫ সেকেন্ডের গ্রেস পিরিয়ড শেষে অ্যাপটি বন্ধ হবে; নতুন বৈধ পাসওয়ার্ড দিলে আবার ব্যবহার করা যাবে। ফাইল লাইব্রেরি আলাদাভাবে Files ট্যাবে দেখাবে।</p>
   <div class="f2">
     <div><span class="lbl">টার্গেট অ্যাপের প্যাকেজ (যেমন com.mhx.ai)</span><input id="aib_pkg" style="width:100%" placeholder="com.mhx.ai" autocomplete="off"></div>
     <div><span class="lbl">মডিউলের নাম</span><input id="aib_mname" maxlength="60" style="width:100%" placeholder="MHX Module"></div>
@@ -903,14 +904,15 @@ async function loadLib(){LIB=await api('ai/lib/get');$('#aib_tg').value=LIB.tele
 function drawLib(){const kn={module:'Module (ZIP ফ্ল্যাশ)',file:'Files'};
  $('#aib_ctbl').innerHTML='<tr><th>ক্যাটাগরি</th><th>ধরন</th><th>ফাইল</th><th></th></tr>'+(LIB.cats.map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${kn[c.kind]||c.kind}</td><td>${LIB.files.filter(x=>x.cat===c.id).length}</td><td><button class="ic d" data-aicd="${c.id}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="4" class="emp">এখনো কোনো ক্যাটাগরি নেই</td></tr>');
  const keep=$('#aib_lcat').value;$('#aib_lcat').innerHTML=LIB.cats.map(c=>`<option value="${c.id}">${esc(c.name)} — ${kn[c.kind]||c.kind}</option>`).join('');if(keep)$('#aib_lcat').value=keep;
- $('#aib_lftbl').innerHTML='<tr><th>ফাইল</th><th>ক্যাটাগরি</th><th>সাইজ</th><th></th></tr>'+(LIB.files.map(x=>{const c=LIB.cats.find(k=>k.id===x.cat);return `<tr><td><b>${esc(x.name)}</b></td><td>${esc(c?c.name:'?')}</td><td>${mb(x.size)}</td><td><button class="ic d" data-aifd="${esc(x.id)}" title="মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="4" class="emp">এখনো কোনো ফাইল নেই</td></tr>')}
+ $('#aib_lftbl').innerHTML='<tr><th>ফাইল / বিবরণ</th><th>ক্যাটাগরি</th><th>সাইজ</th><th></th></tr>'+(LIB.files.map(x=>{const c=LIB.cats.find(k=>k.id===x.cat);return `<tr><td><b>${esc(x.name)}</b><div class="hint">${esc(x.description||'বিবরণ দেওয়া হয়নি')}</div></td><td>${esc(c?c.name:'?')}</td><td>${mb(x.size)}</td><td><button class="ic d" data-aifd="${esc(x.id)}" title="মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="4" class="emp">এখনো কোনো ফাইল নেই</td></tr>')}
 $('#aib_cadd').onclick=async()=>{try{await api('ai/lib/cat',{name:$('#aib_cn').value.trim(),kind:$('#aib_ck').value});$('#aib_cn').value='';await loadLib();toast('ক্যাটাগরি যোগ হয়েছে')}catch(e){toast(e)}};
 $('#aib_lfile2').onchange=e=>{const fl=e.target.files[0];$('#aib_lfn2').textContent=fl?fl.name+' · '+mb(fl.size):'কোনো ফাইল বাছা হয়নি'};
-$('#aib_lup').onclick=async()=>{const fl=$('#aib_lfile2').files[0];if(!$('#aib_lcat').value)return toast('আগে ক্যাটাগরি বানান');if(!fl)return toast('আগে ফাইল বাছুন');
+$('#aib_lup').onclick=async()=>{const files=[...$('#aib_lfile2').files];if(!$('#aib_lcat').value)return toast('আগে ক্যাটাগরি বানান');if(!files.length)return toast('আগে ফাইল বাছুন');
  const b64=s=>{let t='';for(const x of new TextEncoder().encode(s))t+=String.fromCharCode(x);return btoa(t)};
- $('#aib_lup').disabled=true;bar('#aib_lpbar',1);$('#aib_llg').textContent='আপলোড হচ্ছে…';
- try{const j=await sendRaw('ai/lib/upload',fl,{'X-Cat-Id':$('#aib_lcat').value,'X-Filename-B64':b64(fl.name),'Content-Type':'application/octet-stream'},p=>{bar('#aib_lpbar',p);$('#aib_llg').textContent='আপলোড হচ্ছে… '+p+'%'});
-  $('#aib_llg').textContent='✓ '+j.name+' · '+mb(j.size);$('#aib_lfile2').value='';$('#aib_lfn2').textContent='কোনো ফাইল বাছা হয়নি';await loadLib();toast('আপলোড হয়েছে')}
+ $('#aib_lup').disabled=true;bar('#aib_lpbar',1);let done=0;
+ try{for(const fl of files){$('#aib_llg').textContent='আপলোড হচ্ছে: '+fl.name+' ('+(done+1)+'/'+files.length+')';
+  const j=await sendRaw('ai/lib/upload',fl,{'X-Cat-Id':$('#aib_lcat').value,'X-Filename-B64':b64(fl.name),'X-Description-B64':b64($('#aib_ldesc').value.trim()),'Content-Type':'application/octet-stream'},p=>{bar('#aib_lpbar',Math.round((done+p/100)/files.length*100));});done++;}
+  $('#aib_llg').textContent='✓ '+done+'টি ফাইল আপলোড হয়েছে';$('#aib_lfile2').value='';$('#aib_lfn2').textContent='কোনো ফাইল বাছা হয়নি';$('#aib_ldesc').value='';await loadLib();toast('আপলোড হয়েছে')}
  catch(e){$('#aib_llg').textContent='✗ '+e;toast(e)}$('#aib_lup').disabled=false};
 $('#aib_tgsave').onclick=async()=>{try{const j=await api('ai/settings',{telegram:$('#aib_tg').value.trim()});$('#aib_tg').value=j.telegram||'';toast('টেলিগ্রাম লিংক সেভ হয়েছে')}catch(e){toast(e)}};
 let FND=[];

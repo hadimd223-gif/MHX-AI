@@ -3909,7 +3909,8 @@ def ai_library():
         legacy.sort(key=lambda x: x["name"].lower())
         cats.append({"id": "0", "name": "Modules", "kind": "module", "files": legacy})
     for c in a["lib"]["cats"]:
-        rows = [{"id": f["id"], "name": f["name"], "size": f.get("size", 0), "sha256": f.get("sha256", ""),
+        rows = [{"id": f["id"], "name": f["name"], "description": f.get("description", ""),
+                 "size": f.get("size", 0), "sha256": f.get("sha256", ""),
                  "download": "/api/ai/lib/%s" % f["id"]}
                 for f in a["lib"]["files"] if f.get("cat") == c["id"]]
         rows.sort(key=lambda x: x["name"].lower())
@@ -4011,8 +4012,10 @@ def a_ai_lib_upload():
     try:
         cid = int(request.headers.get("X-Cat-Id", ""))
         fname = _pfname(base64.b64decode(request.headers.get("X-Filename-B64", ""), validate=True).decode("utf-8"))
+        description = base64.b64decode(request.headers.get("X-Description-B64", ""), validate=True).decode("utf-8") if request.headers.get("X-Description-B64") else ""
+        description = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", description).strip()[:500]
     except (ValueError, UnicodeDecodeError):
-        return err("ক্যাটাগরি বা ফাইলের নাম পড়া যায়নি")
+        return err("ক্যাটাগরি, ফাইলের নাম বা বিবরণ পড়া যায়নি")
     with lock:
         cat = next((c for c in ai_state(load())["lib"]["cats"] if c["id"] == cid), None)
     if not cat:
@@ -4054,8 +4057,8 @@ def a_ai_lib_upload():
         # same name in the same category = replace
         old = [x["id"] for x in a["lib"]["files"] if x.get("cat") == cid and x["name"] == fname]
         a["lib"]["files"] = [x for x in a["lib"]["files"] if x["id"] not in old]
-        a["lib"]["files"].append({"id": fid, "cat": cid, "name": fname, "size": size, "sha256": h.hexdigest(),
-                                  "created": time.time()})
+        a["lib"]["files"].append({"id": fid, "cat": cid, "name": fname, "description": description,
+                                  "size": size, "sha256": h.hexdigest(), "created": time.time()})
         save(db)
     for o in old:
         _ai_lib_rm(o)
@@ -4426,6 +4429,19 @@ grant_root; log "root policy for Loader: exit $? (0 = granted automatically; 2 =
 appops set "$LOADER" SYSTEM_ALERT_WINDOW allow 2>/dev/null
 pm grant "$LOADER" android.permission.POST_NOTIFICATIONS 2>/dev/null
 
+# The Loader stores the last server-confirmed password expiry in its private preferences.
+# Root reads only the expiry metadata; no password is printed to logs.
+PREF=/data/user/0/$LOADER/shared_prefs/mhx.xml
+license_ok() {
+  [ -r "$PREF" ] || return 1
+  grep -q '<string name="pw">[^<][^<]*</string>' "$PREF" 2>/dev/null || return 1
+  exp="$(sed -n 's/.*<long name="exp" value="\\([0-9][0-9]*\\)".*/\\1/p' "$PREF" | head -n1)"
+  case "$exp" in ''|*[!0-9]*) return 1;; esac
+  [ "$exp" = "0" ] && return 0
+  now="$(date +%s)"
+  [ "$now" -lt "$exp" ]
+}
+
 is_fg() {
   l="$(dumpsys window 2>/dev/null | grep -E 'mFocusedApp|mCurrentFocus' | grep -m1 "$TARGET_PKG")"
   [ -n "$l" ] && { FGWHY="$l"; return 0; }
@@ -4440,10 +4456,25 @@ shown=0
 miss=0
 tries=0
 poll=0
+locked_since=0
 while true; do
   poll=$((poll+1))
   if is_fg; then
     miss=0
+    if license_ok; then
+      locked_since=0
+    else
+      now="$(date +%s)"
+      [ "$locked_since" = "0" ] && locked_since="$now"
+      if [ "$((now-locked_since))" -ge 5 ]; then
+        log "license missing/expired -> force-stop target after 5-second grace"
+        am force-stop "$TARGET_PKG" >/dev/null 2>&1
+        shown=0
+        miss=0
+        sleep 1
+        continue
+      fi
+    fi
     if [ "$shown" = "0" ] && [ "$tries" -lt 6 ]; then
       out="$(am start-foreground-service -n "$LOADER/.OverlayService" --es cmd show --es dir "$MODDIR" --es name "$MODNAME" --es server "$SERVER_URL" --ei delay "$DELAY" 2>&1)"
       log "target in front ($FGWHY) -> show box: $out"
@@ -4459,8 +4490,9 @@ while true; do
     fi
   else
     tries=0
+    locked_since=0
   fi
-  sleep 2
+  sleep 1
 done
 """
 
@@ -4530,8 +4562,8 @@ def ai_build_module(pkg, name, delay, server):
     mid = "mhx_" + re.sub(r"[^a-z0-9]", "_", pkg.lower())
     conf = "\n".join(["MODNAME=" + _shq(name), "TARGET_PKG=" + _shq(pkg), "SERVER_URL=" + _shq(server),
                       "DELAY=" + str(int(delay)), ""])
-    prop = "\n".join(["id=" + mid, "name=" + name, "version=v3", "versionCode=" + str(int(time.time())),
-                      "author=MHX", "description=Open = password once, auto login + START for %s (file1 -> %ss -> file2) + module list" % (pkg, int(delay)), ""])
+    prop = "\n".join(["id=" + mid, "name=" + name, "version=v4", "versionCode=" + str(int(time.time())),
+                      "author=MHX", "description=Password gated %s; expired or missing password closes target after 5s; file1 -> %ss -> file2 + library" % (pkg, int(delay)), ""])
     buf = io.BytesIO()
     with _zipfile.ZipFile(buf, "w", _zipfile.ZIP_DEFLATED) as z:
         def add(path, data, mode=0o644):

@@ -134,9 +134,10 @@ public class MainActivity extends Activity {
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
     private GradientDrawable box(int color, int radius) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{color, Color.rgb(28, 39, 61), Color.rgb(15, 22, 38)});
         g.setCornerRadius(dp(radius));
+        g.setStroke(dp(1), Color.argb(150, 255, 122, 0));
         return g;
     }
 
@@ -145,7 +146,11 @@ public class MainActivity extends Activity {
         b.setText(t);
         b.setAllCaps(true);
         b.setTextColor(Color.WHITE);
-        b.setBackground(box(ORANGE, 12));
+        GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.rgb(255, 122, 0), Color.rgb(255, 174, 64), Color.rgb(255, 92, 0)});
+        glow.setCornerRadius(dp(12));
+        glow.setStroke(dp(1), Color.rgb(255, 207, 130));
+        b.setBackground(glow);
         b.setOnClickListener(l);
         return b;
     }
@@ -412,6 +417,7 @@ public class MainActivity extends Activity {
             TextView chip = tv(c.optString("name"), 14, i == selCat ? Color.WHITE : MUTED);
             chip.setPadding(dp(16), dp(8), dp(16), dp(8));
             chip.setBackground(box(i == selCat ? ORANGE : CARD, 20));
+            chip.setElevation(dp(i == selCat ? 5 : 2));
             LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
             cp.rightMargin = dp(8);
             chip.setOnClickListener(v -> { selCat = idx; drawCats(); });
@@ -420,8 +426,8 @@ public class MainActivity extends Activity {
         JSONObject cat = cats.optJSONObject(selCat);
         JSONArray files = cat.optJSONArray("files");
         boolean isModule = "module".equals(cat.optString("kind"));
-        TextView note = tv(isModule ? "Tap DOWNLOAD & FLASH. Reboot after flashing to activate."
-                : "Tap DOWNLOAD. Files are saved in Download / MHX Panel.", 12, MUTED);
+        TextView note = tv(isModule ? "DOWNLOAD & FLASH  •  Reboot after flashing to activate."
+                : "DOWNLOAD  •  Saved in Download / MHX Panel.", 12, MUTED);
         note.setPadding(0, dp(10), 0, 0);
         fileList.addView(note);
         if (files == null || files.length() == 0) { fileList.addView(tv("Empty.", 13, DIM)); return; }
@@ -434,12 +440,19 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(dp(14), dp(12), dp(14), dp(12));
         row.setBackground(box(CARD, 14));
+        row.setElevation(dp(5));
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
         rp.topMargin = dp(8);
         fileList.addView(row, rp);
         String fname = m.optString("name", "file");
         row.addView(tv(isModule ? fname.replaceAll("(?i)\\.zip$", "") : fname, 16, TEXT));
         row.addView(tv(String.format(Locale.US, "%.1f MB", m.optLong("size") / 1048576.0), 12, MUTED));
+        String description = m.optString("description", "").trim();
+        if (!description.isEmpty()) {
+            TextView detail = tv(description, 13, Color.parseColor("#D6E3F5"));
+            detail.setPadding(0, dp(7), 0, dp(8));
+            row.addView(detail);
+        }
         final TextView st = tv("", 12, MUTED);
         final Button go = btn(isModule ? "Download & flash" : "Download", null);
         row.addView(go);
