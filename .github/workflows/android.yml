@@ -19,7 +19,7 @@ jobs:
           echo "Building version $V"
           echo "v$V" > VERSION.txt
           IFS=. read -r A B C <<< "$V"; CODE=$(( ${A:-0}*1000000 + ${B:-0}*1000 + ${C:-0} ))
-          for f in app/build.gradle glory/build.gradle keyboard/build.gradle voice/build.gradle panel/build.gradle panel/build.gradle; do
+          for f in app/build.gradle glory/build.gradle keyboard/build.gradle voice/build.gradle panel/build.gradle checker/build.gradle; do
             sed -i -E "s/versionCode [0-9]+/versionCode $CODE/; s/versionName \"[^\"]*\"/versionName \"$V\"/" "$f"
           done
           grep -n "versionCode\|versionName" app/build.gradle glory/build.gradle keyboard/build.gradle voice/build.gradle panel/build.gradle
@@ -51,3 +51,7 @@ jobs:
         with:
           name: MHX-PANEL-apk
           path: panel/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MHX-Checker-apk
+          path: checker/build/outputs/apk/debug/*.apk
