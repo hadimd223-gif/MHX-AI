@@ -24,7 +24,7 @@ public class Watch extends Service {
     }
     private static List<String> exec(String script, String... cmd) {
         try {
-            Process p = new ProcessBuilder(cmd).redirectError(new File("/dev/null")).start();
+            java.lang.Process p = new ProcessBuilder(cmd).redirectError(new File("/dev/null")).start();
             try (Writer w = new OutputStreamWriter(p.getOutputStream())) { w.write(script + "\necho __END__\nexit\n"); }
             List<String> out = new ArrayList<>();
             boolean done = false;
