@@ -3676,6 +3676,11 @@ def ai_state(db):
     a = db.setdefault("ai", {})
     a.setdefault("licenses", {})
     a.setdefault("payloads", [])
+    lib = a.setdefault("lib", {})
+    lib.setdefault("cats", [])
+    lib.setdefault("files", [])
+    lib.setdefault("next_cat", 1)
+    a.setdefault("settings", {}).setdefault("telegram", "")
     return a
 
 
@@ -3691,6 +3696,21 @@ def ai_fail():
     if len(_AI_FAILS) > 5000:
         _AI_FAILS.clear()
     _AI_FAILS.setdefault(client_ip(), []).append(time.time())
+
+
+def ai_ensure_pin(a, lic, device):
+    """Support PIN: one 6-digit number per (password, phone). The admin finds the password / phone / expiry with it."""
+    pins = lic.setdefault("pins", {})
+    if device in pins:
+        return pins[device]
+    used = {p for l in a["licenses"].values() for p in (l.get("pins") or {}).values()}
+    pin = "%06d" % secrets.randbelow(10 ** 6)
+    for _ in range(500):
+        if pin not in used:
+            break
+        pin = "%06d" % secrets.randbelow(10 ** 6)
+    pins[device] = pin
+    return pin
 
 
 def ai_auth(a, code, device, register=False):
@@ -3709,6 +3729,7 @@ def ai_auth(a, code, device, register=False):
         if lim is not None and len(devs) >= lim:
             return None, "device_limit"
         devs[device] = now
+    ai_ensure_pin(a, lic, device)
     return lic, None
 
 
@@ -3751,7 +3772,9 @@ def ai_activate():
             return jsonify(ok=False, error=e), 403
         save(db)
         payloads = [ai_payload_view(p) for p in sorted(a["payloads"], key=lambda x: x.get("id", 0), reverse=True)]
-        return jsonify(ok=True, license_type=lic["kind"], expires_at=lic.get("expires_at"), payloads=payloads)
+        return jsonify(ok=True, license_type=lic["kind"], expires_at=lic.get("expires_at"), payloads=payloads,
+                       support_pin=(lic.get("pins") or {}).get(device, ""), hardware_id=device,
+                       telegram=a["settings"].get("telegram", ""))
 
 
 @app.get("/api/ai/payload/<int:pid>")
@@ -3776,6 +3799,327 @@ def ai_get_payload(pid):
         return err("not found", 404)
     return send_file(path, mimetype="application/octet-stream", as_attachment=True, download_name=p["filename"],
                      max_age=0)
+
+
+@app.post("/api/ai/modules")
+def ai_modules():
+    """MHX Loader: list the Magisk module ZIPs the admin uploaded (admin page -> module manager). Needs a valid licence + phone."""
+    d = request.json or {}
+    code = str(d.get("license", "")).strip().upper()
+    device = str(d.get("device_id", "")).strip()
+    if not code or not device or len(device) > 200:
+        return jsonify(ok=False, error="missing_fields"), 400
+    if ai_throttled():
+        return jsonify(ok=False, error="too_many_tries"), 429
+    with lock:
+        db = load()
+        a = ai_state(db)
+        lic, e = ai_auth(a, code, device, register=True)
+        if e:
+            ai_fail()
+            return jsonify(ok=False, error=e), 403
+        save(db)
+    rows = []
+    for f in pcfg_load().get("files", []):
+        if f.get("category") != "module" or f.get("kind") == "loader":
+            continue
+        fid = re.sub(r"[^a-f0-9]", "", str(f.get("id", "")))
+        path = os.path.join(PFILES_DIR, fid)
+        if not fid or not os.path.isfile(path):
+            continue
+        h = hashlib.sha256()
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        rows.append({"id": fid, "name": f.get("name", "module.zip"), "size": os.path.getsize(path),
+                     "sha256": h.hexdigest(), "download": "/api/ai/module/%s" % fid})
+    rows.sort(key=lambda x: x["name"].lower())
+    return jsonify(ok=True, modules=rows, expires_at=lic.get("expires_at"))
+
+
+@app.get("/api/ai/module/<fid>")
+def ai_module_get(fid):
+    """Download one module ZIP. Headers X-AI-License + X-AI-Device (same as the file payloads)."""
+    code = request.headers.get("X-AI-License", "").strip().upper()
+    device = request.headers.get("X-AI-Device", "").strip()
+    if not code or not device:
+        return err("license required", 401)
+    if ai_throttled():
+        return err("too many tries", 429)
+    with lock:
+        a = ai_state(load())
+        lic, e = ai_auth(a, code, device)
+    if e:
+        ai_fail()
+        return err(e, 403)
+    fid = re.sub(r"[^a-f0-9]", "", fid)
+    row = next((x for x in pcfg_load().get("files", []) if x["id"] == fid and x.get("category") == "module"
+                and x.get("kind") != "loader"), None)
+    path = os.path.join(PFILES_DIR, fid)
+    if not row or not os.path.isfile(path):
+        return err("not found", 404)
+    return send_file(path, mimetype="application/octet-stream", as_attachment=True, download_name=row["name"], max_age=0)
+
+
+def _ai_phone_auth():
+    """JSON body {license, device_id} -> (a, lic, device, None) or (None, None, None, error response)."""
+    d = request.json or {}
+    code = str(d.get("license", "")).strip().upper()
+    device = str(d.get("device_id", "")).strip()
+    if not code or not device or len(device) > 200:
+        return None, None, None, (jsonify(ok=False, error="missing_fields"), 400)
+    if ai_throttled():
+        return None, None, None, (jsonify(ok=False, error="too_many_tries"), 429)
+    with lock:
+        db = load()
+        a = ai_state(db)
+        lic, e = ai_auth(a, code, device, register=True)
+        if e:
+            ai_fail()
+            return None, None, None, (jsonify(ok=False, error=e), 403)
+        save(db)
+        return a, lic, device, None
+
+
+AI_LIB_DIR = os.path.join(AI_DIR, "lib")
+
+
+@app.post("/api/ai/library")
+def ai_library():
+    """MHX Loader Files tab: categories (module ZIPs / plain files) + support pin + telegram link."""
+    a, lic, device, bad = _ai_phone_auth()
+    if bad:
+        return bad
+    cats = []
+    legacy = []   # ZIPs uploaded earlier in the admin module manager = built-in "Modules" category
+    for f in pcfg_load().get("files", []):
+        if f.get("category") != "module" or f.get("kind") == "loader":
+            continue
+        fid = re.sub(r"[^a-f0-9]", "", str(f.get("id", "")))
+        path = os.path.join(PFILES_DIR, fid)
+        if not fid or not os.path.isfile(path):
+            continue
+        h = hashlib.sha256()
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        legacy.append({"id": fid, "name": f.get("name", "module.zip"), "size": os.path.getsize(path),
+                       "sha256": h.hexdigest(), "download": "/api/ai/module/%s" % fid})
+    if legacy:
+        legacy.sort(key=lambda x: x["name"].lower())
+        cats.append({"id": "0", "name": "Modules", "kind": "module", "files": legacy})
+    for c in a["lib"]["cats"]:
+        rows = [{"id": f["id"], "name": f["name"], "size": f.get("size", 0), "sha256": f.get("sha256", ""),
+                 "download": "/api/ai/lib/%s" % f["id"]}
+                for f in a["lib"]["files"] if f.get("cat") == c["id"]]
+        rows.sort(key=lambda x: x["name"].lower())
+        cats.append({"id": str(c["id"]), "name": c["name"], "kind": c.get("kind", "file"), "files": rows})
+    return jsonify(ok=True, categories=cats, telegram=a["settings"].get("telegram", ""),
+                   support_pin=(lic.get("pins") or {}).get(device, ""), expires_at=lic.get("expires_at"))
+
+
+@app.get("/api/ai/lib/<fid>")
+def ai_lib_get(fid):
+    code = request.headers.get("X-AI-License", "").strip().upper()
+    device = request.headers.get("X-AI-Device", "").strip()
+    if not code or not device:
+        return err("license required", 401)
+    if ai_throttled():
+        return err("too many tries", 429)
+    with lock:
+        a = ai_state(load())
+        lic, e = ai_auth(a, code, device)
+        fid = re.sub(r"[^a-f0-9]", "", fid)
+        row = next((x for x in a["lib"]["files"] if x["id"] == fid), None)
+    if e:
+        ai_fail()
+        return err(e, 403)
+    path = os.path.join(AI_LIB_DIR, fid)
+    if not row or not os.path.isfile(path):
+        return err("not found", 404)
+    return send_file(path, mimetype="application/octet-stream", as_attachment=True, download_name=row["name"], max_age=0)
+
+
+# ---------- admin: library, telegram, support-pin finder ----------
+@app.post("/api/admin/ai/lib/get")
+def a_ai_lib_get():
+    bad = _padmin()
+    if bad:
+        return bad
+    with lock:
+        a = ai_state(load())
+        return jsonify(ok=True, cats=a["lib"]["cats"], files=sorted(a["lib"]["files"], key=lambda x: x.get("created", 0), reverse=True),
+                       telegram=a["settings"].get("telegram", ""))
+
+
+@app.post("/api/admin/ai/lib/cat")
+def a_ai_lib_cat():
+    bad = _padmin()
+    if bad:
+        return bad
+    j = request.json or {}
+    name = re.sub(r"[\r\n]", " ", str(j.get("name", "")).strip())[:40]
+    kind = j.get("kind", "file")
+    if not name:
+        return err("ক্যাটাগরির নাম দিন")
+    if kind not in ("module", "file"):
+        return err("ধরন module অথবা file হতে হবে")
+    with lock:
+        db = load()
+        a = ai_state(db)
+        row = next((c for c in a["lib"]["cats"] if c["id"] == j.get("id")), None) if j.get("id") else None
+        if row is None:
+            row = {"id": a["lib"]["next_cat"], "kind": kind}
+            a["lib"]["next_cat"] += 1
+            a["lib"]["cats"].append(row)
+        row["name"] = name
+        save(db)
+    return jsonify(ok=True, id=row["id"])
+
+
+def _ai_lib_rm(fid):
+    try:
+        os.remove(os.path.join(AI_LIB_DIR, fid))
+    except OSError:
+        pass
+
+
+@app.post("/api/admin/ai/lib/cat/del")
+def a_ai_lib_cat_del():
+    bad = _padmin()
+    if bad:
+        return bad
+    cid = (request.json or {}).get("id")
+    with lock:
+        db = load()
+        a = ai_state(db)
+        gone = [f["id"] for f in a["lib"]["files"] if f.get("cat") == cid]
+        a["lib"]["files"] = [f for f in a["lib"]["files"] if f.get("cat") != cid]
+        a["lib"]["cats"] = [c for c in a["lib"]["cats"] if c["id"] != cid]
+        save(db)
+    for fid in gone:
+        _ai_lib_rm(fid)
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/ai/lib/upload")
+def a_ai_lib_upload():
+    """Raw body = file bytes. Headers: X-Cat-Id, X-Filename-B64. Module categories accept only a real module ZIP."""
+    bad = _padmin()
+    if bad:
+        return bad
+    try:
+        cid = int(request.headers.get("X-Cat-Id", ""))
+        fname = _pfname(base64.b64decode(request.headers.get("X-Filename-B64", ""), validate=True).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return err("ক্যাটাগরি বা ফাইলের নাম পড়া যায়নি")
+    with lock:
+        cat = next((c for c in ai_state(load())["lib"]["cats"] if c["id"] == cid), None)
+    if not cat:
+        return err("ক্যাটাগরি পাওয়া যায়নি")
+    if cat.get("kind") == "module" and not fname.lower().endswith(".zip"):
+        return err("মডিউল ক্যাটাগরিতে শুধু .zip ফাইল চলবে")
+    os.makedirs(AI_LIB_DIR, exist_ok=True)
+    fid = secrets.token_hex(16)
+    path = os.path.join(AI_LIB_DIR, fid)
+    size = 0
+    h = hashlib.sha256()
+    try:
+        with open(path, "wb") as f:
+            while True:
+                chunk = request.stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > PFILE_MAX:
+                    raise ValueError("ফাইল অনেক বড় (সর্বোচ্চ %d MB)" % (PFILE_MAX // 1048576))
+                h.update(chunk)
+                f.write(chunk)
+        if size == 0:
+            raise ValueError("ফাইল ফাঁকা")
+        if cat.get("kind") == "module":
+            try:
+                with _zipfile.ZipFile(path) as z:
+                    if "module.prop" not in z.namelist():
+                        raise ValueError("এটা মডিউল ZIP নয় (ভেতরে module.prop নেই)")
+            except _zipfile.BadZipFile:
+                raise ValueError("ফাইলটি বৈধ ZIP নয়")
+    except ValueError as e:
+        _ai_lib_rm(fid)
+        return err(str(e))
+    old = []
+    with lock:
+        db = load()
+        a = ai_state(db)
+        # same name in the same category = replace
+        old = [x["id"] for x in a["lib"]["files"] if x.get("cat") == cid and x["name"] == fname]
+        a["lib"]["files"] = [x for x in a["lib"]["files"] if x["id"] not in old]
+        a["lib"]["files"].append({"id": fid, "cat": cid, "name": fname, "size": size, "sha256": h.hexdigest(),
+                                  "created": time.time()})
+        save(db)
+    for o in old:
+        _ai_lib_rm(o)
+    return jsonify(ok=True, id=fid, name=fname, size=size)
+
+
+@app.post("/api/admin/ai/lib/file/del")
+def a_ai_lib_file_del():
+    bad = _padmin()
+    if bad:
+        return bad
+    fid = re.sub(r"[^a-f0-9]", "", str((request.json or {}).get("id", "")))
+    with lock:
+        db = load()
+        a = ai_state(db)
+        a["lib"]["files"] = [x for x in a["lib"]["files"] if x["id"] != fid]
+        save(db)
+    _ai_lib_rm(fid)
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/ai/settings")
+def a_ai_settings():
+    """telegram = the link the Contact / Extend Validity buttons open (https://t.me/yourname, or just @yourname)."""
+    bad = _padmin()
+    if bad:
+        return bad
+    t = str((request.json or {}).get("telegram", "")).strip()
+    if t.startswith("@"):
+        t = "https://t.me/" + t[1:]
+    if t and not re.fullmatch(r"(https://(t\.me|telegram\.me)/[A-Za-z0-9_+/\-]{3,120}|tg://[A-Za-z0-9_=?&.\-]{3,120})", t):
+        return err("টেলিগ্রাম লিংক ঠিক নয় (যেমন https://t.me/yourname)")
+    with lock:
+        db = load()
+        ai_state(db)["settings"]["telegram"] = t
+        save(db)
+    return jsonify(ok=True, telegram=t)
+
+
+@app.post("/api/admin/ai/find")
+def a_ai_find():
+    """Find by support pin, hardware id, password or note (part of it is enough)."""
+    bad = _padmin()
+    if bad:
+        return bad
+    q = str((request.json or {}).get("q", "")).strip()
+    if len(q) < 2:
+        return err("কমপক্ষে ২ অক্ষর লিখুন")
+    ql = q.lower()
+    out = []
+    with lock:
+        a = ai_state(load())
+        for code, l in a["licenses"].items():
+            pins = l.get("pins") or {}
+            devs = l.get("devices") or {}
+            hit = ql in code.lower() or ql in str(l.get("note", "")).lower() \
+                or any(ql == p or ql in d.lower() for d, p in pins.items()) or any(ql in d.lower() for d in devs)
+            if not hit:
+                continue
+            ids = list(devs.keys()) + [d for d in pins if d not in devs]
+            out.append({"code": code, "kind": l.get("kind"), "note": l.get("note", ""), "active": bool(l.get("active", True)),
+                        "expires_at": l.get("expires_at"),
+                        "devices": [{"id": d, "pin": pins.get(d, ""), "seen": devs.get(d)} for d in ids]})
+    return jsonify(ok=True, results=out[:50])
 
 
 @app.get("/api/ai/health")
@@ -3882,6 +4226,16 @@ def a_ai_lic_cmd():
                 return err("সংখ্যা ঠিক নয়")
             if "note" in d:
                 l["note"] = re.sub(r"[\r\n]", " ", str(d["note"]))[:80]
+        elif cmd == "extend":
+            try:
+                nd = int(float(d.get("days")))
+            except (TypeError, ValueError):
+                return err("সংখ্যা ঠিক নয়")
+            if not 1 <= nd <= 36500:
+                return err("দিন ১ থেকে ৩৬৫০০ এর মধ্যে দিন")
+            if l.get("expires_at") is None:
+                return err("এই পাসওয়ার্ডের মেয়াদ নেই (মেয়াদহীন), বাড়ানোর দরকার নেই")
+            l["expires_at"] = int(max(time.time(), l["expires_at"]) + nd * 86400)
         elif cmd == "del":
             a["licenses"].pop(code, None)
         else:
@@ -4110,6 +4464,14 @@ while true; do
 done
 """
 
+_MOD_ACTION = """#!/system/bin/sh
+# Magisk / KernelSU "Action" button: opens the MHX Loader page (name + password + modules)
+case "$0" in */*) MODDIR="${0%/*}";; *) MODDIR=".";; esac
+. "$MODDIR/mhx.conf"
+am start -n com.mhx.loader/.MainActivity --es dir "$MODDIR" --es name "$MODNAME" --es server "$SERVER_URL" --es pkg "$TARGET_PKG" --ei delay "$DELAY" >/dev/null 2>&1 \
+  && echo "MHX Loader opened" || echo "Open the MHX Loader app from your app drawer"
+"""
+
 _MOD_DEBUG = """#!/system/bin/sh
 # Run as root, e.g. in Termux:  su -c sh /data/adb/modules/<module id>/mhx_debug.sh
 case "$0" in */*) MODDIR="${0%/*}";; *) MODDIR=".";; esac
@@ -4131,7 +4493,7 @@ echo "== service log (last 25 lines) =="; tail -n 25 /data/local/tmp/mhx_service
 
 _MOD_CUSTOMIZE = """ui_print "- MHX module: $(grep_prop name $MODPATH/module.prop)"
 set_perm_recursive "$MODPATH" 0 0 0755 0644
-for f in service.sh common.sh mhx_place.sh mhx_debug.sh; do set_perm "$MODPATH/$f" 0 0 0755; done
+for f in service.sh action.sh common.sh mhx_place.sh mhx_debug.sh; do set_perm "$MODPATH/$f" 0 0 0755; done
 if [ -f "$MODPATH/loader.apk" ]; then
   ui_print "- Installing MHX Loader (floating box)"
   cp -f "$MODPATH/loader.apk" /data/local/tmp/mhx_loader.apk
@@ -4168,8 +4530,8 @@ def ai_build_module(pkg, name, delay, server):
     mid = "mhx_" + re.sub(r"[^a-z0-9]", "_", pkg.lower())
     conf = "\n".join(["MODNAME=" + _shq(name), "TARGET_PKG=" + _shq(pkg), "SERVER_URL=" + _shq(server),
                       "DELAY=" + str(int(delay)), ""])
-    prop = "\n".join(["id=" + mid, "name=" + name, "version=v2", "versionCode=" + str(int(time.time())),
-                      "author=MHX", "description=Online password + START for %s (file1 -> %ss -> file2)" % (pkg, int(delay)), ""])
+    prop = "\n".join(["id=" + mid, "name=" + name, "version=v3", "versionCode=" + str(int(time.time())),
+                      "author=MHX", "description=Open = password once, auto login + START for %s (file1 -> %ss -> file2) + module list" % (pkg, int(delay)), ""])
     buf = io.BytesIO()
     with _zipfile.ZipFile(buf, "w", _zipfile.ZIP_DEFLATED) as z:
         def add(path, data, mode=0o644):
@@ -4185,6 +4547,7 @@ def ai_build_module(pkg, name, delay, server):
         add("common.sh", _MOD_COMMON, 0o755)
         add("mhx_place.sh", _MOD_PLACE, 0o755)
         add("service.sh", _MOD_SERVICE, 0o755)
+        add("action.sh", _MOD_ACTION, 0o755)
         add("mhx_debug.sh", _MOD_DEBUG, 0o755)
         if os.path.isfile(LOADER_APK):
             with open(LOADER_APK, "rb") as f:
@@ -4252,7 +4615,7 @@ def a_ai_build():
         f.write(data)
     with _pcfg_lock:
         cfg = _copy.deepcopy(pcfg_load())
-        cfg.setdefault("files", []).append({"id": fid, "name": fname, "size": len(data), "category": "module",
+        cfg.setdefault("files", []).append({"id": fid, "name": fname, "size": len(data), "category": "module", "kind": "loader",
                                             "created": time.time()})
         pcfg_save(cfg)
     return jsonify(ok=True, id=fid, name=fname, size=len(data), path="/pf/%s/%s" % (fid, urllib.parse.quote(fname)),

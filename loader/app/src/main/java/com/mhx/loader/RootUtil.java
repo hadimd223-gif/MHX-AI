@@ -219,6 +219,113 @@ public class RootUtil {
         return ok;
     }
 
+
+    // ═══════════ EXACT DEPLOY (same as MHX PANEL V5 "File-1 Root.deploy") ═══════════
+    // Source bytes are pasted AS-IS at the admin path, as ONE file:
+    //   path ends with "/"        -> folder + name
+    //   path is an existing folder -> folder + name
+    //   anything else              -> the path itself is the file and gets replaced
+    // Temp file in the same folder -> size check -> chown/chmod/restorecon -> mv -f -> size + cmp verify.
+
+    public static volatile String lastError = "";
+    public static volatile String lastTarget = "";
+
+    private static String exactScript(String src, String target, String name, long size) {
+        StringBuilder b = new StringBuilder();
+        b.append("set -eu\n");
+        b.append("T=").append(q(target)).append("\n");
+        b.append("N=").append(q(name)).append("\n");
+        b.append("S=").append(q(src)).append("\n");
+        b.append("EXPECTED=").append(q(String.valueOf(size))).append("\n");
+        b.append("case \"$T\" in\n");
+        b.append("  */) D=\"${T%/}\"; [ -n \"$D\" ] || D=/; F=\"$D/$N\" ;;\n");
+        b.append("  *) if [ -d \"$T\" ]; then D=\"$T\"; F=\"$D/$N\"; else F=\"$T\"; D=\"${F%/*}\"; if [ \"$D\" = \"$F\" ]; then D=/; fi; fi ;;\n");
+        b.append("esac\n");
+        b.append("[ -n \"$D\" ] || D=/\n");
+        b.append("mkdir -p \"$D\" || { echo 'MKDIR_FAILED'; exit 11; }\n");
+        b.append("if [ -d \"$F\" ]; then echo 'TARGET_IS_DIRECTORY'; exit 17; fi\n");
+        b.append("TMP=\"$D/.mhx-${F##*/}.tmp-$$\"\n");
+        b.append("cleanup() { rm -f \"$TMP\"; }\n");
+        b.append("trap cleanup EXIT\n");
+        b.append("[ -r \"$S\" ] || { echo 'SOURCE_NOT_READABLE'; exit 12; }\n");
+        b.append("cat \"$S\" > \"$TMP\" || { echo 'WRITE_FAILED'; exit 12; }\n");
+        b.append("ACTUAL=$(wc -c < \"$TMP\" | tr -d ' ')\n");
+        b.append("[ \"$ACTUAL\" = \"$EXPECTED\" ] || { echo 'SIZE_MISMATCH'; exit 13; }\n");
+        b.append("chattr -i \"$F\" 2>/dev/null || true\n");
+        b.append("chmod 0644 \"$TMP\" 2>/dev/null || true\n");
+        b.append("OWNER=$(stat -c %u:%g \"$F\" 2>/dev/null || stat -c %u:%g \"$D\" 2>/dev/null || true)\n");
+        b.append("[ -z \"$OWNER\" ] || chown \"$OWNER\" \"$TMP\" 2>/dev/null || true\n");
+        b.append("if command -v restorecon >/dev/null 2>&1; then restorecon \"$TMP\" 2>/dev/null || true; fi\n");
+        b.append("mv -f \"$TMP\" \"$F\" || { echo 'REPLACE_FAILED'; exit 15; }\n");
+        b.append("[ ! -e \"$TMP\" ] || { echo 'REPLACE_FAILED'; exit 15; }\n");
+        b.append("[ ! -d \"$F\" ] || { echo 'TARGET_IS_DIRECTORY'; exit 17; }\n");
+        b.append("if command -v restorecon >/dev/null 2>&1; then restorecon \"$F\" 2>/dev/null || true; fi\n");
+        b.append("FINAL=$(wc -c < \"$F\" | tr -d ' ')\n");
+        b.append("if [ \"$FINAL\" != \"$EXPECTED\" ]; then echo 'FINAL_VERIFY_FAILED'; exit 16; fi\n");
+        b.append("if command -v cmp >/dev/null 2>&1; then cmp -s \"$S\" \"$F\" || { echo 'FINAL_VERIFY_FAILED'; exit 16; }; fi\n");
+        b.append("echo \"MHX_DEPLOY_OK:$F\"\n");
+        return b.toString();
+    }
+
+    private static String aliasReal(String t) {
+        String[] aliases = {"/sdcard", "/storage/emulated/0", "/storage/self/primary", "/mnt/sdcard"};
+        for (String pre : aliases) {
+            if (t.equals(pre) || t.startsWith(pre + "/")) return "/data/media/0" + t.substring(pre.length());
+        }
+        return null;
+    }
+
+    private static String safeName(String raw) {
+        if (raw == null) return null;
+        String n = raw.trim();
+        if (n.isEmpty() || ".".equals(n) || "..".equals(n) || n.length() > 255) return null;
+        for (int i = 0; i < n.length(); i++) {
+            char c = n.charAt(i);
+            if (c < 32 || c == 127 || c == '/' || c == '\\') return null;
+        }
+        return n;
+    }
+
+    /** Pastes src exactly at target (+ name). Tries [target, /data/media/0 alias] x root modes [--mount-master, su -c, su -M, nsenter]. */
+    public static boolean deployExact(String src, String target, String rawName) {
+        lastError = ""; lastTarget = "";
+        File sf = new File(src);
+        long want = sf.length();
+        if (!sf.isFile() || want <= 0L) { lastError = "source file is empty"; return false; }
+        if (target == null || !target.startsWith("/") || target.length() > 400) { lastError = "target must be an absolute path"; return false; }
+        for (int i = 0; i < target.length(); i++) if (target.charAt(i) < 32) { lastError = "bad path"; return false; }
+        String name = safeName(rawName);
+        if (name == null) { lastError = "invalid target file name"; return false; }
+        try { sf.setReadable(true, false); } catch (Throwable ignored) {}
+
+        java.util.List<String> paths = new java.util.ArrayList<String>();
+        paths.add(target);
+        String rp = aliasReal(target);
+        if (rp != null && !rp.equals(target)) paths.add(rp);
+        int[] modes = {1, 0, 2, 3};
+        String last = "root could not paste the file";
+        for (String path : paths) {
+            String script = exactScript(sf.getAbsolutePath(), path, name, want);
+            for (int m : modes) {
+                Res r = suMode(m, script, 300000L);
+                int at = r.out.indexOf("MHX_DEPLOY_OK:");
+                if (r.code == 0 && at >= 0) {
+                    lastTarget = r.out.substring(at + 14).split("\\r?\\n")[0].trim();
+                    return true;
+                }
+                if (r.out.contains("MKDIR_FAILED")) last = "cannot create/access folder: " + path;
+                else if (r.out.contains("WRITE_FAILED") || r.out.contains("SOURCE_NOT_READABLE")) last = "root shell cannot read/write the file";
+                else if (r.out.contains("SIZE_MISMATCH")) last = "copied size does not match";
+                else if (r.out.contains("REPLACE_FAILED")) last = "cannot replace old file: " + path;
+                else if (r.out.contains("FINAL_VERIFY_FAILED")) last = "verify failed after replace";
+                else if (r.out.contains("TARGET_IS_DIRECTORY")) last = "destination is a folder, not a file";
+                else last = "paste failed (" + path + ", mode " + m + "): " + (r.out.isEmpty() ? "no output / root denied" : r.out);
+            }
+        }
+        lastError = last;
+        return false;
+    }
+
     /** dst becomes an exact copy of src. Tries every root mode, and the raw /data/media path, until bytes match. */
     public static boolean replaceFile(String src, String dst) {
         File sf = new File(src);
