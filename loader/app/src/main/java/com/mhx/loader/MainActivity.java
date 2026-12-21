@@ -41,7 +41,7 @@ import java.util.Locale;
  *  Profile : hardware ID, support PIN, password validity, Extend Validity, Contact (Telegram)
  */
 public class MainActivity extends Activity {
-    private static final int BG = Color.parseColor("#0F1420"), CARD = Color.parseColor("#1A2236"),
+    private static final int BG = Color.parseColor("#0B0620"), CARD = Color.parseColor("#1E1145"),
             ORANGE = Color.parseColor("#FF7A00"), TEXT = Color.WHITE, MUTED = Color.parseColor("#B8C2D6"),
             DIM = Color.parseColor("#6B7690");
 
@@ -135,9 +135,9 @@ public class MainActivity extends Activity {
 
     private GradientDrawable box(int color, int radius) {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{color, Color.rgb(28, 39, 61), Color.rgb(15, 22, 38)});
+                new int[]{color, Color.rgb(48, 22, 92), Color.rgb(10, 40, 66)});
         g.setCornerRadius(dp(radius));
-        g.setStroke(dp(1), Color.argb(150, 255, 122, 0));
+        g.setStroke(dp(1), Color.argb(190, 0, 229, 255));
         return g;
     }
 
@@ -147,9 +147,9 @@ public class MainActivity extends Activity {
         b.setAllCaps(true);
         b.setTextColor(Color.WHITE);
         GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Color.rgb(255, 122, 0), Color.rgb(255, 174, 64), Color.rgb(255, 92, 0)});
+                new int[]{Color.rgb(255, 46, 147), Color.rgb(138, 63, 252), Color.rgb(0, 184, 230)});
         glow.setCornerRadius(dp(12));
-        glow.setStroke(dp(1), Color.rgb(255, 207, 130));
+        glow.setStroke(dp(1), Color.rgb(190, 240, 255));
         b.setBackground(glow);
         b.setOnClickListener(l);
         return b;
@@ -175,7 +175,8 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout pageBody(ScrollView sv) {
-        sv.setBackgroundColor(BG);
+        sv.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(45, 10, 70), BG, Color.rgb(4, 36, 56)}));
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(18), dp(34), dp(18), dp(24));
@@ -286,6 +287,26 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, -2);
         pp.topMargin = dp(18);
         l.addView(perm, pp);
+
+        LinearLayout help = card(l, 18);
+        TextView msg = tv("আপনার কোনো সমস্যা হলে কিংবা আপনার পাসওয়ার্ডের মেয়াদ বাড়াতে হলে যোগাযোগ করুন", 15, TEXT);
+        msg.setGravity(Gravity.CENTER);
+        msg.setPadding(0, 0, 0, dp(10));
+        help.addView(msg);
+        help.addView(btn("Contact", v -> new Thread(() -> {
+            String link = "";
+            try (java.util.Scanner s = new java.util.Scanner(new java.net.URL(
+                    server.replaceAll("/+$", "") + "/api/ai/status").openStream(), "UTF-8")) {
+                link = new org.json.JSONObject(s.useDelimiter("\\A").next()).optString("telegram");
+            } catch (Exception ignored) { }
+            final String u = link;
+            ui.post(() -> {
+                try {
+                    if (u.isEmpty()) throw new IllegalStateException();
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u)));
+                } catch (Exception e) { Toast.makeText(this, "যোগাযোগ লিংক পাওয়া যায়নি", Toast.LENGTH_LONG).show(); }
+            });
+        }).start()));
     }
 
     private void showState() {

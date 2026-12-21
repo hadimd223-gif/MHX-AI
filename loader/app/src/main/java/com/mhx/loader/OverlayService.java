@@ -55,6 +55,7 @@ public class OverlayService extends Service {
         startFg();   // must be called quickly after every start-foreground-service
         String cmd = i == null ? null : i.getStringExtra("cmd");
         if ("hide".equals(cmd)) {
+            gen++; checking = false;
             removeOverlay();
             if (!jobRunning) stopSelf();
             return START_NOT_STICKY;
@@ -72,7 +73,7 @@ public class OverlayService extends Service {
         deviceId = Api.deviceId(this);
         if (server.isEmpty()) { logError("missing server extra"); stopSelf(); return START_NOT_STICKY; }
         try {
-            if (root == null && !jobRunning) build();
+            if (root == null && !jobRunning) checkThenBuild();
         } catch (Throwable t) { logError(t); stopSelf(); }
         return START_NOT_STICKY;
     }
@@ -97,6 +98,79 @@ public class OverlayService extends Service {
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+
+    private int gen = 0;
+    private boolean checking = false;
+
+    private static org.json.JSONObject status(String server) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                    new java.net.URL(server.replaceAll("/+$", "") + "/api/ai/status").openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            try (java.util.Scanner s = new java.util.Scanner(c.getInputStream(), "UTF-8")) {
+                return new org.json.JSONObject(s.useDelimiter("\\A").next());
+            }
+        } catch (Exception e) { return null; }
+    }
+
+    private void checkThenBuild() {
+        if (checking) return;
+        checking = true;
+        final int mine = ++gen;
+        new Thread(() -> {
+            final org.json.JSONObject j = status(server);
+            ui.post(() -> {
+                if (mine != gen) return;
+                checking = false;
+                try {
+                    if (j != null && j.optBoolean("maintenance_enabled")) maintenance(j.optString("maintenance_message"));
+                    else if (root == null) build();
+                } catch (Throwable t) { logError(t); stopSelf(); }
+            });
+        }).start();
+    }
+
+    private void maintenance(String reason) {
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setPadding(dp(24), dp(28), dp(24), dp(28));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor("#FA190A0E"));
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(3), Color.RED);
+        root.setBackground(bg);
+        TextView h = new TextView(this);
+        h.setText("MAINTENANCE");
+        h.setTextColor(Color.RED);
+        h.setTextSize(32);
+        h.setTypeface(null, android.graphics.Typeface.BOLD);
+        h.setGravity(Gravity.CENTER);
+        root.addView(h);
+        TextView r = new TextView(this);
+        r.setText(reason);
+        r.setTextColor(Color.WHITE);
+        r.setTextSize(17);
+        r.setGravity(Gravity.CENTER);
+        r.setPadding(0, dp(14), 0, 0);
+        root.addView(r);
+        lp = new WindowManager.LayoutParams(dp(320), -2,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.graphics.PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.CENTER;
+        wm.addView(root, lp);
+        final String target = pkg.isEmpty() ? Api.prefs(this).getString("pkg", "") : pkg;
+        jobRunning = true;   // a "hide" must not stop the service before the app is closed
+        ui.postDelayed(() -> new Thread(() -> {
+            try {
+                if (target.matches("[A-Za-z0-9._]+"))
+                    Runtime.getRuntime().exec(new String[]{"su", "-c", "am force-stop " + target}).waitFor();
+            } catch (Exception e) { logError(e); }
+            ui.post(() -> { jobRunning = false; removeOverlay(); stopSelf(); });
+        }).start(), 5000);
+    }
 
     private void build() {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
