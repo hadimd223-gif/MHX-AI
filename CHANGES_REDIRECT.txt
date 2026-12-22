@@ -1,0 +1,25 @@
+MHX PANEL v21.1 - REDIRECT button + floating window upgrade
+==========================================================
+ADMIN (server.py + admin.html)
+ * Panel -> Floating buttons form: new option "Redirect". Tick it, then give
+     - Target app package (e.g. com.dts.freefireth)
+     - New button name (shown after the app was restarted)
+   plus the usual: your file, Original file, phone path, "Original after N seconds".
+ * IMPORTANT: admin.html was NOT inside APP_V2.zip. The admin.html in this package is the last admin page I had
+   + the Redirect option. If you keep your own admin.html, copy only these 4 edits (search for "pb_rd"):
+     1. the <div class="upz" id="pb_rd_box"> block above the "ফোনে ফাইলের নাম" label
+     2. pbClear: add 'pb_rd_pkg','pb_rd_name' to the list + $('#pb_rd').checked=false
+     3. pb_save request: redirect / redirect_pkg / redirect_name
+     4. edit-fill + the table cell + the little <script> at the end (window.pbRd)
+ * server.py and server/server.py both patched (button save, /api/legend/tree switches, /api/panel/config).
+
+APP (panel/) 21.1
+ * Redirect button, step 1: target app is force-stopped and started again at once (root).
+   The button is then called by the "new name" you set.
+ * step 2 (tap the new name): your file is pasted at the admin path, the Original file follows after the admin seconds
+   (same path, default 15 s); the button gets its first name back. Tap again = the same two steps again.
+ * A new floating session always starts at step 1.
+ * Header: minimise is now a "-" button, 16 dp away from the cancel (X) button, both round 32 dp.
+ * Floating window: turning light around the border + glow + top shine, new rows (accent bar, gold glow when ON, ON/OFF capsule),
+   bigger rows, spaced "MOD MENU" subtitle.
+ * Not compiled here (no Android SDK) - rebuild the APK (GitHub Actions) and test on a rooted phone.

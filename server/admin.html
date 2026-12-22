@@ -179,12 +179,44 @@ code{color:#7a3b00}
       <div class="row" style="margin-top:14px"><button class="btn g" id="ss"></button><span id="sst" class="fn"></span></div>
       <p class="warn">সবচেয়ে শক্তিশালী: লিংকে {url} লিখুন, যেমন https://provider.com/api?api=KEY&amp;url={url}&amp;format=text — তখন প্রতিটি টিকেটের জন্য আলাদা লিংক তৈরি হবে। সাধারণ স্থির লিংকও চলবে।</p>
     </div></section><section class="pg" id="pg-aibk" data-t="MHX AI Backend" data-s="com.mhx.ai — লাইসেন্স ও ফাইল কন্ট্রোল" hidden>
+<div class="card">
+  <h2>✈️ Contact (Telegram)</h2>
+  <input id="aib_tg" style="width:100%" placeholder="https://t.me/yourname">
+  <div class="row" style="margin-top:12px"><button class="btn g" id="aib_tg_save">Telegram লিংক সেভ করুন</button></div>
+</div>
+<div class="card vip">
+  <h2>🛠 Maintenance Control</h2>
+  <p class="hint">Maintenance চালু করলে compatible Loader সংস্করণ টার্গেট অ্যাপে maintenance বার্তা দেখাতে পারবে। বার্তাটি সব ইউজারের জন্য একই থাকবে।</p>
+  <label class="chk"><input id="aib_maint_on" type="checkbox"> Maintenance Mode চালু</label>
+  <span class="lbl">Maintenance বার্তা</span>
+  <textarea id="aib_maint_msg" maxlength="300" placeholder="অ্যাপটি সাময়িক রক্ষণাবেক্ষণে আছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"></textarea>
+  <div class="row" style="margin-top:12px"><button class="btn g" id="aib_maint_save">Maintenance সেটিংস সেভ করুন</button><span class="fn" id="aib_maint_status"></span></div>
+</div>
+<div class="card">
+  <h2>📚 User Library — Category & Files</h2>
+  <p class="hint">ক্যাটাগরি তৈরি করুন, ফাইল আপলোড করুন এবং ফাইলের বিবরণ লিখুন। Compatible Loader-এর Files ট্যাবে ইউজাররা ক্যাটাগরি, ফাইল ও বিবরণ দেখতে পারবে।</p>
+  <div class="f2">
+    <div><span class="lbl">নতুন ক্যাটাগরির নাম</span><input id="aib_cat_name" maxlength="40" style="width:100%" placeholder="যেমন: Premium Modules"></div>
+    <div><span class="lbl">ক্যাটাগরির ধরন</span><select id="aib_cat_kind" style="width:100%"><option value="file">সাধারণ ফাইল</option><option value="module">Magisk Module ZIP</option></select></div>
+  </div>
+  <div class="row" style="margin-top:12px"><button class="btn g" id="aib_cat_add">＋ ক্যাটাগরি তৈরি করুন</button></div>
+  <div style="border-top:1px solid var(--line);margin:18px 0"></div>
+  <span class="lbl">যে ক্যাটাগরিতে ফাইল আপলোড করবেন</span>
+  <select id="aib_lib_cat" style="width:100%"><option value="">আগে ক্যাটাগরি তৈরি করুন</option></select>
+  <span class="lbl">ফাইল বাছুন</span>
+  <div class="file"><label class="btn gh sm" for="aib_lib_file">ফাইল বাছুন</label><input id="aib_lib_file" type="file"><span class="fn" id="aib_lib_fn">কোনো ফাইল বাছা হয়নি</span></div>
+  <span class="lbl">ফাইলের কাজ / বিবরণ (ইউজাররা ফাইলের নিচে দেখবে)</span>
+  <textarea id="aib_lib_desc" maxlength="500" placeholder="এই ফাইলটি কী কাজ করে, কীভাবে ব্যবহার করতে হবে ইত্যাদি লিখুন।"></textarea>
+  <div class="row" style="margin-top:12px"><button class="btn g" id="aib_lib_up">ফাইল আপলোড করুন</button><span class="fn" id="aib_lib_status"></span></div>
+  <div class="tbl" style="margin-top:16px"><table id="aib_lib_tbl" style="min-width:560px"></table></div>
+</div>
 <div class="card"><h2 id="aib_h1"></h2><p class="hint">মডিউলের ফ্লোটিং বক্সে যে পাসওয়ার্ড দেওয়া হবে সেটা এখানে বানান। প্রতিটা পাসওয়ার্ডে আলাদা করে ঠিক করুন কতটা ফোনে চলবে আর কত দিন চলবে। পরে এডিটও করা যাবে।</p>
   <div class="f2">
     <div><span class="lbl">পাসওয়ার্ড (ফাঁকা রাখলে নিজে বানাবে)</span><input id="aib_code" maxlength="64" style="width:100%" placeholder="যেমন RAHIM-2026" autocomplete="off"></div>
+    <div><span class="lbl">পাসওয়ার্ডের ধরন</span><select id="aib_kind" style="width:100%"><option value="custom">Private — নির্দিষ্ট ফোনসংখ্যা</option><option value="public">Public — সবার ফোনে চলবে</option></select></div>
     <div><span class="lbl">নোট (কার জন্য, ঐচ্ছিক)</span><input id="aib_note" maxlength="80" style="width:100%" placeholder="যেমন Rahim"></div>
-    <div><span class="lbl">কতটা ফোনে চলবে (০ = আনলিমিটেড)</span><input id="aib_dev" type="number" min="0" max="100000" value="1" style="width:100%"></div>
-    <div><span class="lbl">কত দিন চলবে (০ = মেয়াদহীন)</span><input id="aib_days" type="number" min="0" max="36500" value="30" style="width:100%"></div>
+    <div id="aib_dev_wrap"><span class="lbl">কতটা ফোনে চলবে (০ = আনলিমিটেড)</span><input id="aib_dev" type="number" min="0" max="100000" value="1" style="width:100%"></div>
+    <div><span class="lbl">মেয়াদ নির্বাচন করুন</span><div class="pre" id="aib_day_presets"><button type="button" data-ai-days="1" class="on">১ দিন</button><button type="button" data-ai-days="3">৩ দিন</button><button type="button" data-ai-days="7">৭ দিন</button><button type="button" data-ai-days="15">১৫ দিন</button><button type="button" data-ai-days="30">৩০ দিন</button></div><input id="aib_days" type="number" min="0" max="36500" value="1" style="width:120px"></div>
   </div>
   <div class="row" style="margin-top:14px"><button class="btn g" id="aib_mk"></button></div>
   <div class="res" id="aib_res"></div>
@@ -200,26 +232,7 @@ code{color:#7a3b00}
   <div class="pb" id="aib_pbar"><i></i></div><div class="lg" id="aib_lg"></div>
   <div class="tbl" style="margin-top:14px"><table id="aib_ptbl" style="min-width:560px"></table></div>
 </div>
-<div class="card"><h2 id="aib_f1"></h2><p class="hint">কারো সাপোর্ট পিন, হার্ডওয়্যার আইডি, পাসওয়ার্ড বা নোটের একটু অংশ লিখে খুঁজুন। পেলে পাসওয়ার্ডের মেয়াদ এখান থেকেই বাড়ানো যাবে। ইউজার তার অ্যাপের প্রোফাইলে নিজের সাপোর্ট পিন ও হার্ডওয়্যার আইডি দেখতে পায়।</p>
-  <div class="row"><input id="aib_q" style="flex:1;min-width:180px" placeholder="সাপোর্ট পিন / হার্ডওয়্যার আইডি / পাসওয়ার্ড" autocomplete="off"><button class="btn g" id="aib_find"></button></div>
-  <div class="tbl" style="margin-top:12px"><table id="aib_ftbl" style="min-width:620px"></table></div>
-  <hr style="margin:16px 0;border:0;border-top:1px solid var(--bd,#2a3350)">
-  <span class="lbl">টেলিগ্রাম লিংক (Contact ও Extend Validity বাটন এটা খুলবে)</span>
-  <div class="row"><input id="aib_tg" style="flex:1;min-width:180px" placeholder="https://t.me/yourname অথবা @yourname" autocomplete="off"><button class="btn g" id="aib_tgsave"></button></div>
-</div>
-<div class="card"><h2 id="aib_l1"></h2><p class="hint">অ্যাপের <b>Files</b> ট্যাবে এই ক্যাটাগরিগুলো দেখা যাবে। <b>Module</b> ধরনের ক্যাটাগরিতে শুধু মডিউল ZIP দেওয়া যায়, ইউজার ডাউনলোড চাপলে সেটা নিজে ফ্ল্যাশ হয়। <b>Files</b> ধরনের ক্যাটাগরিতে যেকোনো ফাইল (XML, চিপস ইত্যাদি) দেওয়া যায়, ডাউনলোড চাপলে ফোনের Download / MHX Panel ফোল্ডারে জমা হয়। যতগুলো ইচ্ছা ক্যাটাগরি বানাতে পারবেন।</p>
-  <div class="row"><input id="aib_cn" maxlength="40" style="flex:1;min-width:160px" placeholder="ক্যাটাগরির নাম (যেমন Modules, Chips, Config)"><select id="aib_ck"><option value="module">Module (ZIP ফ্ল্যাশ)</option><option value="file">Files (ডাউনলোড)</option></select><button class="btn g" id="aib_cadd"></button></div>
-  <div class="tbl" style="margin-top:12px"><table id="aib_ctbl" style="min-width:420px"></table></div>
-  <div class="f2" style="margin-top:14px">
-    <div><span class="lbl">ক্যাটাগরি</span><select id="aib_lcat" style="width:100%"></select></div>
-    <div><span class="lbl">ফাইল</span><div class="file"><label class="btn gh sm" for="aib_lfile2" id="aib_lfb2"></label><input id="aib_lfile2" type="file" multiple><span class="fn" id="aib_lfn2">কোনো ফাইল বাছা হয়নি</span></div></div>
-  </div>
-  <div style="margin-top:12px"><span class="lbl">ফাইলের কাজ / বিবরণ (ইউজাররা Files ট্যাবে দেখবে)</span><textarea id="aib_ldesc" maxlength="500" rows="3" style="width:100%;resize:vertical" placeholder="এই ফাইলটি কী কাজ করে, কীভাবে ব্যবহার করতে হবে…"></textarea></div>
-  <div style="margin-top:12px"><button class="btn g" id="aib_lup"></button></div>
-  <div class="pb" id="aib_lpbar"><i></i></div><div class="lg" id="aib_llg"></div>
-  <div class="tbl" style="margin-top:14px"><table id="aib_lftbl" style="min-width:520px"></table></div>
-</div>
-<div class="card vip"><h2 id="aib_g1"></h2><p class="hint">টার্গেট অ্যাপের প্যাকেজ আর সেকেন্ড দিয়ে <b>জেনারেট</b> চাপুন। ফ্ল্যাশযোগ্য ZIP পাবেন (Magisk / KernelSU / APatch)। টার্গেট অ্যাপ খোলার সময় লাইসেন্স না থাকলে বা মেয়াদ শেষ হলে ৫ সেকেন্ডের গ্রেস পিরিয়ড শেষে অ্যাপটি বন্ধ হবে; নতুন বৈধ পাসওয়ার্ড দিলে আবার ব্যবহার করা যাবে। ফাইল লাইব্রেরি আলাদাভাবে Files ট্যাবে দেখাবে।</p>
+<div class="card vip"><h2 id="aib_g1"></h2><p class="hint">টার্গেট অ্যাপ আর সেকেন্ড দিয়ে <b>জেনারেট</b> চাপুন। একটা ফ্ল্যাশযোগ্য মডিউল ZIP পাবেন (Magisk / KernelSU / APatch)। মডিউলের ভেতরে কোনো ফাইল বা পাসওয়ার্ড থাকে না: ফ্লোটিং বক্স পাসওয়ার্ড সার্ভারে চেক করে, ঠিক হলে START আসে। START চাপলে সার্ভার থেকে file1 নেমে নিজের পাথে বসে, নির্দিষ্ট সেকেন্ড পরে file2 বসে। ওপরে আপলোড করা file1/file2 বদলালে মডিউল আবার বানাতে হয় না।</p>
   <div class="f2">
     <div><span class="lbl">টার্গেট অ্যাপের প্যাকেজ (যেমন com.mhx.ai)</span><input id="aib_pkg" style="width:100%" placeholder="com.mhx.ai" autocomplete="off"></div>
     <div><span class="lbl">মডিউলের নাম</span><input id="aib_mname" maxlength="60" style="width:100%" placeholder="MHX Module"></div>
@@ -441,6 +454,15 @@ code{color:#7a3b00}
 <div class="row" style="margin-top:10px"><button class="btn g" id="cg_save">ক্যাটাগরি সেভ করুন</button><button class="btn gh" id="cg_clear">নতুন</button></div>
 <div class="tbl" style="margin-top:14px"><table id="cg_tbl" style="min-width:420px"></table></div></div>
 
+<div class="card" id="pc_library_card"><div class="hd"><h2>📂 ক্যাটাগরির ভিতরে ফাইল আপলোড ও বিবরণ</h2></div>
+<p class="hint">প্রথমে উপরের অংশ থেকে ক্যাটাগরি তৈরি করুন। তারপর এখানে ক্যাটাগরি বেছে ফাইল আপলোড করুন এবং ফাইলটির কাজ/বিবরণ লিখে Save করুন। ZIP-সহ যেকোনো ফাইল আপলোড করা যাবে।</p>
+<div class="f2"><div><span class="lbl">কোন ক্যাটাগরিতে ফাইল যাবে</span><select id="lib_cat" style="width:100%"><option value="">ক্যাটাগরি বাছুন</option></select></div>
+<div><span class="lbl">ফাইল বাছুন (একসাথে একাধিক)</span><input id="lib_files" type="file" multiple style="width:100%"></div></div>
+<span class="lbl">ফাইলগুলোর কাজ / বিবরণ</span><textarea id="lib_desc" rows="3" maxlength="1000" style="width:100%" placeholder="যেমন: এই ZIP ফাইলটি মডিউল ইনস্টল করার জন্য। কী কাজ করে, কীভাবে ব্যবহার করতে হবে লিখুন…"></textarea>
+<div class="row" style="margin-top:12px"><button class="btn g" id="lib_upload" type="button">⬆ ক্যাটাগরিতে ফাইল আপলোড করুন</button><button class="btn gh" id="lib_refresh" type="button">↻ তালিকা রিফ্রেশ</button></div>
+<div class="pb" id="lib_pb"><i></i></div><div class="lg" id="lib_status"></div>
+<div class="tbl" style="margin-top:14px"><table id="lib_tbl" style="min-width:620px"></table></div></div>
+
 <div class="card"><div class="hd"><h2>📁 ফ্লোটিং বাটন (ফাইল) — LEGEND অ্যাপের মেনুতে এগুলোই দেখাবে</h2></div>
 <p class="hint">Custom ফাইল ON করলে সঙ্গে সঙ্গে নির্দিষ্ট পাথে বসবে। Original ফাইল আপনার দেওয়া সেকেন্ড পরে একই পাথে সরাসরি রিপ্লেস হবে। OFF করলে Original ফাইল সঙ্গে সঙ্গে বসবে। কোনো ব্যাকআপ ফাইল তৈরি হবে না।</p>
 <input type="hidden" id="pb_id">
@@ -449,6 +471,10 @@ code{color:#7a3b00}
 <div class="f2"><div><span class="lbl">ক্যাটাগরি</span><select id="pb_cat" style="width:100%"></select></div><div><span class="lbl">কোন টিয়ারের ফ্লোটিংয়ে দেখাবে</span><div class="pre" id="pb_tiers" style="margin-top:6px"><label class="chk" style="margin-right:10px"><input type="checkbox" data-pbt="basic" checked> basic</label><label class="chk" style="margin-right:10px"><input type="checkbox" data-pbt="medium" checked> medium</label><label class="chk"><input type="checkbox" data-pbt="advance" checked> advance</label></div></div></div>
 <div class="upz"><span class="lbl">🧩 আপনার নিজের তৈরি ফাইল</span><label class="upb" for="pb_mod_up"><b>⬆ ফাইল আপলোড করুন</b><small id="pb_mod_fn">ট্যাপ করে ফাইল বাছুন — সঙ্গে সঙ্গে আপলোড হয়ে লিংক বসে যাবে</small></label><input id="pb_mod_up" type="file" hidden><input id="pb_mod" style="width:100%" placeholder="অথবা লিংক বসান (https://…)"><select id="pb_mod_sel" style="width:100%;margin-top:6px"></select></div>
 <div class="upz"><span class="lbl">📦 Original ফাইল (OFF করলে / ১৫ সেকেন্ড পরে এটা বসবে)</span><label class="upb" for="pb_org_up"><b>⬆ Original ফাইল আপলোড করুন</b><small id="pb_org_fn">ট্যাপ করে ফাইল বাছুন — সঙ্গে সঙ্গে আপলোড হয়ে লিংক বসে যাবে</small></label><input id="pb_org_up" type="file" hidden><input id="pb_org" style="width:100%" placeholder="অথবা লিংক বসান (https://…)"><select id="pb_org_sel" style="width:100%;margin-top:6px"></select></div>
+<div class="upz" id="pb_rd_box"><label class="chk" style="font-weight:700"><input type="checkbox" id="pb_rd"> 🔁 Redirect — টার্গেট অ্যাপ বন্ধ করে আবার খুলবে</label>
+<div id="pb_rd_f" style="display:none;margin-top:10px"><div class="f2"><div><span class="lbl">টার্গেট অ্যাপের প্যাকেজ নাম</span><input id="pb_rd_pkg" maxlength="120" style="width:100%" placeholder="com.dts.freefireth" autocomplete="off"></div>
+<div><span class="lbl">Redirect-এর পর বাটনের নতুন নাম</span><input id="pb_rd_name" maxlength="40" style="width:100%" placeholder="যেমন: ফাইল 3 READY"></div></div>
+<p class="hint" style="margin:6px 0 0">কাজ করবে এভাবে: ইউজার বাটন চাপলে টার্গেট অ্যাপ সম্পূর্ণ বন্ধ হয়ে সঙ্গে সঙ্গে আবার খুলবে এবং বাটনের নাম বদলে উপরের নতুন নাম হবে। ইউজার ওই নতুন নামের বাটন আবার চাপলে <b>আপনার ফাইল</b> উপরের পাথে বসবে, তারপর <b>Original ফাইল</b> দেওয়া থাকলে "Original বসানোর সময়" (ডিফল্ট ১৫ সেকেন্ড) পরে বসবে — আর বাটনের নাম আগের নামে ফিরে যাবে। এরপর চাপলে আবার প্রথম থেকে একই কাজ।</p></div></div>
 <span class="lbl">ফোনে ফাইলের নাম (ঐচ্ছিক — খালি রাখলে আপলোড করা নামই থাকবে)</span><input id="pb_file_name" maxlength="255" style="width:100%" placeholder="খালি রাখলে লিংক থেকে নাম নেওয়া হবে"><span class="lbl">ফোনের ফোল্ডার (বা ফাইলসহ পাথ)</span><input id="pb_path" style="width:100%" placeholder="/sdcard/Android/data/com.example/files/"><p class="hint" style="margin:4px 0 0">ফোল্ডার দিলে শেষে / দিন (যেমন /sdcard/Download/MyFolder/) — ফাইল URL-এর নামেই বসবে। নির্দিষ্ট ফাইল চাইলে পুরো পাথ দিন (যেমন /data/adb/modules/example/file.bin)। ফোল্ডার না থাকলে Root দিয়ে তৈরি করার চেষ্টা করবে। বাটনে ON চাপলে ফাইল বসবে; OFF চাপলে Original URL থাকলে আগের ফাইল ফিরবে।</p>
 <div class="row" style="margin-top:14px"><button class="btn g" id="pb_save">বাটন সেভ করুন</button><button class="btn gh" id="pb_clear">নতুন ফর্ম</button></div>
 <div class="tbl" style="margin-top:14px"><table id="pb_tbl" style="min-width:640px"></table></div></div>
@@ -743,7 +769,7 @@ const TIERS=['basic','medium','advance'];
 async function loadPcfg(){PC=await pcApi('cfg',{});drawPcfg()}
 function drawPcfg(){
   const S=PC.settings;$('#pc_name').value=S.app_name||'';$('#pc_logo').value=S.logo_url||'';$('#pc_flogo').value=S.float_logo_url||'';$('#pc_tg').value=S.telegram||'';$('#pc_web').value=S.website||'';
-  $('#pb_tbl').innerHTML='<tr><th>#</th><th>নাম</th><th>অবস্থা</th><th>ক্যাটাগরি</th><th>পাথ</th><th>Original</th><th></th></tr>'+(PC.buttons.map((b,i)=>`<tr><td>${bn(i+1)}</td><td><b>${esc(b.name)}</b></td><td><small>${b.enabled===false?'বন্ধ':'চালু'}</small></td><td><small>${esc(((PC.categories||[]).find(c=>c.id==b.cat_id)||{}).name||'—')}</small></td><td><small>${esc(b.target_path||'—')}</small></td><td><small>${b.original_url?('আছে · '+(b.revert_seconds||15)+' সেকেন্ড'):'নেই (মুছে যাবে)'}</small></td>
+  $('#pb_tbl').innerHTML='<tr><th>#</th><th>নাম</th><th>অবস্থা</th><th>ক্যাটাগরি</th><th>পাথ</th><th>Original</th><th></th></tr>'+(PC.buttons.map((b,i)=>`<tr><td>${bn(i+1)}</td><td><b>${esc(b.name)}</b>${b.redirect?'<br><small>🔁 '+esc(b.redirect_pkg||'')+' → '+esc(b.redirect_name||'')+'</small>':''}</td><td><small>${b.enabled===false?'বন্ধ':'চালু'}</small></td><td><small>${esc(((PC.categories||[]).find(c=>c.id==b.cat_id)||{}).name||'—')}</small></td><td><small>${esc(b.target_path||'—')}</small></td><td><small>${b.original_url?('আছে · '+(b.revert_seconds||15)+' সেকেন্ড'):'নেই (মুছে যাবে)'}</small></td>
   <td style="white-space:nowrap"><button class="ic" data-bu="${b.id}" title="উপরে">▲</button><button class="ic" data-bd="${b.id}" title="নিচে">▼</button><button class="ic" data-be="${b.id}" title="এডিট">${ic('re')}</button><button class="ic d" data-bx="${b.id}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="7" class="emp">এখনো কোনো বাটন নেই</td></tr>');
   $('#pt_box').innerHTML=TIERS.map(t=>`<div style="padding:10px 0;border-top:1px solid var(--line)"><b>${t}</b><div class="pre" style="margin-top:8px">${PC.buttons.map(b=>`<label class="chk" style="margin:4px 10px 4px 0"><input type="checkbox" data-t="${t}" value="${b.id}" ${(PC.tiers[t]||[]).includes(b.id)?'checked':''}> ${esc(b.name)}</label>`).join('')||'<span class="hint">আগে বাটন বানান</span>'}</div><button class="btn gh sm" data-ts="${t}">Save ${t}</button></div>`).join('');
   $('#pk_tbl').innerHTML='<tr><th>টিয়ার</th><th>নাম</th><th>দিন</th><th>দাম</th><th></th></tr>'+(PC.packages.map(p=>`<tr><td>${esc(p.tier)}</td><td><b>${esc(p.label)}</b></td><td>${bn(p.days)}</td><td>${esc(p.price||'')}</td><td style="white-space:nowrap"><button class="ic" data-pe="${p.id}" title="এডিট">${ic('re')}</button><button class="ic d" data-px="${p.id}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো প্যাকেজ নেই</td></tr>');
@@ -764,9 +790,9 @@ function drawHome(){const H=(PC.settings.home)||{};$('#hm_label').value='MODULE'
 $('#hm_mod_sel').onchange=e=>{if(e.target.value){$('#hm_mod').value=e.target.value;e.target.value=''}};$('#hm_org_sel').onchange=e=>{if(e.target.value){$('#hm_org').value=e.target.value;e.target.value=''}};
 $('#hm_save').onclick=async()=>{try{const S=PC.settings;await pcApi('settings',{app_name:S.app_name,logo_url:S.logo_url,float_logo_url:S.float_logo_url,telegram:S.telegram,website:S.website,legend:S.legend,home:{location_label:'MODULE',float_seconds:+$('#hm_sec').value||0,location_mod_url:$('#hm_mod').value,location_original_url:$('#hm_org').value,location_path:$('#hm_path').value,location_file_name:$('#hm_fname').value,update_channel:$('#hm_upd').value,chat_channel:$('#hm_chat').value,admin_support:$('#hm_sup').value}});toast('হোম সেটিং সেভ — সব ফোনে লাইভ');loadPcfg()}catch(e){toast(e)}};
 const _drawPcfg1=drawPcfg;drawPcfg=function(){_drawPcfg1();drawHome()};
-const pbClear=()=>{['pb_id','pb_name','pb_mod','pb_org','pb_file_name','pb_path'].forEach(i=>$('#'+i).value='');$('#pb_mod_fn').textContent=$('#pb_org_fn').textContent='ট্যাপ করে ফাইল বাছুন — সঙ্গে সঙ্গে আপলোড হয়ে লিংক বসে যাবে';document.querySelectorAll('.upb').forEach(x=>x.classList.remove('ok'));$('#pb_sec').value='15';$('#pb_cat').value='0';document.querySelectorAll('#pb_tiers input').forEach(x=>x.checked=true)};
+const pbClear=()=>{['pb_id','pb_name','pb_mod','pb_org','pb_file_name','pb_path','pb_rd_pkg','pb_rd_name'].forEach(i=>$('#'+i).value='');$('#pb_mod_fn').textContent=$('#pb_org_fn').textContent='ট্যাপ করে ফাইল বাছুন — সঙ্গে সঙ্গে আপলোড হয়ে লিংক বসে যাবে';document.querySelectorAll('.upb').forEach(x=>x.classList.remove('ok'));$('#pb_sec').value='15';$('#pb_cat').value='0';$('#pb_rd').checked=false;window.pbRd&&pbRd();document.querySelectorAll('#pb_tiers input').forEach(x=>x.checked=true)};
 $('#pb_clear').onclick=pbClear;
-$('#pb_save').onclick=async()=>{try{await pcApi('button',{id:+$('#pb_id').value||null,name:$('#pb_name').value,mod_url:$('#pb_mod').value,original_url:$('#pb_org').value,target_path:$('#pb_path').value,file_name:$('#pb_file_name').value,revert_seconds:Math.max(1,+$('#pb_sec').value||15),enabled:true,cat_id:+$('#pb_cat').value||0,tiers:[...document.querySelectorAll('#pb_tiers input:checked')].map(x=>x.dataset.pbt)});pbClear();toast('বাটন সেভ হয়েছে');loadPcfg()}catch(e){toast(e)}};
+$('#pb_save').onclick=async()=>{try{await pcApi('button',{id:+$('#pb_id').value||null,name:$('#pb_name').value,mod_url:$('#pb_mod').value,original_url:$('#pb_org').value,target_path:$('#pb_path').value,file_name:$('#pb_file_name').value,revert_seconds:Math.max(1,+$('#pb_sec').value||15),redirect:$('#pb_rd').checked,redirect_pkg:$('#pb_rd_pkg').value.trim(),redirect_name:$('#pb_rd_name').value.trim(),enabled:true,cat_id:+$('#pb_cat').value||0,tiers:[...document.querySelectorAll('#pb_tiers input:checked')].map(x=>x.dataset.pbt)});pbClear();toast('বাটন সেভ হয়েছে');loadPcfg()}catch(e){toast(e)}};
 const pkClear=()=>{['pk_id','pk_label','pk_price','pk_url'].forEach(i=>$('#'+i).value='');$('#pk_days').value=7};
 $('#pk_clear').onclick=pkClear;
 $('#pk_save').onclick=async()=>{try{await pcApi('package',{id:+$('#pk_id').value||null,tier:$('#pk_tier').value,label:$('#pk_label').value,days:+$('#pk_days').value,price:$('#pk_price').value,url:$('#pk_url').value});pkClear();toast('প্যাকেজ সেভ হয়েছে');loadPcfg()}catch(e){toast(e)}};
@@ -787,7 +813,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-bu],
   try{
   const ids=PC.buttons.map(b=>b.id);
   if(t.dataset.bu||t.dataset.bd){const id=+(t.dataset.bu||t.dataset.bd),i=ids.indexOf(id),j=t.dataset.bu?i-1:i+1;if(j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];await pcApi('button/order',{ids});loadPcfg()}
-  if(t.dataset.be){const b=PC.buttons.find(x=>x.id==t.dataset.be);$('#pb_id').value=b.id;$('#pb_name').value=b.name;$('#pb_mod').value=b.mod_url||'';$('#pb_org').value=b.original_url||'';$('#pb_path').value=b.target_path||'';$('#pb_file_name').value=b.file_name||'';$('#pb_sec').value=String(b.revert_seconds||15);$('#pb_cat').value=String(b.cat_id||0);document.querySelectorAll('#pb_tiers input').forEach(x=>x.checked=(PC.tiers[x.dataset.pbt]||[]).includes(b.id));window.scrollTo(0,$('#pb_name').offsetTop-80)}
+  if(t.dataset.be){const b=PC.buttons.find(x=>x.id==t.dataset.be);$('#pb_id').value=b.id;$('#pb_name').value=b.name;$('#pb_mod').value=b.mod_url||'';$('#pb_org').value=b.original_url||'';$('#pb_path').value=b.target_path||'';$('#pb_file_name').value=b.file_name||'';$('#pb_sec').value=String(b.revert_seconds||15);$('#pb_cat').value=String(b.cat_id||0);$('#pb_rd').checked=!!b.redirect;$('#pb_rd_pkg').value=b.redirect_pkg||'';$('#pb_rd_name').value=b.redirect_name||'';window.pbRd&&pbRd();document.querySelectorAll('#pb_tiers input').forEach(x=>x.checked=(PC.tiers[x.dataset.pbt]||[]).includes(b.id));window.scrollTo(0,$('#pb_name').offsetTop-80)}
   if(t.dataset.bx&&confirm('বাটন মুছবেন?')){await pcApi('button/del',{id:+t.dataset.bx});loadPcfg()}
   if(t.dataset.ts){const tier=t.dataset.ts;const sel=[...document.querySelectorAll(`#pt_box input[data-t=${tier}]:checked`)].map(x=>+x.value);await pcApi('tier',{tier,buttons:sel});toast(tier+' সেভ হয়েছে');loadPcfg()}
   if(t.dataset.pe){const p=PC.packages.find(x=>x.id==t.dataset.pe);$('#pk_id').value=p.id;$('#pk_tier').value=p.tier;$('#pk_label').value=p.label;$('#pk_days').value=p.days;$('#pk_price').value=p.price||'';$('#pk_url').value=p.url||''}
@@ -811,7 +837,29 @@ function drawFiles(){
   $('#pb_mod_sel').innerHTML=opts(custom,'নিজের তৈরি ফাইল বাছুন');
   $('#pb_org_sel').innerHTML=opts(original,'Original ফাইল বাছুন');
 }
-const _drawPcfg=drawPcfg;drawPcfg=function(){_drawPcfg();drawFiles()};
+const _drawPcfg=drawPcfg;drawPcfg=function(){_drawPcfg();drawFiles();drawLibraryFiles()};
+function drawLibraryFiles(){
+ if(!PC)return;
+ const cats=PC.categories||[], files=PC.files||[];
+ const sel=$('#lib_cat');
+ if(sel){const keep=sel.value;sel.innerHTML='<option value="">— ক্যাটাগরি বাছুন —</option>'+cats.map(c=>`<option value="${Number(c.id)}">${esc(c.name)}</option>`).join('');if(cats.some(c=>String(c.id)===keep))sel.value=keep;}
+ const rows=files.filter(f=>Number(f.panel_category_id||0)>0);
+ $('#lib_tbl').innerHTML='<tr><th>ফাইল</th><th>ক্যাটাগরি</th><th>কাজ / বিবরণ</th><th>সাইজ</th><th>অ্যাকশন</th></tr>'+
+  (rows.map(f=>{const c=cats.find(x=>Number(x.id)===Number(f.panel_category_id));return `<tr><td><b>${esc(f.name)}</b></td><td>${esc(c?c.name:'মুছে ফেলা ক্যাটাগরি')}</td><td style="white-space:normal;min-width:180px">${esc(f.description||'—')}</td><td>${fsz(f.size)}</td><td style="white-space:nowrap"><button class="ic" data-fc="${esc(f.id)}" title="লিংক কপি">${ic('copy')}</button><button class="ic d" data-fx="${esc(f.id)}" title="ফাইল মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো কাস্টম ক্যাটাগরির ফাইল আপলোড করা হয়নি</td></tr>');
+}
+function b64utf8(v){const bytes=new TextEncoder().encode(v||'');let bin='';for(const x of bytes)bin+=String.fromCharCode(x);return btoa(bin)}
+$('#lib_upload').onclick=async()=>{
+ const cat=Number($('#lib_cat').value||0), files=[...$('#lib_files').files], desc=$('#lib_desc').value.trim();
+ if(!cat)return toast('আগে একটি ক্যাটাগরি বাছুন');
+ if(!(PC.categories||[]).some(c=>Number(c.id)===cat))return toast('ক্যাটাগরিটি পাওয়া যায়নি — রিফ্রেশ করুন');
+ if(!files.length)return toast('আপলোডের জন্য ফাইল বাছুন');
+ const btn=$('#lib_upload');btn.disabled=true;let done=0;
+ try{for(const f of files){$('#lib_status').textContent='আপলোড হচ্ছে: '+f.name;
+  await sendRaw('panel/upload',f,{'X-Target-Filename-B64':b64utf8(f.name),'X-Filename-B64':b64utf8(f.name),'X-File-Category':'custom','X-Panel-Category-ID':String(cat),'X-Panel-Description-B64':b64utf8(desc),'Content-Type':'application/octet-stream'},p=>bar('#lib_pb',p));done++;}
+  $('#lib_status').textContent='✓ '+done+'টি ফাইল আপলোড হয়েছে';$('#lib_files').value='';$('#lib_desc').value='';toast('ক্যাটাগরির ফাইল আপলোড হয়েছে');await loadPcfg();
+ }catch(e){$('#lib_status').textContent='✗ '+e;toast(e)}finally{btn.disabled=false}
+};
+$('#lib_refresh').onclick=()=>loadPcfg().then(()=>toast('তালিকা আপডেট হয়েছে')).catch(toast);
 async function uploadCategory(category){
  const input=category==='custom'?'#pf_custom_in':(category==='original'?'#pf_original_in':'#pf_module_in');const nameInput=category==='custom'?'#pf_custom_name':(category==='original'?'#pf_original_name':'#pf_module_name');const btn=category==='custom'?'#pf_custom_up':(category==='original'?'#pf_original_up':'#pf_module_up');
  const fl=[...$(input).files];if(!fl.length)return toast('আগে ফাইল বাছুন');
@@ -851,15 +899,41 @@ $('#aib_h1').innerHTML=ic('key')+' লাইসেন্স তৈরি';$('#ai
 $('#aib_mk').innerHTML=ic('plus')+' লাইসেন্স বানান';$('#aib_up').innerHTML=ic('up')+' ফাইল আপলোড করুন';$('#aib_rf').innerHTML=ic('re')+' রিফ্রেশ';$('#aib_fb').innerHTML=ic('file')+' ফাইল বাছুন';
 $('#aib_api').textContent=$('#aib_api').dataset.c=location.origin+'/api/ai/activate';$('#aib_srv').value=location.origin;
 const _openPgAib=openPg;openPg=function(id){_openPgAib(id);if(id==='aibk')loadAib().catch(toast)};
-async function loadAib(){AIB=await api('ai/get');$('#aib_pre').textContent='/data/adb/modules/…/file.bin';drawModules(await api('panel/cfg'));drawAib()}
+let AILIB={cats:[],files:[]};
+function b64utf(s){const b=new TextEncoder().encode(String(s||''));let z='';for(const x of b)z+=String.fromCharCode(x);return btoa(z)}
+function drawAiLibrary(){
+ const cats=AILIB.cats||[],files=AILIB.files||[];
+ $('#aib_lib_cat').innerHTML=cats.map(c=>`<option value="${esc(c.id)}">${esc(c.name)} · ${c.kind==='module'?'ZIP':'File'}</option>`).join('')||'<option value="">আগে ক্যাটাগরি তৈরি করুন</option>';
+ $('#aib_lib_tbl').innerHTML='<tr><th>ক্যাটাগরি / ফাইল</th><th>বিবরণ</th><th>সাইজ</th><th></th></tr>'+
+  (cats.map(c=>`<tr><td><b>📁 ${esc(c.name)}</b><br><small>${c.kind==='module'?'Module ZIP':'সাধারণ ফাইল'}</small></td><td>${files.filter(f=>String(f.cat)===String(c.id)).length}টি ফাইল</td><td>—</td><td><button class="ic d" data-aicatdel="${esc(c.id)}" title="ক্যাটাগরি ও এর ফাইল মুছুন">${ic('trash')}</button></td></tr>`).join('')+
+   files.map(f=>{const cat=cats.find(c=>String(c.id)===String(f.cat));return `<tr><td><b>${esc(f.name)}</b><br><small>${esc(cat?cat.name:'Unknown category')}</small></td><td style="max-width:260px;white-space:pre-wrap">${esc(f.description||'—')}</td><td>${mb(f.size||0)}</td><td><button class="ic d" data-aifdel="${esc(f.id)}" title="ফাইল মুছুন">${ic('trash')}</button></td></tr>`}).join('')||
+   '<tr><td colspan="4" class="emp">এখনো কোনো ক্যাটাগরি বা ফাইল নেই</td></tr>');
+}
+async function loadAib(){
+ AIB=await api('ai/get');AILIB=await api('ai/lib/get');
+ $('#aib_pre').textContent='/data/adb/modules/…/file.bin';
+ $('#aib_tg').value=(AIB.settings&&AIB.settings.telegram)||'';
+ $('#aib_maint_on').checked=!!(AIB.settings&&AIB.settings.maintenance_enabled);
+ $('#aib_maint_msg').value=(AIB.settings&&AIB.settings.maintenance_message)||'অ্যাপটি সাময়িক রক্ষণাবেক্ষণে আছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।';
+ drawAiLibrary();drawModules(await api('panel/cfg'));drawAib()
+}
+$('#aib_kind').onchange=()=>{$('#aib_dev_wrap').style.display=$('#aib_kind').value==='public'?'none':'';if($('#aib_kind').value==='public')$('#aib_dev').value=0;else if(+$('#aib_dev').value===0)$('#aib_dev').value=1};
+$('#aib_day_presets').onclick=e=>{const b=e.target.closest('[data-ai-days]');if(!b)return;$('#aib_day_presets').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('#aib_days').value=b.dataset.aiDays};
+$('#aib_days').oninput=()=>$('#aib_day_presets').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.aiDays===$('#aib_days').value));
+$('#aib_tg_save').onclick=async()=>{try{await api('ai/settings',{telegram:$('#aib_tg').value.trim()});await loadAib();toast('সেভ হয়েছে')}catch(e){toast(e)}};
+$('#aib_maint_save').onclick=async()=>{const b=$('#aib_maint_save');b.disabled=true;$('#aib_maint_status').textContent='সেভ হচ্ছে…';try{await api('ai/settings',{maintenance_enabled:$('#aib_maint_on').checked,maintenance_message:$('#aib_maint_msg').value.trim()});$('#aib_maint_status').textContent='✓ সেভ হয়েছে';toast('Maintenance সেটিংস সেভ হয়েছে')}catch(e){$('#aib_maint_status').textContent='✗ '+e;toast(e)}b.disabled=false};
+$('#aib_cat_add').onclick=async()=>{const name=$('#aib_cat_name').value.trim();if(!name)return toast('ক্যাটাগরির নাম লিখুন');try{await api('ai/lib/cat',{name,kind:$('#aib_cat_kind').value});$('#aib_cat_name').value='';await loadAib();toast('ক্যাটাগরি তৈরি হয়েছে')}catch(e){toast(e)}};
+$('#aib_lib_file').onchange=e=>{const f=e.target.files[0];$('#aib_lib_fn').textContent=f?f.name+' · '+mb(f.size):'কোনো ফাইল বাছা হয়নি'};
+$('#aib_lib_up').onclick=async()=>{const f=$('#aib_lib_file').files[0],cat=$('#aib_lib_cat').value;if(!cat)return toast('আগে ক্যাটাগরি তৈরি করে নির্বাচন করুন');if(!f)return toast('ফাইল বাছুন');const b=$('#aib_lib_up');b.disabled=true;$('#aib_lib_status').textContent='আপলোড হচ্ছে…';try{const j=await sendRaw('ai/lib/upload',f,{'X-Cat-Id':cat,'X-Filename-B64':b64utf(f.name),'X-Description-B64':b64utf($('#aib_lib_desc').value),'Content-Type':'application/octet-stream'});$('#aib_lib_status').textContent='✓ '+j.name+' আপলোড হয়েছে';$('#aib_lib_file').value='';$('#aib_lib_desc').value='';$('#aib_lib_fn').textContent='কোনো ফাইল বাছা হয়নি';await loadAib();toast('ফাইল আপলোড হয়েছে')}catch(e){$('#aib_lib_status').textContent='✗ '+e;toast(e)}b.disabled=false};
+document.addEventListener('click',async e=>{const cd=e.target.closest('[data-aicatdel]'),fd=e.target.closest('[data-aifdel]');try{if(cd&&confirm('এই ক্যাটাগরি ও এর সব ফাইল মুছে ফেলবেন?')){await api('ai/lib/cat/del',{id:Number(cd.dataset.aicatdel)});await loadAib();toast('ক্যাটাগরি মুছে ফেলা হয়েছে')}if(fd&&confirm('এই ফাইল মুছে ফেলবেন?')){await api('ai/lib/file/del',{id:fd.dataset.aifdel});await loadAib();toast('ফাইল মুছে ফেলা হয়েছে')}}catch(x){toast(x)}});
 function drawAib(){const kn={admin:'Admin',public:'Public',direct:'Direct'};
  $('#aib_ptbl').innerHTML='<tr><th>স্লট</th><th>ফাইল</th><th>সাইজ</th><th>গন্তব্য</th><th></th></tr>'+(AIB.payloads.map(p=>`<tr><td><b>${esc(p.slot)}</b></td><td>${esc(p.filename)}</td><td>${mb(p.size)}</td><td><small>${esc(p.destination)}</small></td><td><button class="ic d" data-aipd="${p.id}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো ফাইল নেই</td></tr>');
  const now=Date.now()/1000;
  $('#aib_ltbl').innerHTML='<tr><th>পাসওয়ার্ড</th><th>নোট</th><th>মেয়াদ শেষ</th><th>ফোন</th><th>অবস্থা</th><th></th></tr>'+(AIB.licenses.map(l=>{const dead=l.expires_at&&l.expires_at<now;const st=!l.active?'<span class="bd no">বন্ধ</span>':dead?'<span class="bd mu">মেয়াদ শেষ</span>':'<span class="bd ok">চালু</span>';
-  return `<tr><td><code data-c="${esc(l.code)}" title="কপি">${esc(l.code)}</code></td><td>${esc(l.note||kn[l.kind]||'')}</td><td>${l.expires_at?f(l.expires_at):'কখনো না'}</td><td>${bn(l.devices)} / ${l.device_limit==null?'∞':bn(l.device_limit)}</td><td>${st}</td>
-  <td style="white-space:nowrap"><button class="ic" data-c="${esc(l.code)}" title="কপি">${ic('copy')}</button><button class="ic" data-ail="edit" data-code="${esc(l.code)}" data-dev="${l.device_limit==null?0:l.device_limit}" data-note="${esc(l.note||'')}" title="ফোন / দিন / নোট বদলান">${ic('user')}</button><button class="ic" data-ail="toggle" data-code="${esc(l.code)}" title="${l.active?'বন্ধ করুন':'চালু করুন'}">${ic('shield')}</button><button class="ic" data-ail="reset" data-code="${esc(l.code)}" title="ফোন রিসেট">${ic('re')}</button><button class="ic d" data-ail="del" data-code="${esc(l.code)}" title="মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="6" class="emp">কোনো লাইসেন্স নেই</td></tr>')}
+  return `<tr><td><code data-c="${esc(l.code)}" title="কপি">${esc(l.code)}</code></td><td>${esc(l.note||kn[l.kind]||'')}</td><td>${l.expires_at?f(l.expires_at):'কখনো না'}</td><td>${bn(l.devices)} / ${l.device_limit==null?'∞':bn(l.device_limit)}<br><small>২৪ঘ. সক্রিয় ${bn(l.active24||0)} · নতুন ${bn(l.new24||0)}</small></td><td>${st}</td>
+  <td style="white-space:nowrap"><button class="ic" data-c="${esc(l.code)}" title="কপি">${ic('copy')}</button><button class="ic" data-ail="edit" data-code="${esc(l.code)}" data-dev="${l.device_limit==null?0:l.device_limit}" data-note="${esc(l.note||'')}" title="ফোন / দিন / নোট বদলান">${ic('user')}</button><button class="ic" data-ail="extend" data-code="${esc(l.code)}" title="মেয়াদ বাড়ান">+দিন</button><button class="ic" data-ail="toggle" data-code="${esc(l.code)}" title="${l.active?'বন্ধ করুন':'চালু করুন'}">${ic('shield')}</button><button class="ic" data-ail="reset" data-code="${esc(l.code)}" title="ফোন রিসেট">${ic('re')}</button><button class="ic d" data-ail="del" data-code="${esc(l.code)}" title="মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="6" class="emp">কোনো লাইসেন্স নেই</td></tr>')}
 $('#aib_rf').onclick=()=>loadAib().then(()=>toast('রিফ্রেশ হয়েছে')).catch(toast);
-$('#aib_mk').onclick=async()=>{try{const j=await api('ai/license',{code:$('#aib_code').value.trim(),note:$('#aib_note').value.trim(),devices:+$('#aib_dev').value,days:+$('#aib_days').value});
+$('#aib_mk').onclick=async()=>{try{const kind=$('#aib_kind').value;const j=await api('ai/license',{kind,code:$('#aib_code').value.trim(),note:$('#aib_note').value.trim(),devices:kind==='public'?0:+$('#aib_dev').value,days:+$('#aib_days').value});
  const r=$('#aib_res');r.innerHTML=`<div><span>পাসওয়ার্ড</span><code data-c="${esc(j.code)}">${esc(j.code)}</code></div><div><span>ফোন</span><b>${j.devices?bn(j.devices)+'টি':'আনলিমিটেড'}</b></div><div><span>মেয়াদ</span><b>${j.days?bn(j.days)+' দিন':'মেয়াদহীন'}</b></div>`;r.classList.add('on');cp(j.code,'পাসওয়ার্ড কপি হয়েছে');$('#aib_code').value='';loadAib()}catch(e){toast(e)}};
 $('#aib_file').onchange=e=>{const fl=e.target.files[0];$('#aib_fn').textContent=fl?fl.name+' · '+mb(fl.size):'কোনো ফাইল বাছা হয়নি'};
 $('#aib_up').onclick=async()=>{const fl=$('#aib_file').files[0];if(!fl)return toast('আগে ফাইল বাছুন');const dest=$('#aib_dest').value.trim();if(!dest)return toast('গন্তব্য পাথ লিখুন');
@@ -869,7 +943,7 @@ $('#aib_up').onclick=async()=>{const fl=$('#aib_file').files[0];if(!fl)return to
   $('#aib_lg').textContent='✓ '+j.slot+' ← '+j.name+' → '+j.destination;$('#aib_file').value='';$('#aib_fn').textContent='কোনো ফাইল বাছা হয়নি';toast('ফাইল আপলোড হয়েছে');await loadAib()}
  catch(e){$('#aib_lg').textContent='✗ '+e;toast(e)}$('#aib_up').disabled=false};
 document.addEventListener('click',async e=>{const l=e.target.closest('[data-ail]'),d=e.target.closest('[data-aipd]');
- try{if(l){const c=l.dataset.ail;if(c==='edit'){const dv=prompt('কতটা ফোনে চলবে? (০ = আনলিমিটেড)',l.dataset.dev);if(dv===null)return;const dy=prompt('আজ থেকে আরও কত দিন চলবে? (০ = মেয়াদহীন, ফাঁকা = মেয়াদ বদলাবে না)','');if(dy===null)return;const nt=prompt('নোট',l.dataset.note);if(nt===null)return;const body={code:l.dataset.code,cmd:'edit',devices:+dv,note:nt};if(dy.trim()!=='')body.days=+dy;await api('ai/lic',body);await loadAib();return toast('আপডেট হয়েছে')}if(c==='del'&&!confirm('এই লাইসেন্স মুছবেন? যারা এটা দিয়ে ঢুকেছে তারা আর ফাইল নামাতে পারবে না।'))return;if(c==='reset'&&!confirm('এই লাইসেন্সের সব ফোন মুছে ফেলবেন? নতুন ফোনে আবার ব্যবহার করা যাবে।'))return;await api('ai/lic',{code:l.dataset.code,cmd:c});await loadAib();toast('সম্পন্ন')}
+ try{if(l){const c=l.dataset.ail;if(c==='edit'){const dv=prompt('কতটা ফোনে চলবে? (০ = আনলিমিটেড)',l.dataset.dev);if(dv===null)return;const dy=prompt('আজ থেকে আরও কত দিন চলবে? (০ = মেয়াদহীন, ফাঁকা = মেয়াদ বদলাবে না)','');if(dy===null)return;const nt=prompt('নোট',l.dataset.note);if(nt===null)return;const body={code:l.dataset.code,cmd:'edit',devices:+dv,note:nt};if(dy.trim()!=='')body.days=+dy;await api('ai/lic',body);await loadAib();return toast('আপডেট হয়েছে')}if(c==='extend'){const n=prompt('আরও কত দিন বাড়াবেন?','30');if(!n)return;await api('ai/lic',{code:l.dataset.code,cmd:'extend',days:+n});await loadAib();return toast('মেয়াদ বাড়ানো হয়েছে')}if(c==='del'&&!confirm('এই লাইসেন্স মুছবেন? যারা এটা দিয়ে ঢুকেছে তারা আর ফাইল নামাতে পারবে না।'))return;if(c==='reset'&&!confirm('এই লাইসেন্সের সব ফোন মুছে ফেলবেন? নতুন ফোনে আবার ব্যবহার করা যাবে।'))return;await api('ai/lic',{code:l.dataset.code,cmd:c});await loadAib();toast('সম্পন্ন')}
  if(d&&confirm('এই ফাইলটি মুছবেন?')){await api('ai/payload/del',{id:+d.dataset.aipd});await loadAib();toast('মুছে ফেলা হয়েছে')}}catch(x){toast(x)}});
 $('#aib_h4').innerHTML=ic('file')+' মডিউল ZIP — ডাউনলোড লিংক';$('#aib_mfb').innerHTML=ic('file')+' ZIP বাছুন';$('#aib_mup').innerHTML=ic('up')+' মডিউল আপলোড করুন';
 const aibLink=f=>location.origin+'/pf/'+f.id+'/'+encodeURIComponent(f.name);
@@ -894,37 +968,10 @@ $('#aib_gen').onclick=async()=>{$('#aib_gen').disabled=true;try{
  const j=await api('ai/build',{package:$('#aib_pkg').value.trim(),name:$('#aib_mname').value.trim(),server:$('#aib_srv').value.trim(),delay:+$('#aib_delay').value});
  const url=location.origin+j.path,r=$('#aib_gres');
  r.innerHTML=`<div><span>মডিউল</span><b>${esc(j.name)} · ${mb(j.size)}</b></div><div><span>ডাউনলোড লিংক</span><code data-c="${esc(url)}">${esc(url)}</code></div><div><span>চেক হবে</span><b>${esc(j.server)}${j.loader?'':' · ⚠ Loader APK নেই'}${j.slots.includes('file1')?'':' · ⚠ file1 এখনো আপলোড হয়নি'}</b></div>`;r.classList.add('on');cp(url,'ডাউনলোড লিংক কপি হয়েছে');await loadAib()}catch(e){toast(e)}$('#aib_gen').disabled=false};
-
-/* ===== Support PIN finder, Telegram link, Loader library (Files tab) ===== */
-$('#aib_f1').innerHTML=ic('user')+' সাপোর্ট পিন / ইউজার খুঁজুন';$('#aib_find').innerHTML=ic('list')+' খুঁজুন';$('#aib_tgsave').innerHTML=ic('plus')+' সেভ';
-$('#aib_l1').innerHTML=ic('file')+' ফাইল লাইব্রেরি (অ্যাপের Files ট্যাব)';$('#aib_cadd').innerHTML=ic('plus')+' ক্যাটাগরি যোগ';$('#aib_lfb2').innerHTML=ic('file')+' ফাইল বাছুন';$('#aib_lup').innerHTML=ic('up')+' ফাইল আপলোড';
-let LIB=null;
-const _loadAib1=loadAib;loadAib=async function(){await _loadAib1();await loadLib()};
-async function loadLib(){LIB=await api('ai/lib/get');$('#aib_tg').value=LIB.telegram||'';drawLib()}
-function drawLib(){const kn={module:'Module (ZIP ফ্ল্যাশ)',file:'Files'};
- $('#aib_ctbl').innerHTML='<tr><th>ক্যাটাগরি</th><th>ধরন</th><th>ফাইল</th><th></th></tr>'+(LIB.cats.map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${kn[c.kind]||c.kind}</td><td>${LIB.files.filter(x=>x.cat===c.id).length}</td><td><button class="ic d" data-aicd="${c.id}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="4" class="emp">এখনো কোনো ক্যাটাগরি নেই</td></tr>');
- const keep=$('#aib_lcat').value;$('#aib_lcat').innerHTML=LIB.cats.map(c=>`<option value="${c.id}">${esc(c.name)} — ${kn[c.kind]||c.kind}</option>`).join('');if(keep)$('#aib_lcat').value=keep;
- $('#aib_lftbl').innerHTML='<tr><th>ফাইল / বিবরণ</th><th>ক্যাটাগরি</th><th>সাইজ</th><th></th></tr>'+(LIB.files.map(x=>{const c=LIB.cats.find(k=>k.id===x.cat);return `<tr><td><b>${esc(x.name)}</b><div class="hint">${esc(x.description||'বিবরণ দেওয়া হয়নি')}</div></td><td>${esc(c?c.name:'?')}</td><td>${mb(x.size)}</td><td><button class="ic d" data-aifd="${esc(x.id)}" title="মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="4" class="emp">এখনো কোনো ফাইল নেই</td></tr>')}
-$('#aib_cadd').onclick=async()=>{try{await api('ai/lib/cat',{name:$('#aib_cn').value.trim(),kind:$('#aib_ck').value});$('#aib_cn').value='';await loadLib();toast('ক্যাটাগরি যোগ হয়েছে')}catch(e){toast(e)}};
-$('#aib_lfile2').onchange=e=>{const fl=e.target.files[0];$('#aib_lfn2').textContent=fl?fl.name+' · '+mb(fl.size):'কোনো ফাইল বাছা হয়নি'};
-$('#aib_lup').onclick=async()=>{const files=[...$('#aib_lfile2').files];if(!$('#aib_lcat').value)return toast('আগে ক্যাটাগরি বানান');if(!files.length)return toast('আগে ফাইল বাছুন');
- const b64=s=>{let t='';for(const x of new TextEncoder().encode(s))t+=String.fromCharCode(x);return btoa(t)};
- $('#aib_lup').disabled=true;bar('#aib_lpbar',1);let done=0;
- try{for(const fl of files){$('#aib_llg').textContent='আপলোড হচ্ছে: '+fl.name+' ('+(done+1)+'/'+files.length+')';
-  const j=await sendRaw('ai/lib/upload',fl,{'X-Cat-Id':$('#aib_lcat').value,'X-Filename-B64':b64(fl.name),'X-Description-B64':b64($('#aib_ldesc').value.trim()),'Content-Type':'application/octet-stream'},p=>{bar('#aib_lpbar',Math.round((done+p/100)/files.length*100));});done++;}
-  $('#aib_llg').textContent='✓ '+done+'টি ফাইল আপলোড হয়েছে';$('#aib_lfile2').value='';$('#aib_lfn2').textContent='কোনো ফাইল বাছা হয়নি';$('#aib_ldesc').value='';await loadLib();toast('আপলোড হয়েছে')}
- catch(e){$('#aib_llg').textContent='✗ '+e;toast(e)}$('#aib_lup').disabled=false};
-$('#aib_tgsave').onclick=async()=>{try{const j=await api('ai/settings',{telegram:$('#aib_tg').value.trim()});$('#aib_tg').value=j.telegram||'';toast('টেলিগ্রাম লিংক সেভ হয়েছে')}catch(e){toast(e)}};
-let FND=[];
-async function doFind(){try{const j=await api('ai/find',{q:$('#aib_q').value.trim()});FND=j.results;const now=Date.now()/1000;
- $('#aib_ftbl').innerHTML='<tr><th>পাসওয়ার্ড</th><th>নোট</th><th>মেয়াদ শেষ</th><th>হার্ডওয়্যার আইডি · সাপোর্ট পিন</th><th></th></tr>'+(FND.map(l=>{const dead=l.expires_at&&l.expires_at<now;
-  return `<tr><td><code data-c="${esc(l.code)}" title="কপি">${esc(l.code)}</code>${!l.active?' <span class="bd no">বন্ধ</span>':''}</td><td>${esc(l.note||'')}</td><td>${l.expires_at?f(l.expires_at)+(dead?' <span class="bd mu">শেষ</span>':''):'কখনো না'}</td>
-  <td>${l.devices.map(d=>`<div><code data-c="${esc(d.id)}" title="কপি" style="font-size:11px">${esc(d.id)}</code> · <b>${esc(d.pin||'—')}</b></div>`).join('')||'—'}</td>
-  <td style="white-space:nowrap"><button class="btn gh sm" data-aiex="${esc(l.code)}">মেয়াদ বাড়ান</button></td></tr>`}).join('')||'<tr><td colspan="5" class="emp">কিছু পাওয়া যায়নি</td></tr>')}catch(e){toast(e)}}
-$('#aib_find').onclick=doFind;$('#aib_q').onkeydown=e=>{if(e.key==='Enter')doFind()};
-document.addEventListener('click',async e=>{const x=e.target.closest('[data-aiex]'),cd=e.target.closest('[data-aicd]'),fd=e.target.closest('[data-aifd]');
- try{if(x){const dy=prompt('আর কত দিন বাড়াবেন? (বর্তমান মেয়াদের সাথে যোগ হবে, মেয়াদ শেষ হলে আজ থেকে)','30');if(!dy)return;await api('ai/lic',{code:x.dataset.aiex,cmd:'extend',days:+dy});await doFind();toast('মেয়াদ বাড়ানো হয়েছে')}
- if(cd&&confirm('এই ক্যাটাগরি আর এর সব ফাইল মুছবেন?')){await api('ai/lib/cat/del',{id:+cd.dataset.aicd});await loadLib();toast('মুছে ফেলা হয়েছে')}
- if(fd&&confirm('এই ফাইলটি মুছবেন?')){await api('ai/lib/file/del',{id:fd.dataset.aifd});await loadLib();toast('মুছে ফেলা হয়েছে')}}catch(y){toast(y)}});
+</script>
+<script>
+/* Redirect option of a floating button */
+window.pbRd=()=>{$('#pb_rd_f').style.display=$('#pb_rd').checked?'block':'none'};
+$('#pb_rd').onchange=window.pbRd;
 </script>
 </body></html>

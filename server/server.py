@@ -3282,6 +3282,8 @@ def legend_tree():
                    "originalUrl": b.get("original_url", ""), "revertSeconds": _rev_secs(b)}
             if b.get("delete_files"):
                 row["deleteFiles"] = b["delete_files"]
+            if b.get("redirect") and b.get("redirect_pkg"):
+                row.update(redirect=True, redirectPkg=b["redirect_pkg"], redirectName=b.get("redirect_name", ""))
             sw.append(row)
         return jsonify(v=sw)
     return jsonify(v=None)
@@ -3363,7 +3365,8 @@ def panel_config():
         if not locked:                       # locked buttons never receive their links
             row.update(mod_url=b.get("mod_url", ""), original_url=b.get("original_url", ""),
                        target_path=b.get("target_path", ""), file_name=b.get("file_name", ""),
-                       revert_seconds=_rev_secs(b))
+                       revert_seconds=_rev_secs(b), redirect=bool(b.get("redirect")),
+                       redirect_pkg=b.get("redirect_pkg", ""), redirect_name=b.get("redirect_name", ""))
         out.append(row)
     return jsonify(settings=d["settings"], buttons=out, categories=d.get("categories", []), **base)
 
@@ -3465,6 +3468,19 @@ def a_pcfg_button():
         sec = max(1, min(86400, sec)) if (org and sec > 0) else (15 if org else 0)
     except Exception as e:
         return err(str(e))
+    # REDIRECT button: 1st tap closes + reopens the target app, 2nd tap pastes the file (Original comes back after the seconds)
+    redirect = bool(j.get("redirect"))
+    rpkg = _pstr(j.get("redirect_pkg"), 120).strip() if redirect else ""
+    rname = _pstr(j.get("redirect_name"), 40).strip() if redirect else ""
+    if redirect:
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+", rpkg):
+            return err("টার্গেট অ্যাপের প্যাকেজ নাম ঠিক নয় (যেমন com.dts.freefireth)")
+        if not rname:
+            return err("Redirect-এর পর বাটনের নতুন নাম দিন")
+        if not mod:
+            return err("Redirect বাটনের জন্য আপনার ফাইল (Custom) দিন")
+        if not path:
+            return err("Redirect বাটনের জন্য ফোনের পাথ দিন")
     with _pcfg_lock:
         d = _copy.deepcopy(pcfg_load())
         row = next((b for b in d["buttons"] if b["id"] == j.get("id")), None) if j.get("id") else None
@@ -3474,7 +3490,8 @@ def a_pcfg_button():
             d["next_id"] += 1
             d["buttons"].append(row)
         row.update(name=name, mod_url=mod, original_url=org, target_path=path,
-                   file_name=file_name, revert_seconds=sec)
+                   file_name=file_name, revert_seconds=sec,
+                   redirect=redirect, redirect_pkg=rpkg, redirect_name=rname)
         # Plain file button: custom file ON, Original restored (15 s / OFF). No code-replace settings any more.
         try:
             cid = int(j.get("cat_id") or 0)

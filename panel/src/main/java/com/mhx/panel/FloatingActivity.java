@@ -214,6 +214,10 @@ public class FloatingActivity extends Service {
         boolean enabled = true;
         String originalUrl = "";
         int revertSecs = 0;
+        // REDIRECT button: 1st tap closes + reopens redirectPkg, the button is then called redirectName, 2nd tap pastes the file
+        boolean redirect = false;
+        String redirectPkg = "";
+        String redirectName = "";
         List<String> deleteFiles = new ArrayList<String>();
     }
 
@@ -245,6 +249,7 @@ public class FloatingActivity extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        clearRedirectStates();
 
         try { startAsForeground(); } catch (Throwable t) { t.printStackTrace(); }
         new Thread(new Runnable() {
@@ -392,22 +397,25 @@ public class FloatingActivity extends Service {
     }
 
     private View buildSwitchRow(final SwitchConfig cfg) {
+        if (cfg.redirect && cfg.redirectPkg != null && cfg.redirectPkg.length() > 0) return buildRedirectRow(cfg);
         final LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(10), 0, dp(10), 0);
 
-        row.setBackground(gradDrawable(0xFF1A1040, 0xFF0E0922, 0xFF3B2A78, 16, 1, false));
+        row.setBackground(premiumRowBg(false));
 
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(40));
+                dp(44));
         rowLp.topMargin = dp(7);
         row.setLayoutParams(rowLp);
 
-        TextView arrow = makeText("◆", 9, 0xFFFFD36B, true);
-        arrow.setGravity(Gravity.CENTER);
-        row.addView(arrow, new LinearLayout.LayoutParams(dp(12), dp(20)));
+        View accent = new View(this);
+        accent.setBackground(gradDrawable(0xFFFFD36B, 0xFF8B5CF6, 0, 3, 0, true));
+        LinearLayout.LayoutParams accLp = new LinearLayout.LayoutParams(dp(4), dp(22));
+        accLp.leftMargin = dp(1);
+        row.addView(accent, accLp);
 
         TextView tv = new TextView(this);
         tv.setText(cfg.label == null || cfg.label.isEmpty() ? "MOD" : cfg.label.toUpperCase());
@@ -421,11 +429,10 @@ public class FloatingActivity extends Service {
         row.addView(tv);
 
         final boolean initiallyChecked = Boolean.TRUE.equals(switchStates.get(cfg.id));
-        final TextView stateLabel = makeText(initiallyChecked ? "ON" : "OFF", 10,
-                initiallyChecked ? 0xFFFFD36B : 0xFFAAAAAA, true);
-        stateLabel.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams stateLp = new LinearLayout.LayoutParams(dp(30), -2);
-        stateLp.rightMargin = dp(5);
+        final TextView stateLabel = makeText("", 10, 0xFFAAAAAA, true);
+        stylePill(stateLabel, initiallyChecked, initiallyChecked ? "ON" : "OFF");
+        LinearLayout.LayoutParams stateLp = new LinearLayout.LayoutParams(-2, -2);
+        stateLp.rightMargin = dp(4);
         row.addView(stateLabel, stateLp);
 
         final Switch sw = new Switch(this);
@@ -435,7 +442,7 @@ public class FloatingActivity extends Service {
         sw.setVisibility(View.GONE);
         row.addView(sw, new LinearLayout.LayoutParams(0, 0));
         Boolean rememberedState = switchStates.get(cfg.id);
-        if (rememberedState != null && rememberedState.booleanValue()) row.setBackground(gradDrawable(0xFF35207A, 0xFF140C2E, 0xFFFFD36B, 16, 1, false));
+        if (rememberedState != null && rememberedState.booleanValue()) row.setBackground(premiumRowBg(true));
         sw.setChecked(rememberedState != null && rememberedState.booleanValue());
         row.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { sw.setChecked(!sw.isChecked()); }
@@ -446,10 +453,8 @@ public class FloatingActivity extends Service {
         sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override public void onCheckedChanged(CompoundButton b, boolean c) {
                 switchStates.put(cfg.id, Boolean.valueOf(c));
-                stateLabel.setText(c ? "ON" : "OFF");
-                stateLabel.setTextColor(c ? 0xFFFFD36B : 0xFFAAAAAA);
-                row.setBackground(c ? gradDrawable(0xFF35207A, 0xFF140C2E, 0xFFFFD36B, 16, 1, false)
-                                    : gradDrawable(0xFF1A1040, 0xFF0E0922, 0xFF3B2A78, 16, 1, false));
+                stylePill(stateLabel, c, c ? "ON" : "OFF");
+                row.setBackground(premiumRowBg(c));
                 cancelRevert(cfg.id);
                 if (c) {
                     if ("CODE".equals(cfg.updateMode)) {
@@ -474,6 +479,158 @@ public class FloatingActivity extends Service {
         });
 
         return row;
+    }
+
+    /* ═══════════ look of the rows ═══════════ */
+    private GradientDrawable premiumRowBg(boolean on) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                on ? new int[]{0xFF4B2BA6, 0xFF1E1048, 0xFF14092F} : new int[]{0xFF22154F, 0xFF130B2C, 0xFF0B061C});
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setCornerRadius(dp(15));
+        g.setStroke(dp(1), on ? 0xFFFFD36B : 0xFF4C3794);
+        return g;
+    }
+
+    /** small capsule at the right of a row: ON (gold) / OFF (dim) / any text */
+    private void stylePill(TextView t, boolean on, String text) {
+        t.setText(text);
+        t.setTextSize(10);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(on ? 0xFF2A1A00 : 0xFFB9B0DA);
+        t.setPadding(dp(10), dp(4), dp(10), dp(4));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                on ? new int[]{0xFFFFD36B, 0xFFFFA43B} : new int[]{0x33FFFFFF, 0x1AFFFFFF});
+        g.setCornerRadius(dp(20));
+        if (!on) g.setStroke(dp(1), 0x33FFFFFF);
+        t.setBackground(g);
+    }
+
+    /* ═══════════ REDIRECT BUTTON ═══════════
+       tap 1 : the target app is closed completely and opened again; the button is now called redirectName
+       tap 2 : the custom file is pasted at the admin path, the Original file follows after N seconds (admin);
+               the button gets its first name back. Tap again = the same two steps again. */
+    private static final String RD_PREF = "mhx_redirect";
+    private final Handler rdHandler = new Handler(Looper.getMainLooper());
+    private final Map<String, Integer> rdGen = new TreeMap<String, Integer>();
+
+    private boolean rdArmed(String id) { return getSharedPreferences(RD_PREF, MODE_PRIVATE).getBoolean("armed_" + id, false); }
+    private void rdSetArmed(String id, boolean v) { getSharedPreferences(RD_PREF, MODE_PRIVATE).edit().putBoolean("armed_" + id, v).apply(); }
+    private void clearRedirectStates() { try { getSharedPreferences(RD_PREF, MODE_PRIVATE).edit().clear().apply(); } catch (Throwable ignored) { } }
+    private int rdBump(String id) { Integer g = rdGen.get(id); int n = (g == null ? 0 : g.intValue()) + 1; rdGen.put(id, Integer.valueOf(n)); return n; }
+    private boolean rdSame(String id, int gen) { Integer g = rdGen.get(id); return g != null && g.intValue() == gen; }
+
+    private void rdPaint(SwitchConfig cfg, TextView tv, TextView pill, LinearLayout row, String busyText) {
+        boolean armed = rdArmed(cfg.id);
+        String name = (armed && cfg.redirectName != null && cfg.redirectName.length() > 0) ? cfg.redirectName : cfg.label;
+        tv.setText((name == null || name.isEmpty() ? "MOD" : name).toUpperCase());
+        if (busyText != null) stylePill(pill, true, busyText);
+        else if (armed) stylePill(pill, true, "READY");
+        else stylePill(pill, false, "TAP");
+        row.setBackground(premiumRowBg(armed || busyText != null));
+    }
+
+    private View buildRedirectRow(final SwitchConfig cfg) {
+        final LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), 0, dp(10), 0);
+        row.setBackground(premiumRowBg(false));
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
+        rowLp.topMargin = dp(7);
+        row.setLayoutParams(rowLp);
+
+        TextView icon = makeText("↻", 17, 0xFFFFD36B, true);
+        icon.setGravity(Gravity.CENTER);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(26)));
+
+        final TextView tv = new TextView(this);
+        tv.setTextSize(13);
+        tv.setTypeface(null, Typeface.BOLD);
+        tv.setTextColor(Color.WHITE);
+        tv.setSingleLine(true);
+        LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tvLp.leftMargin = dp(9);
+        row.addView(tv, tvLp);
+
+        final TextView pill = makeText("", 10, 0xFFAAAAAA, true);
+        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(-2, -2);
+        pLp.rightMargin = dp(4);
+        row.addView(pill, pLp);
+
+        rdPaint(cfg, tv, pill, row, null);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { onRedirectTap(cfg, tv, pill, row); }
+        });
+        return row;
+    }
+
+    private void onRedirectTap(final SwitchConfig cfg, final TextView tv, final TextView pill, final LinearLayout row) {
+        final int gen = rdBump(cfg.id);
+        if (!rdArmed(cfg.id)) {
+            // ---- STEP 1: close the target app completely, open it again ----
+            rdPaint(cfg, tv, pill, row, "RESTART…");
+            toast("Restarting " + cfg.redirectPkg + "…");
+            BUSY.incrementAndGet();
+            io.execute(new Runnable() {
+                @Override public void run() {
+                    boolean ok = false;
+                    String why = "";
+                    try {
+                        if (!isRootReady()) why = "Root permission required";
+                        else {
+                            RootUtil.forceStop(cfg.redirectPkg);
+                            try { Thread.sleep(600); } catch (Throwable ignored) { }
+                            RootUtil.Res r = RootUtil.su("monkey -p " + RootUtil.q(cfg.redirectPkg)
+                                    + " -c android.intent.category.LAUNCHER 1", 25000L);
+                            String o = r.out == null ? "" : r.out;
+                            ok = !o.contains("No activities found") && !o.contains("monkey aborted") && !o.contains("not found");
+                            if (!ok) why = "app not installed / cannot be opened: " + cfg.redirectPkg;
+                        }
+                    } catch (Throwable t) { why = String.valueOf(t.getMessage()); }
+                    final boolean fOk = ok;
+                    final String fWhy = why;
+                    new Handler(Looper.getMainLooper()).post(new Runnable() {
+                        @Override public void run() {
+                            BUSY.decrementAndGet();
+                            if (!rdSame(cfg.id, gen)) return;
+                            if (fOk) {
+                                rdSetArmed(cfg.id, true);
+                                rdPaint(cfg, tv, pill, row, null);
+                                toastSuccess("App restarted. Now tap: " + (cfg.redirectName.isEmpty() ? cfg.label : cfg.redirectName));
+                            } else {
+                                rdPaint(cfg, tv, pill, row, null);
+                                toastError("Redirect failed: " + fWhy);
+                            }
+                        }
+                    });
+                }
+            });
+            return;
+        }
+
+        // ---- STEP 2: paste the custom file (Original follows after the admin seconds), name goes back ----
+        rdSetArmed(cfg.id, false);
+        cancelRevert(cfg.id);
+        final boolean hasOrig = cfg.originalUrl != null && cfg.originalUrl.length() > 0;
+        final int secs = hasOrig ? (cfg.revertSecs > 0 ? cfg.revertSecs : 15) : 0;
+        toast("Applying " + cfg.label + "...");
+        downloadAndApply(cfg);
+        rdPaint(cfg, tv, pill, row, secs > 0 ? "ON " + secs + "s" : "ON");
+        tv.setText((cfg.label == null || cfg.label.isEmpty() ? "MOD" : cfg.label).toUpperCase());
+        final int[] left = {secs};
+        final Runnable tick = new Runnable() {
+            @Override public void run() {
+                if (!rdSame(cfg.id, gen)) return;
+                if (secs > 0 && --left[0] > 0) {
+                    stylePill(pill, true, "ON " + left[0] + "s");
+                    rdHandler.postDelayed(this, 1000);
+                } else {
+                    rdPaint(cfg, tv, pill, row, null);
+                }
+            }
+        };
+        rdHandler.postDelayed(tick, secs > 0 ? 1000 : 2500);
     }
 
     private void styleSwitch(Switch sw) {
@@ -657,6 +814,9 @@ public class FloatingActivity extends Service {
                             cfg.enabled = en == null || Boolean.parseBoolean(String.valueOf(en));
                             cfg.originalUrl = safeStr(swSnap.child("originalUrl").getValue(), "").trim();
                             try { cfg.revertSecs = (int) Double.parseDouble(safeStr(swSnap.child("revertSeconds").getValue(), "0")); } catch (Throwable ignored) { cfg.revertSecs = 0; }
+                            cfg.redirect = "true".equalsIgnoreCase(safeStr(swSnap.child("redirect").getValue(), "false"));
+                            cfg.redirectPkg = safeStr(swSnap.child("redirectPkg").getValue(), "").trim();
+                            cfg.redirectName = safeStr(swSnap.child("redirectName").getValue(), "").trim();
 
                             DataSnapshot delSnap = swSnap.child("deleteFiles");
                             if (delSnap.exists()) {
@@ -823,7 +983,77 @@ public class FloatingActivity extends Service {
         return b;
     }
 
-    // Lightweight vector-drawn eye and close symbols; no font-glyph substitutions.
+    /** Floating panel with a slowly turning light around its edge, a soft glow and a top shine. */
+    private class GlowPanel extends LinearLayout {
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF rect = new android.graphics.RectF();
+        private final android.graphics.Matrix mx = new android.graphics.Matrix();
+        private android.graphics.SweepGradient sweep;
+        private android.graphics.LinearGradient top;
+        private float spin = 0f;
+        private ValueAnimator spinner;
+
+        GlowPanel(android.content.Context c) {
+            super(c);
+            setWillNotDraw(false);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(dp(2));
+            glowP.setStyle(Paint.Style.STROKE);
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            float in = dp(3);
+            rect.set(in, in, w - in, h - in);
+            sweep = new android.graphics.SweepGradient(w / 2f, h / 2f,
+                    new int[]{0xFF8B5CF6, 0x118B5CF6, 0xFFFFD36B, 0x11FFD36B, 0xFFD946EF, 0x11D946EF, 0xFF8B5CF6}, null);
+            top = new android.graphics.LinearGradient(0, 0, 0, Math.max(1, Math.min(h, dp(80))), 0x30FFFFFF, 0x00FFFFFF,
+                    android.graphics.Shader.TileMode.CLAMP);
+        }
+
+        @Override protected void onDraw(Canvas cv) {
+            super.onDraw(cv);
+            if (sweep == null) return;
+            float rad = dp(22);
+            shine.setShader(top);
+            cv.drawRoundRect(rect, rad, rad, shine);
+            mx.setRotate(spin, getWidth() / 2f, getHeight() / 2f);
+            sweep.setLocalMatrix(mx);
+            glowP.setShader(sweep);
+            for (int i = 2; i >= 1; i--) {
+                glowP.setStrokeWidth(dp(2 + i * 3));
+                glowP.setAlpha(40 / i);
+                cv.drawRoundRect(rect, rad, rad, glowP);
+            }
+            stroke.setShader(sweep);
+            cv.drawRoundRect(rect, rad, rad, stroke);
+        }
+
+        @Override public void onVisibilityAggregated(boolean v) {
+            super.onVisibilityAggregated(v);
+            if (v && isAttachedToWindow()) startSpin(); else stopSpin();
+        }
+
+        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (isShown()) startSpin(); }
+        @Override protected void onDetachedFromWindow() { stopSpin(); super.onDetachedFromWindow(); }
+
+        private void startSpin() {
+            if (spinner != null) return;
+            spinner = ValueAnimator.ofFloat(0f, 360f);
+            spinner.setDuration(7000);
+            spinner.setRepeatCount(ValueAnimator.INFINITE);
+            spinner.setInterpolator(new android.view.animation.LinearInterpolator());
+            spinner.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(ValueAnimator a) { spin = (Float) a.getAnimatedValue(); invalidate(); }
+            });
+            spinner.start();
+        }
+
+        private void stopSpin() { if (spinner != null) { spinner.cancel(); spinner = null; } }
+    }
+
+    // Lightweight vector-drawn minus and close symbols; no font-glyph substitutions.
     private class HeaderGlyphView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final boolean eye;
@@ -843,15 +1073,10 @@ public class FloatingActivity extends Service {
             float cx = getWidth() / 2f;
             float cy = getHeight() / 2f;
             float s = getResources().getDisplayMetrics().density;
-            if (eye) {
-                Path eyePath = new Path();
-                eyePath.moveTo(cx - 9*s, cy);
-                eyePath.quadTo(cx, cy - 8*s, cx + 9*s, cy);
-                eyePath.quadTo(cx, cy + 8*s, cx - 9*s, cy);
-                canvas.drawPath(eyePath, paint);
-                paint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(cx, cy, 3.1f*s, paint);
-                paint.setStyle(Paint.Style.STROKE);
+            if (eye) {                                       // "−" minimise
+                paint.setStrokeWidth(2.4f * s);
+                canvas.drawLine(cx - 8*s, cy, cx + 8*s, cy, paint);
+                paint.setStrokeWidth(1.8f * s);
             } else {
                 canvas.drawLine(cx - 7*s, cy - 7*s, cx + 7*s, cy + 7*s, paint);
                 canvas.drawLine(cx + 7*s, cy - 7*s, cx - 7*s, cy + 7*s, paint);
@@ -864,7 +1089,7 @@ public class FloatingActivity extends Service {
         root.setClipChildren(false);
         root.setClipToPadding(false);
 
-        linear1 = new LinearLayout(this);
+        linear1 = new GlowPanel(this);
         linear1.setOrientation(LinearLayout.VERTICAL);
         linear1.setPadding(dp(11), dp(9), dp(9), dp(7));
         panelBg = gradDrawable(0xFF150C33, 0xFF06030D, 0xFF8B5CF6, 24, 2, true);
@@ -915,23 +1140,26 @@ public class FloatingActivity extends Service {
         } });
         textview2 = makeText("MOD MENU", 10, 0xFFFFD36B, true);
         textview2.setPadding(dp(15), 0, 0, 0);
+        textview2.setLetterSpacing(0.3f);
         titleCol.addView(textview2);
 
         linear_minimize = new LinearLayout(this);
         linear_minimize.setGravity(Gravity.CENTER);
-        linear_minimize.setBackground(gradDrawable(0x338B5CF6, 0x11FFD36B, 0xFFA78BFA, 30, 1, false));
+        linear_minimize.setBackground(gradDrawable(0x448B5CF6, 0x1AFFD36B, 0xFFA78BFA, 32, 1, false));
         HeaderGlyphView eyeGlyph = new HeaderGlyphView(true);
         linear_minimize.addView(eyeGlyph, new LinearLayout.LayoutParams(-1, -1));
-        LinearLayout.LayoutParams eyeLp = new LinearLayout.LayoutParams(dp(30), dp(30));
-        eyeLp.rightMargin = dp(5);
+        LinearLayout.LayoutParams eyeLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        eyeLp.rightMargin = dp(16);                  // clear gap, so minimise and cancel are never hit by mistake
         header.addView(linear_minimize, eyeLp);
 
         linear_close = new LinearLayout(this);
         linear_close.setGravity(Gravity.CENTER);
-        linear_close.setBackground(gradDrawable(0x33FF2D7A, 0x11FFB23E, 0xFFFF6A9A, 30, 1, false));
+        linear_close.setBackground(gradDrawable(0x44FF2D7A, 0x1AFFB23E, 0xFFFF6A9A, 32, 1, false));
         HeaderGlyphView closeGlyph = new HeaderGlyphView(false);
         linear_close.addView(closeGlyph, new LinearLayout.LayoutParams(-1, -1));
-        header.addView(linear_close, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        closeLp.rightMargin = dp(2);
+        header.addView(linear_close, closeLp);
         headerClose = null;
 
         // START menu (shown first) + the real menu body (hidden until START is done)
