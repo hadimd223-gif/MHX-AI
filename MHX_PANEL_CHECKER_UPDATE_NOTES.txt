@@ -1,0 +1,24 @@
+MHX PANEL + CHECKER UPDATE
+==========================
+
+MHX PANEL - GET FREE
+- Get Free now opens /panelkey?kind=panel on the configured server.
+- The existing configured login/free shortener link is reused; a separate panel_link is not required.
+- The app hands the Android ID to the shortener page and the server binds the free key to that device.
+- The backend issues one MP-... key per device for 24 hours. Re-completing the shortener within the validity period returns the same key and expiry.
+- The app polls /api/short/claim and places the key into the login field.
+- Panel activation remains server-side. A device-bound free key cannot be activated on another Android ID.
+- Ticket completion remains subject to the configured minimum completion time and one-time ticket secret validation.
+
+MHX CHECKER
+- Changed files are staged as pending snapshots instead of being automatically copied into the final Saved folder.
+- Each detected file has an individual SAVE THIS FILE ONLY action.
+- The UI shows file name, source/replacement path, previous and current metadata, and the exact save destination.
+- Added a file-name/path filter.
+- Save copies only the selected pending snapshot to /data/media/0/MHX Checker/Saved/.
+
+SECURITY / PLATFORM NOTES
+- Android ID is the same device identifier style used by the MHX Voice flow. It is a practical device binding, not a physically immutable hardware serial; rooted devices can spoof client-side identifiers.
+- Server-side binding, ticket secrets, minimum completion time, exact panel ticket device matching, and expiry checks raise the bypass cost, but no client/server shortener can be promised 100% bypass-proof.
+- For stronger device authenticity, deploy Play Integrity verification server-side before issuing/activating free keys.
+- The Android build was not run in this environment because Gradle/Android SDK tooling is not installed. Python server syntax was checked; APK compilation and live Railway/shortener integration still need a real Android build and deployment test.

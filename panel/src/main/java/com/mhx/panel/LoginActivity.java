@@ -90,13 +90,68 @@ public class LoginActivity extends AppCompatActivity {
 
     private File logoCacheFile;
 
+    // Get Free: claim the same server-issued 24h key that is bound to this Android ID.
+    private volatile boolean claimingFreeKey = false;
+    private long claimFreeUntil = 0L;
+    private final Handler freeKeyHandler = new Handler(Looper.getMainLooper());
+    private final Runnable freeKeyPoll = new Runnable() {
+        @Override public void run() {
+            if (!claimingFreeKey) return;
+            if (System.currentTimeMillis() > claimFreeUntil) {
+                claimingFreeKey = false;
+                Toast.makeText(LoginActivity.this, "Key claim timed out. Return to Get Free and try again.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        org.json.JSONObject b = new org.json.JSONObject();
+                        b.put("kind", "panel");
+                        b.put("cid", "a:" + LegendNet.deviceId());
+                        Object[] r = LegendNet.post("/api/short/claim", b, false);
+                        if ((Integer) r[0] == 200) {
+                            org.json.JSONObject j = new org.json.JSONObject((String) r[1]);
+                            final String key = j.optString("key", "");
+                            if (!key.isEmpty()) runOnUiThread(new Runnable() {
+                                @Override public void run() {
+                                    claimingFreeKey = false;
+                                    freeKeyHandler.removeCallbacks(freeKeyPoll);
+                                    etAccessKey.setText(key);
+                                    etAccessKey.setSelection(key.length());
+                                    cache.edit().putString("savedAccessKey", key).apply();
+                                    Toast.makeText(LoginActivity.this, "Your 24-hour device key is ready.", Toast.LENGTH_LONG).show();
+                                }
+                            });
+                        }
+                    } catch (Throwable ignored) {}
+                    if (claimingFreeKey) freeKeyHandler.postDelayed(freeKeyPoll, 2500);
+                }
+            }).start();
+        }
+    };
+
+    private void openPanelShortener() {
+        claimingFreeKey = true;
+        claimFreeUntil = System.currentTimeMillis() + 30L * 60L * 1000L;
+        freeKeyHandler.removeCallbacks(freeKeyPoll);
+        freeKeyHandler.postDelayed(freeKeyPoll, 1800);
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(LegendNet.base() + "/panelkey?kind=panel&c=" + Uri.encode("a:" + LegendNet.deviceId())));
+            startActivity(i);
+        } catch (Throwable e) {
+            claimingFreeKey = false;
+            freeKeyHandler.removeCallbacks(freeKeyPoll);
+            Toast.makeText(this, "Shortener page could not be opened.", Toast.LENGTH_LONG).show();
+        }
+    }
+
     private String cfgLogoUrl = "";
     private String cfgWelcomeText = "LOGIN TO CONTINUE";
     private String cfgTitle = "M H X PANEL";
     private String cfgSubtitle = "";
     private String cfgFooter = "Secured by M H X PANEL";
     private String cfgLoginBtnText = "Login";
-    private String cfgGetKeyBtnText = "GET KEY";
+    private String cfgGetKeyBtnText = "GET FREE KEY";
     private String cfgHintText = "Enter license key...";
     private String cfgLoadingText = "CHECKING...";
     private String cfgSuccessText = "LOGIN SUCCESS";
@@ -248,7 +303,7 @@ public class LoginActivity extends AppCompatActivity {
                 v.animate().setStartDelay(0).scaleX(0.96f).scaleY(0.96f).setDuration(100).withEndAction(new Runnable() {
                     @Override public void run() {
                         v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(150).start();
-                        openTelegram();
+                        openPanelShortener();
                     }
                 }).start();
             }
@@ -861,10 +916,16 @@ public class LoginActivity extends AppCompatActivity {
         try { if (webViewBg != null) webViewBg.onResume(); } catch (Throwable ignored) { }
         if ("video".equalsIgnoreCase(cfgMediaMode)) resumeBgVideo();
         else resumeBgMusic();
+        if (claimingFreeKey) {
+            freeKeyHandler.removeCallbacks(freeKeyPoll);
+            freeKeyHandler.post(freeKeyPoll);
+        }
     }
 
     @Override
     protected void onDestroy() {
+        claimingFreeKey = false;
+        freeKeyHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
         uiHandler.removeCallbacksAndMessages(null);
         try { if (floatAnim != null) floatAnim.cancel(); } catch (Throwable ignored) { }
@@ -1016,12 +1077,14 @@ public class LoginActivity extends AppCompatActivity {
         btnLogin.setTextColor(parse(cfgBtnTextColor, "#FFFFFF"));
         typeText(btnLogin, cfgLoginBtnText, 45, 1800, false);
 
-        GradientDrawable getBg = new GradientDrawable();
-        getBg.setColor(Color.TRANSPARENT);
+        GradientDrawable getBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.parseColor("#30204F"), Color.parseColor("#171126"), Color.parseColor("#3A214B")});
         getBg.setCornerRadius(dpToPx(cfgBtnRadius));
-        getBg.setStroke(dpToPx(1), border);
+        getBg.setStroke(dpToPx(1), Color.parseColor("#A78BFA"));
         btnGetKey.setBackground(getBg);
-        btnGetKey.setTextColor(soft);
+        btnGetKey.setTextColor(Color.parseColor("#E9D5FF"));
+        if (Build.VERSION.SDK_INT >= 21) btnGetKey.setElevation(dpToPx(7));
+        btnGetKey.setLetterSpacing(0.12f);
         typeText(btnGetKey, cfgGetKeyBtnText, 45, 2100, false);
 
         // Texts (all admin text is typed in)

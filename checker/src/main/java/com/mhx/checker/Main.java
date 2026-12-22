@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
+import android.text.*;
 
 public class Main extends Activity {
     static final int GOLD = 0xFFFFC857, RED = 0xFFFF2E55, CARD = 0xE6171724;
@@ -13,6 +14,8 @@ public class Main extends Activity {
     private LinearLayout page;
     private TextView logView, state;
     private Button fileBtn, pkgBtn;
+    private LinearLayout changesBox;
+    private EditText searchBox;
     private int seen = -1;
     private static boolean pkgMode;
 
@@ -115,16 +118,74 @@ public class Main extends Activity {
 
     void home() {
         page.removeAllViews(); header();
+        TextView intro = add(page, text("LIVE FILE MONITOR", 13, 0xFFB9A3FF), 12);
+        intro.setGravity(Gravity.CENTER);
         fileBtn = card("📁 চেক ফাইল", "/data/data/…/lib", "path", 0);
         pkgBtn = card("📦 চেক অ্যাপ", "com.example.app", "pkg", 1);
         state = add(page, text("", 14, 0xFF6CFFB0), 18);
-        logView = add(page, text("", 13, 0xFFE0E0EE), 8);
+        searchBox = add(page, new EditText(this), 12);
+        searchBox.setSingleLine(true);
+        searchBox.setHint("ফাইলের নাম বা সম্পূর্ণ path খুঁজুন…");
+        searchBox.setTextColor(-1); searchBox.setHintTextColor(0xFF777790);
+        searchBox.setPadding(dp(14), dp(12), dp(14), dp(12));
+        searchBox.setBackground(bg(14, 0x55FFC857, 0xFF10101B));
+        changesBox = add(page, new LinearLayout(this), 8);
+        changesBox.setOrientation(LinearLayout.VERTICAL);
+        add(page, text("ACTIVITY LOG", 12, 0xFFB9A3FF), 20);
+        logView = add(page, text("", 12, 0xFFE0E0EE), 8);
         logView.setPadding(dp(14), dp(14), dp(14), dp(14));
         logView.setBackground(bg(18, 0x33FFFFFF, CARD));
         logView.setTextIsSelectable(true);
         enter(logView, 2);
+        searchBox.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            public void onTextChanged(CharSequence s, int st, int before, int count) { renderChanges(); }
+            public void afterTextChanged(Editable e) {}
+        });
         seen = -1;
         ui.post(refresh);
+    }
+
+    private String baseName(String path) {
+        if (path == null) return "—";
+        int p = path.lastIndexOf('/');
+        return p >= 0 ? path.substring(p + 1) : path;
+    }
+
+    private void renderChanges() {
+        if (changesBox == null) return;
+        changesBox.removeAllViews();
+        TextView heading = add(changesBox, text("DETECTED FILES  ·  আলাদা আলাদা সেভ", 13, GOLD), 0);
+        heading.setTypeface(null, 1);
+        String filter = searchBox == null ? "" : searchBox.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+        java.util.List<Watch.Change> rows = Watch.changes();
+        int shown = 0;
+        for (Watch.Change ch : rows) {
+            String hay = (ch.source + " " + baseName(ch.source)).toLowerCase(java.util.Locale.ROOT);
+            if (!filter.isEmpty() && !hay.contains(filter)) continue;
+            shown++;
+            LinearLayout c = add(changesBox, new LinearLayout(this), 10);
+            c.setOrientation(LinearLayout.VERTICAL);
+            c.setPadding(dp(14), dp(14), dp(14), dp(12));
+            c.setBackground(bg(18, ch.saved ? 0x6655DDAA : 0x66FFC857, CARD));
+            TextView name = add(c, text("📄 " + baseName(ch.source), 16, GOLD), 0);
+            name.setTypeface(null, 1);
+            add(c, text("Original file: " + (ch.previousMeta == null ? "নতুন ফাইল" : baseName(ch.source)), 12, 0xFFBDB8D0), 8);
+            add(c, text("Current file: " + baseName(ch.source), 12, 0xFFECEAF6), 4);
+            add(c, text("Source / Replace location:\n" + ch.source, 11, 0xFFB9A3FF), 8);
+            add(c, text("Previous metadata: " + (ch.previousMeta == null || ch.previousMeta.isEmpty() ? "নেই (নতুন ফাইল)" : ch.previousMeta), 10, 0xFF9E9AAF), 6);
+            add(c, text("Current metadata: " + ch.currentMeta, 10, 0xFF9E9AAF), 4);
+            add(c, text("Save destination:\n" + ch.destination(), 10, 0xFF9E9AAF), 6);
+            Button save = button(c, ch.saved ? "SAVED ✓" : "SAVE THIS FILE ONLY", v -> {
+                v.setEnabled(false);
+                new Thread(() -> {
+                    boolean ok = Watch.saveChange(ch.id);
+                    ui.post(() -> renderChanges());
+                }).start();
+            });
+            save.setEnabled(!ch.saved);
+        }
+        if (shown == 0) add(changesBox, text(filter.isEmpty() ? "এখনো কোনো ফাইল পরিবর্তন ধরা পড়েনি।" : "এই নামে কোনো ফাইল পাওয়া যায়নি।", 13, 0xFFBDB8D0), 10);
     }
 
     private final Runnable refresh = new Runnable() {
@@ -134,7 +195,11 @@ public class Main extends Activity {
             state.setAlpha(Watch.running && (SystemClock.uptimeMillis() / 600) % 2 == 0 ? .5f : 1f);
             fileBtn.setText(Watch.running && !pkgMode ? "STOP" : "START");
             pkgBtn.setText(Watch.running && pkgMode ? "STOP" : "START");
-            if (seen != Watch.version) { seen = Watch.version; logView.setText(seen == 0 || Watch.LOG.isEmpty() ? "এখনো কোনো পরিবর্তন নেই" : Watch.text()); }
+            if (seen != Watch.version) {
+                seen = Watch.version;
+                logView.setText(seen == 0 || Watch.LOG.isEmpty() ? "এখনো কোনো পরিবর্তন নেই" : Watch.text());
+                renderChanges();
+            }
             ui.removeCallbacks(this);
             ui.postDelayed(this, 500);
         }
