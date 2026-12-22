@@ -125,6 +125,7 @@ def janitor():
                 changed = False
                 for u in db["users"].values():
                     changed = purge_chats(u) or changed
+                changed = mk_clean(db) or changed
                 now = time.time()
                 dead = [i for i, u in db["users"].items() if u.get("temp") and u.get("expires") and u["expires"] < now]
                 for i in dead:
@@ -228,6 +229,8 @@ def login():
     uid, key = str(d.get("id", "")).strip(), str(d.get("key", "")).strip()
     with lock:
         db = load()
+        if key.upper() in (db.get("mkeys") or {}):
+            return mk_login(db, key.upper(), clean_dev(d.get("device")) or client_ip())
         sh = db.get("shared") or {}
         if sh.get("on") and uid == sh.get("id") and hmac.compare_digest(key.encode(), str(sh.get("key", "")).encode()):
             return shared_login(db, sh, clean_dev(d.get("device")))
@@ -1428,70 +1431,14 @@ def short_finish():
             save(db)
             return jsonify(error="Cheater Detected", cheater=True), 403
         now = time.time()
-        if kind == "login":
-            uid = str(secrets.randbelow(900000) + 100000)
-            while uid in db["users"]:
-                uid = str(secrets.randbelow(900000) + 100000)
-            key = secrets.token_urlsafe(6).upper()
-            db["users"][uid] = {"key": key, "days": 1, "expires": now + 86400, "temp": True,
-                                "note": "shortener 24h", "created": now}
-            res = {"id": uid, "key": key, "expires": now + 86400}
-        elif kind == "vip":
-            key = "VIP-" + secrets.token_hex(4).upper()
-            db["vip"][key] = {"days": 1, "used_by": None, "created": now, "temp": True, "expires_at": now + 86400}
-            res = {"key": key, "expires": now + 86400}
-        elif kind == "gname":     # bot name unlocked: a single-use token the app must hand back when it starts the bots
+        if kind == "gname":     # bot name unlocked: a single-use token the app must hand back when it starts the bots
             nt = secrets.token_urlsafe(18)
             db.setdefault("gnames", {})[nt] = {"name": t.get("name", ""), "cid": cid, "exp": now + 3600, "used": False}
             for old in [k for k, v in db["gnames"].items() if v.get("exp", 0) < now - 86400]:
                 db["gnames"].pop(old)
             res = {"name": t.get("name", ""), "nt": nt, "expires": now + 3600}
-        elif kind == "panel":     # MHX PANEL: free 24 h password bound to this phone's hardware id
-            act = panel_active_key(db, cid)
-            if act:                                             # same phone finishing again inside its 24 h -> the SAME password
-                res = {"key": act[0], "expires": act[1]}
-                db["pdevkey"][cid]["at"] = now
-            else:
-                key = "MP-" + secrets.token_hex(4).upper()
-                while key in (db.get("pkeys") or {}):
-                    key = "MP-" + secrets.token_hex(4).upper()
-                tier = (db.get("short") or {}).get("panel_tier") or "basic"
-                db.setdefault("pkeys", {})[key] = {"used_by": None, "uses": 1, "secs": 86400, "tier": tier if tier in ("basic", "medium", "advance") else "basic",
-                                                   "public": False, "devs": {}, "created": now, "expires_at": now + 86400, "cid": gcid(cid[2:]), "free": True}
-                res = {"key": key, "expires": now + 86400}
-                db.setdefault("pdevkey", {})[cid] = {"key": key, "at": now}
-        elif kind == "voice":     # M H X VOICE: a 24 h password (the 24 h start when it is confirmed inside the app)
-            dk = db.setdefault("vdevkey", {}).get(cid)
-            kk = (db.get("vkeys") or {}).get(dk["key"]) if dk else None
-            if dk and kk and dk.get("expires", 0) > now:           # same device finishing again inside its 24 h -> same password
-                res = {"key": dk["key"], "expires": dk["expires"]}
-                dk["at"] = now
-            else:
-                key = "MV-" + secrets.token_hex(4).upper()
-                kd = {"used_by": None, "uses": 1, "secs": 86400, "created": now, "expires_at": now + 86400, "devs": {}, "public": False}
-                if cid.startswith("a:"):          # made inside the app -> bound to this phone
-                    kd["cid"] = cid[2:]
-                db.setdefault("vkeys", {})[key] = kd
-                res = {"key": key, "expires": now + 86400}
-                db.setdefault("vdevkey", {})[cid] = {"key": key, "expires": now + 86400, "at": now}
-        else:     # MHX GLORY BOT: "glory" = normal access key, "gloryvip" = VIP key (both must be used within 24 h)
-            vip = kind == "gloryvip"
-            res = None
-            if not vip:
-                # same device finishing the shortener again inside its 24 h -> it always gets the SAME password
-                dk = db.setdefault("gdevkey", {}).get(cid)
-                kk = (db.get("gkeys") or {}).get(dk["key"]) if dk else None
-                if dk and kk and not kk.get("vip") and dk.get("expires", 0) > now:
-                    res = {"key": dk["key"], "expires": dk["expires"]}
-            if res is None:
-                key = ("GVIP-" if vip else "GLR-") + secrets.token_hex(4).upper()
-                kd = {"vip": vip, "used_by": None, "created": now, "expires_at": now + 86400}
-                if cid.startswith("a:"):          # made inside the app -> bound to this phone (same phone may log in again, nobody else)
-                    kd["cid"] = cid[2:]
-                db.setdefault("gkeys", {})[key] = kd
-                res = {"key": key, "expires": now + 86400}
-                if not vip:
-                    db.setdefault("gdevkey", {})[cid] = {"key": key, "expires": now + 86400}
+        else:
+            res = mk_free(db, cid, kind, now)
         t["result"] = res
         if kind not in ("glory", "gname", "voice", "panel"):
             db.setdefault("got", {})[cid + "|" + kind] = now      # 24h cooldown (VIP key: only ONE per 24 h per device)
@@ -4872,6 +4819,248 @@ def a_ai_build():
     return jsonify(ok=True, id=fid, name=fname, size=len(data), path="/pf/%s/%s" % (fid, urllib.parse.quote(fname)),
                    loader=os.path.isfile(LOADER_APK), server=server, slots=sorted(slots))
 
+
+
+
+# ================= MASTER KEY (একটা পাসওয়ার্ড = সব প্রজেক্ট) =================
+MK_TYPES = ("free", "paid", "public", "admin")
+MK_FOREVER = 36500 * 86400
+
+
+def mk_alive(m, now=None):
+    return m.get("exp") is None or m["exp"] > (now or time.time())
+
+
+def mk_new_code(db, prefix):
+    while True:
+        k = prefix + "-" + secrets.token_hex(4).upper()
+        if k not in db.setdefault("mkeys", {}):
+            return k
+
+
+def mk_prefix(db):
+    return (db.get("mk_cfg") or {}).get("prefix") or "MHX"
+
+
+def mk_sync(db, key, want_vip=None):
+    """মাস্টার কি-কে প্রতিটা প্রজেক্টের নিজস্ব তালিকায় বসায় (মেয়াদ সব জায়গায় একই)।"""
+    m, now = db["mkeys"][key], time.time()
+    if m.get("exp") is None:                       # paid key: প্রথম ব্যবহারে মেয়াদ শুরু
+        m["exp"] = now + m["secs"]
+    exp = m["exp"]
+    left = max(1, int(exp - now))
+    base = {"mk": True, "public": True, "secs": left, "expires_at": exp, "used_by": None, "created": m["created"]}
+    for store in ("gkeys", "vkeys", "pkeys"):
+        r = db.setdefault(store, {}).setdefault(key, {"devs": {}})
+        r.update(base)
+        r["uses"] = 100000
+        for dv in r["devs"].values():
+            dv["until"] = exp
+    g = db["gkeys"][key]
+    g["vip"] = bool(m.get("vip")) if want_vip is None else bool(m.get("vip") and want_vip)
+    db["pkeys"][key]["tier"] = m.get("tier", "basic")
+    lic = ai_state(db)["licenses"].setdefault(key, {"devices": {}})
+    lic.update({"mk": True, "kind": "public" if m["type"] == "public" else "admin" if m["type"] == "admin" else "direct",
+                "active": True, "expires_at": exp, "device_limit": m.get("limit") or None})
+    # চলমান লগইনগুলোর মেয়াদও আপডেট
+    for s_ in (db.get("gsess") or {}).values():
+        if s_.get("key") == key:
+            s_["expires"] = exp
+        if s_.get("vkey") == key:
+            s_["vip_until"] = s_["expires"] = exp
+    for store in ("vsess", "psess"):
+        for s_ in (db.get(store) or {}).values():
+            if s_.get("key") == key:
+                s_["until"] = exp
+    for u in db["users"].values():
+        if u.get("mkey") == key:
+            u["expires"] = exp
+            if m.get("vip"):
+                u["vip_until"] = exp
+
+
+def mk_drop(db, key):
+    db.get("mkeys", {}).pop(key, None)
+    for store in ("gkeys", "vkeys", "pkeys"):
+        (db.get(store) or {}).pop(key, None)
+    ai_state(db)["licenses"].pop(key, None)
+    for store in ("gsess", "vsess", "psess"):
+        d = db.get(store) or {}
+        for t in [t for t, x in d.items() if key in (x.get("key"), x.get("vkey"))]:
+            d.pop(t)
+    for i in [i for i, u in db["users"].items() if u.get("mkey") == key]:
+        db["users"].pop(i)
+    for store in ("mkfree", "vdevkey", "pdevkey"):
+        d = db.get(store) or {}
+        for c in [c for c, x in d.items() if (x if isinstance(x, str) else x.get("key")) == key]:
+            d.pop(c)
+
+
+def mk_clean(db):
+    dead = [k for k, m in (db.get("mkeys") or {}).items() if not mk_alive(m)]
+    for k in dead:
+        mk_drop(db, k)
+    return bool(dead)
+
+
+def mk_free(db, cid, kind, now):
+    """অ্যাড দেখে পাওয়া ফ্রি কি: ২৪ ঘণ্টা, সব প্রজেক্টে চলে। একই ডিভাইস মেয়াদের ভেতরে একই কি পায়।"""
+    vip = kind in ("vip", "gloryvip")
+    key = db.setdefault("mkfree", {}).get(cid)
+    m = db.setdefault("mkeys", {}).get(key)
+    if not m or not mk_alive(m, now):
+        key = mk_new_code(db, mk_prefix(db))
+        tier = (db.get("short") or {}).get("panel_tier") or "basic"
+        m = db["mkeys"][key] = {"type": "free", "exp": now + 86400, "secs": 86400, "created": now,
+                                "limit": 1, "vip": vip, "tier": tier, "used": {}}
+        db["mkfree"][cid] = key
+    m["vip"] = bool(m.get("vip") or vip)
+    mk_sync(db, key)
+    db.setdefault("vdevkey", {})[cid] = {"key": key, "expires": m["exp"], "at": now}
+    db.setdefault("pdevkey", {})[cid] = {"key": key, "at": now}
+    res = {"key": key, "expires": m["exp"]}
+    if kind == "login":
+        res["id"] = str(secrets.randbelow(900000) + 100000)
+    return res
+
+
+def mk_allow(m, project, ident):
+    """প্রতি প্রজেক্টে ডিভাইস লিমিট (০ = আনলিমিটেড)।"""
+    seen = m.setdefault("used", {}).setdefault(project, [])
+    if ident in seen:
+        return True
+    if m.get("limit") and len(seen) >= m["limit"]:
+        return False
+    seen.append(ident)
+    return True
+
+
+def mk_login(db, key, dev):
+    m = db["mkeys"][key]
+    if not mk_alive(m):
+        return err("এই পাসওয়ার্ডের মেয়াদ শেষ")
+    if not mk_allow(m, "web", dev):
+        return err("এই পাসওয়ার্ডের ডিভাইস-লিমিট শেষ")
+    mk_sync(db, key)
+    uid = next((i for i, u in db["users"].items() if u.get("mkey") == key and u.get("mdev") == dev), None)
+    if not uid:
+        uid = str(secrets.randbelow(900000) + 100000)
+        while uid in db["users"]:
+            uid = str(secrets.randbelow(900000) + 100000)
+        db["users"][uid] = {"key": secrets.token_urlsafe(9), "days": max(1, int(m["secs"] // 86400)), "expires": m["exp"],
+                            "temp": True, "mkey": key, "mdev": dev, "note": "master " + key, "created": time.time()}
+    u = db["users"][uid]
+    if m.get("vip"):
+        u["vip_until"] = m["exp"]
+    u["token"] = secrets.token_hex(24)
+    save(db)
+    return jsonify(token=u["token"], user=public(uid, u), voices=VOICES)
+
+
+@app.before_request
+def mk_hook():
+    path = request.path
+    if request.method != "POST" or path not in ("/api/glory/activate", "/api/voice/activate", "/api/panel/activate",
+                                                "/api/ai/activate", "/api/vip"):
+        return None
+    d = request.get_json(silent=True) or {}
+    key = str(d.get("license" if path == "/api/ai/activate" else "key", "")).strip().upper().replace(" ", "")
+    with lock:
+        db = load()
+        m = (db.get("mkeys") or {}).get(key)
+        if not m:
+            return None
+        if not mk_alive(m):
+            mk_drop(db, key)
+            save(db)
+            return None
+        uid = u = None
+        if path == "/api/vip":
+            uid, u = find_user(db)
+            if not u:
+                return err("Session expired", 401)
+            if not m.get("vip"):
+                return err("এই পাসওয়ার্ডে VIP নেই")
+            ident = uid
+        else:
+            ident = str(d.get("device_id" if path == "/api/ai/activate" else "cid", ""))[:200]
+        if ident and not mk_allow(m, path, ident):
+            return err("এই পাসওয়ার্ডের ডিভাইস-লিমিট শেষ")
+        mk_sync(db, key, want_vip=bool(d.get("vip")) if path == "/api/glory/activate" else None)
+        if u is not None:
+            u["vip_until"] = max(u.get("vip_until", 0), m["exp"])
+            save(db)
+            return jsonify(user=public(uid, u))
+        save(db)
+    return None
+
+
+def mk_view(db):
+    rows = [{"key": k, "type": m["type"], "exp": m.get("exp"), "secs": m["secs"], "limit": m.get("limit", 0),
+             "vip": bool(m.get("vip")), "devices": max([len(v) for v in m.get("used", {}).values()] or [0]),
+             "created": m["created"]} for k, m in (db.get("mkeys") or {}).items()]
+    return {"keys": sorted(rows, key=lambda r: -r["created"]), "prefix": mk_prefix(db), "now": time.time()}
+
+
+@app.post("/api/admin/mk/<cmd>")
+def a_mk(cmd):
+    if not admin_ok():
+        return err("Unauthorized", 401)
+    d = request.get_json(silent=True) or {}
+    try:
+        days = float(d.get("days") or 0)
+        limit = max(0, min(100000, int(d.get("limit") or 0)))
+    except (TypeError, ValueError):
+        return err("সংখ্যা ভুল")
+    if not 0 <= days <= 36500:
+        return err("মেয়াদ ভুল")
+    key = str(d.get("key", "")).strip().upper()
+    with lock:
+        db = load()
+        mk_clean(db)
+        keys = db.setdefault("mkeys", {})
+        if cmd == "make":
+            typ = d.get("type")
+            if typ not in MK_TYPES:
+                return err("ধরন ভুল")
+            if not days and typ != "admin":
+                return err("মেয়াদ দিন")
+            if key:
+                if not re.fullmatch(r"[A-Z0-9_-]{4,40}", key):
+                    return err("Key হবে ৪-৪০ অক্ষর: A-Z, 0-9, - বা _")
+                if any(key in (db.get(s_) or {}) for s_ in ("mkeys", "gkeys", "vkeys", "pkeys")) or key in ai_state(db)["licenses"]:
+                    return err("এই Key আগে থেকেই আছে")
+            else:
+                key = mk_new_code(db, mk_prefix(db))
+            secs = int(days * 86400) if days else MK_FOREVER
+            now = time.time()
+            keys[key] = {"type": typ, "secs": secs, "exp": None if typ == "paid" else now + secs, "created": now,
+                         "limit": limit, "vip": bool(d.get("vip")) or typ == "admin",
+                         "tier": d.get("tier") if d.get("tier") in PCFG_TIERS else "basic", "used": {}}
+            if typ != "paid":
+                mk_sync(db, key)
+        elif cmd == "extend":
+            m = keys.get(key)
+            if not m:
+                return err("Key পাওয়া যায়নি (মেয়াদ শেষ হলে মুছে যায়)")
+            if not days:
+                return err("কত দিন বাড়াবেন লিখুন")
+            add = int(days * 86400)
+            m["secs"] += add
+            if m.get("exp") is not None:
+                m["exp"] += add
+                mk_sync(db, key)
+        elif cmd == "del":
+            mk_drop(db, key)
+        elif cmd == "prefix":
+            p = str(d.get("prefix", "")).strip().upper()
+            if not re.fullmatch(r"[A-Z0-9_]{1,12}", p):
+                return err("Prefix হবে ১-১২ অক্ষর: A-Z, 0-9 বা _")
+            db.setdefault("mk_cfg", {})["prefix"] = p
+        elif cmd != "list":
+            return err("bad request")
+        save(db)
+        return jsonify(made=key if cmd == "make" else "", **mk_view(db))
 
 
 if __name__ == "__main__":
