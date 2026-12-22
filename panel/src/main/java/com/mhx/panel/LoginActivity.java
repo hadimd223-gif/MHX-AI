@@ -65,7 +65,7 @@ public class LoginActivity extends AppCompatActivity {
 
     private LinearLayout cardContainer;
     private EditText etAccessKey;
-    private Button btnLogin, btnGetKey, btnPasteKey, btnSaveKey;
+    private Button btnLogin, btnGetKey, btnGetTelegram, btnPasteKey, btnSaveKey;
     private WebView webViewBg;
     private VideoView bgVideoView;
     private String currentVideoUrl = "";
@@ -152,6 +152,7 @@ public class LoginActivity extends AppCompatActivity {
     private String cfgFooter = "Secured by M H X PANEL";
     private String cfgLoginBtnText = "Login";
     private String cfgGetKeyBtnText = "GET FREE KEY";
+    private String cfgGetTelegramBtnText = "GET KEY";
     private String cfgHintText = "Enter license key...";
     private String cfgLoadingText = "CHECKING...";
     private String cfgSuccessText = "LOGIN SUCCESS";
@@ -304,6 +305,16 @@ public class LoginActivity extends AppCompatActivity {
                     @Override public void run() {
                         v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(150).start();
                         openPanelShortener();
+                    }
+                }).start();
+            }
+        });
+        btnGetTelegram.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(final View v) {
+                v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(100).withEndAction(new Runnable() {
+                    @Override public void run() {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(150).start();
+                        openTelegram();
                     }
                 }).start();
             }
@@ -528,6 +539,16 @@ public class LoginActivity extends AppCompatActivity {
         flat(btnGetKey);
         col.addView(btnGetKey);
 
+        btnGetTelegram = new Button(this);
+        LinearLayout.LayoutParams tg = new LinearLayout.LayoutParams(MATCH, dpToPx(44));
+        tg.topMargin = dpToPx(8);
+        btnGetTelegram.setLayoutParams(tg);
+        btnGetTelegram.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btnGetTelegram.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        spacing(btnGetTelegram, 0.1f);
+        flat(btnGetTelegram);
+        col.addView(btnGetTelegram);
+
         // --- Footer with lock icon and side lines ---
         LinearLayout footerCenter = new LinearLayout(this);
         footerCenter.setOrientation(LinearLayout.HORIZONTAL);
@@ -608,6 +629,7 @@ public class LoginActivity extends AppCompatActivity {
         enter(cardContainer, 900, dpToPx(40));
         enter(btnLogin, 1050, dpToPx(30));
         enter(btnGetKey, 1200, dpToPx(24));
+        enter(btnGetTelegram, 1300, dpToPx(24));
 
         // Very light idle float on the logo
         floatAnim = ObjectAnimator.ofFloat(heroLogo, "translationY", 0f, -dpToPx(6));
@@ -943,6 +965,7 @@ public class LoginActivity extends AppCompatActivity {
         cfgFooter = cache.getString("footer", cfgFooter);
         cfgLoginBtnText = cache.getString("loginButtonText", cfgLoginBtnText);
         cfgGetKeyBtnText = cache.getString("getKeyButtonText", cfgGetKeyBtnText);
+        cfgGetTelegramBtnText = cache.getString("getTelegramButtonText", cfgGetTelegramBtnText);
         cfgHintText = cache.getString("hintText", cfgHintText);
         cfgLoadingText = cache.getString("loadingText", cfgLoadingText);
         cfgSuccessText = cache.getString("successText", cfgSuccessText);
@@ -1001,6 +1024,7 @@ public class LoginActivity extends AppCompatActivity {
                 .putString("footer", cfgFooter)
                 .putString("loginButtonText", cfgLoginBtnText)
                 .putString("getKeyButtonText", cfgGetKeyBtnText)
+                .putString("getTelegramButtonText", cfgGetTelegramBtnText)
                 .putString("hintText", cfgHintText)
                 .putString("loadingText", cfgLoadingText)
                 .putString("successText", cfgSuccessText)
@@ -1086,6 +1110,15 @@ public class LoginActivity extends AppCompatActivity {
         if (Build.VERSION.SDK_INT >= 21) btnGetKey.setElevation(dpToPx(7));
         btnGetKey.setLetterSpacing(0.12f);
         typeText(btnGetKey, cfgGetKeyBtnText, 45, 2100, false);
+        GradientDrawable tgBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.parseColor("#102B3B"), Color.parseColor("#101B2C"), Color.parseColor("#123044")});
+        tgBg.setCornerRadius(dpToPx(cfgBtnRadius));
+        tgBg.setStroke(dpToPx(1), Color.parseColor("#22D3EE"));
+        btnGetTelegram.setBackground(tgBg);
+        btnGetTelegram.setTextColor(Color.parseColor("#CFFAFE"));
+        if (Build.VERSION.SDK_INT >= 21) btnGetTelegram.setElevation(dpToPx(6));
+        btnGetTelegram.setLetterSpacing(0.12f);
+        typeText(btnGetTelegram, cfgGetTelegramBtnText, 45, 2200, false);
 
         // Texts (all admin text is typed in)
         float w = wDp();
@@ -1138,6 +1171,7 @@ public class LoginActivity extends AppCompatActivity {
                             cfgFooter = getStr(snap, "footer", cfgFooter);
                             cfgLoginBtnText = getStr(snap, "loginButtonText", cfgLoginBtnText);
                             cfgGetKeyBtnText = getStr(snap, "getKeyButtonText", cfgGetKeyBtnText);
+                            cfgGetTelegramBtnText = getStr(snap, "getTelegramButtonText", cfgGetTelegramBtnText);
                             cfgHintText = getStr(snap, "hintText", cfgHintText);
                             cfgLoadingText = getStr(snap, "loadingText", cfgLoadingText);
                             cfgSuccessText = getStr(snap, "successText", cfgSuccessText);
@@ -1259,29 +1293,24 @@ public class LoginActivity extends AppCompatActivity {
 
     private void openTelegram() {
         try {
-            String username = cfgTelegramUsername == null ? "" : cfgTelegramUsername.trim();
-            if (username.startsWith("@")) username = username.substring(1);
-            String url;
-            if (username.startsWith("+")) url = "https://t.me/" + username;
-            else if (username.matches("^[0-9]+$")) url = "https://t.me/+" + username;
-            else if (username.length() > 0) url = "https://t.me/" + username;
-            else { Toast.makeText(LoginActivity.this, "Telegram not configured", Toast.LENGTH_SHORT).show(); return; }
-
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            try {
-                Intent tgIntent = new Intent(Intent.ACTION_VIEW);
-                if (username.startsWith("+") || username.matches("^[0-9]+$")) {
-                    String phone = username.startsWith("+") ? username.substring(1) : username;
-                    tgIntent.setData(Uri.parse("tg://resolve?phone=" + phone));
-                } else {
-                    tgIntent.setData(Uri.parse("tg://resolve?domain=" + username));
-                }
-                startActivity(tgIntent);
-            } catch (Exception e) {
-                startActivity(intent);
+            String value = cfgTelegramUsername == null ? "" : cfgTelegramUsername.trim();
+            if (value.isEmpty()) {
+                Toast.makeText(this, "Telegram link is not configured in Admin Control", Toast.LENGTH_LONG).show();
+                return;
             }
+            String url;
+            if (value.startsWith("https://") || value.startsWith("http://") || value.startsWith("tg://")) {
+                url = value;
+            } else {
+                String username = value.startsWith("@") ? value.substring(1) : value;
+                if (username.startsWith("+")) url = "https://t.me/" + username;
+                else if (username.matches("^[0-9]+$")) url = "https://t.me/+" + username;
+                else url = "https://t.me/" + username;
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(LoginActivity.this, "Telegram not installed.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Could not open Telegram link", Toast.LENGTH_LONG).show();
         }
     }
 

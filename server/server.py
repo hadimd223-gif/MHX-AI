@@ -588,8 +588,17 @@ code{color:#7a3b00}
 <span class="lbl">অ্যাপের নাম</span><input id="pc_name" maxlength="40" style="width:100%">
 <span class="lbl">অ্যাপের লোগো (ছবির লিংক)</span><input id="pc_logo" style="width:100%" placeholder="https://…png / .jpg">
 <span class="lbl">ফ্লোটিং উইন্ডোর লোগো (ছবির লিংক)</span><input id="pc_flogo" style="width:100%" placeholder="https://…png / .jpg">
-<div class="f2"><div><span class="lbl">Telegram লিংক</span><input id="pc_tg" style="width:100%" placeholder="https://t.me/…"></div>
+<div class="f2"><div><span class="lbl">Telegram লিংক (সাধারণ)</span><input id="pc_tg" style="width:100%" placeholder="https://t.me/…"></div>
 <div><span class="lbl">ওয়েবসাইট লিংক</span><input id="pc_web" style="width:100%" placeholder="https://…"></div></div>
+<hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+<h3>🔑 MHX PANEL · Get Key / Get Free Key</h3>
+<div><span class="lbl">GET KEY — Telegram লিংক</span><input id="pc_getkey_tg" style="width:100%" placeholder="https://t.me/your_channel"></div>
+<div><span class="lbl">GET FREE KEY — Shortener URL / Link Template</span><input id="pc_free_short" style="width:100%" placeholder="https://shortener.example/?url={url}"></div>
+<div class="f2">
+ <div><span class="lbl">Shortener API URL (ঐচ্ছিক)</span><input id="pc_short_api" style="width:100%" placeholder="https://provider.example/api"></div>
+ <div><span class="lbl">Shortener API Key (গোপন)</span><input id="pc_short_apikey" type="password" style="width:100%" placeholder="খালি রাখলে আগের Key থাকবে" autocomplete="new-password"></div>
+</div>
+<p class="hint">API Key সার্ভারের কনফিগে থাকবে; সাধারণ অ্যাপের Config API-তে পাঠানো হবে না।</p>
 <div class="row" style="margin-top:14px"><button class="btn g" id="pc_ss">Save</button></div></div>
 
 <div class="card"><div class="hd"><h2>🏠 হোম স্ক্রিন — MODULE বাটন ও ৩ ডট মেনু</h2></div>
@@ -944,7 +953,7 @@ const pcApi=(p,b)=>api('panel/'+p,b);
 const TIERS=['basic','medium','advance'];
 async function loadPcfg(){PC=await pcApi('cfg',{});drawPcfg()}
 function drawPcfg(){
-  const S=PC.settings;$('#pc_name').value=S.app_name||'';$('#pc_logo').value=S.logo_url||'';$('#pc_flogo').value=S.float_logo_url||'';$('#pc_tg').value=S.telegram||'';$('#pc_web').value=S.website||'';
+  const S=PC.settings;$('#pc_name').value=S.app_name||'';$('#pc_logo').value=S.logo_url||'';$('#pc_flogo').value=S.float_logo_url||'';$('#pc_tg').value=S.telegram||'';$('#pc_web').value=S.website||'';$('#pc_getkey_tg').value=S.get_key_telegram||'';$('#pc_free_short').value=S.free_key_shortener_url||'';$('#pc_short_api').value=S.shortener_api_url||'';$('#pc_short_apikey').value='';
   $('#pb_tbl').innerHTML='<tr><th>#</th><th>নাম</th><th>অবস্থা</th><th>ক্যাটাগরি</th><th>পাথ</th><th>Original</th><th></th></tr>'+(PC.buttons.map((b,i)=>`<tr><td>${bn(i+1)}</td><td><b>${esc(b.name)}</b></td><td><small>${b.enabled===false?'বন্ধ':'চালু'}</small></td><td><small>${esc(((PC.categories||[]).find(c=>c.id==b.cat_id)||{}).name||'—')}</small></td><td><small>${esc(b.target_path||'—')}</small></td><td><small>${b.original_url?('আছে · '+(b.revert_seconds||15)+' সেকেন্ড'):'নেই (মুছে যাবে)'}</small></td>
   <td style="white-space:nowrap"><button class="ic" data-bu="${b.id}" title="উপরে">▲</button><button class="ic" data-bd="${b.id}" title="নিচে">▼</button><button class="ic" data-be="${b.id}" title="এডিট">${ic('re')}</button><button class="ic d" data-bx="${b.id}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="7" class="emp">এখনো কোনো বাটন নেই</td></tr>');
   $('#pt_box').innerHTML=TIERS.map(t=>`<div style="padding:10px 0;border-top:1px solid var(--line)"><b>${t}</b><div class="pre" style="margin-top:8px">${PC.buttons.map(b=>`<label class="chk" style="margin:4px 10px 4px 0"><input type="checkbox" data-t="${t}" value="${b.id}" ${(PC.tiers[t]||[]).includes(b.id)?'checked':''}> ${esc(b.name)}</label>`).join('')||'<span class="hint">আগে বাটন বানান</span>'}</div><button class="btn gh sm" data-ts="${t}">Save ${t}</button></div>`).join('');
@@ -952,7 +961,7 @@ function drawPcfg(){
   $('#pw_key').textContent=PC.api_key||'(এখনো বানানো হয়নি)';
   $('#pw_doc').textContent=`POST ${location.origin}/api/panel/website/generate\nHeader:  X-API-Key: ${PC.api_key||'<আপনার API Key>'}\nBody:    {"tier":"basic","days":7}\n\nউত্তর: {"ok":true,"key":"MP-XXXXXXXX","tier":"basic","secs":604800}\n(tier: basic / medium / advance — days বা hours দিন)`;
 }
-$('#pc_ss').onclick=async()=>{try{await pcApi('settings',{app_name:$('#pc_name').value,logo_url:$('#pc_logo').value,float_logo_url:$('#pc_flogo').value,telegram:$('#pc_tg').value,website:$('#pc_web').value,legend:(PC.settings.legend||undefined)});toast('সেভ হয়েছে — সব ফোনে লাইভ');loadPcfg()}catch(e){toast(e)}};
+$('#pc_ss').onclick=async()=>{try{await pcApi('settings',{app_name:$('#pc_name').value,logo_url:$('#pc_logo').value,float_logo_url:$('#pc_flogo').value,telegram:$('#pc_tg').value,website:$('#pc_web').value,get_key_telegram:$('#pc_getkey_tg').value,free_key_shortener_url:$('#pc_free_short').value,shortener_api_url:$('#pc_short_api').value,shortener_api_key:$('#pc_short_apikey').value||undefined,legend:(PC.settings.legend||undefined)});toast('সেভ হয়েছে — সব ফোনে লাইভ');loadPcfg()}catch(e){toast(e)}};
 
 const BK=[[1,'১ দিন'],[3,'৩ দিন'],[7,'৭ দিন'],[15,'১৫ দিন'],[30,'১ মাস (৩০ দিন)']];
 $('#bk_rows').innerHTML=BK.map(([d,l])=>`<div><span class="lbl">${l} — কয়টা</span><input type="number" min="0" max="200" value="0" data-bk="${d}" style="width:100%"></div>`).join('');
@@ -3974,7 +3983,7 @@ import copy as _copy
 PCFG_FILE = os.path.join(BASE, "panel_config.json")
 PCFG_TIERS = ("basic", "medium", "advance")
 PCFG_DEFAULT = {"rev": 1, "next_id": 1, "api_key": "",
-                "settings": {"app_name": "M H X PANEL", "logo_url": "", "float_logo_url": "", "telegram": "", "website": ""},
+                "settings": {"app_name": "M H X PANEL", "logo_url": "", "float_logo_url": "", "telegram": "", "website": "", "get_key_telegram": "", "free_key_shortener_url": "", "shortener_api_url": "", "shortener_api_key": ""},
                 "buttons": [], "tiers": {"basic": [], "medium": [], "advance": []}, "packages": [], "files": [],
                 "categories": [], "next_cat_id": 1, "tiers_fixed": False}
 _pcfg_lock = threading.RLock()
@@ -4105,7 +4114,7 @@ def legend_tree():
         v = dict(L.get("login") or {})
         v.setdefault("logoUrl", S.get("logo_url", ""))
         if not v.get("whatsappNumber") and S.get("telegram"):
-            v["whatsappNumber"] = S["telegram"].rstrip("/").rsplit("/", 1)[-1]
+            v["whatsappNumber"] = S["telegram"]
         v["title"] = v.get("title") or S.get("app_name", "")
         return jsonify(v=v)
     if path == "APP_CONFIG/maintenance":
@@ -4221,7 +4230,10 @@ def panel_config():
                        target_path=b.get("target_path", ""), file_name=b.get("file_name", ""),
                        revert_seconds=_rev_secs(b))
         out.append(row)
-    return jsonify(settings=d["settings"], buttons=out, categories=d.get("categories", []), **base)
+    public_settings = dict(d["settings"])
+    public_settings.pop("shortener_api_key", None)
+    public_settings.pop("shortener_api_url", None)
+    return jsonify(settings=public_settings, buttons=out, categories=d.get("categories", []), **base)
 
 
 @app.post("/api/panel/website/generate")
@@ -4275,9 +4287,12 @@ def a_pcfg_settings():
         s = d["settings"]
         try:
             s["app_name"] = _pstr(j.get("app_name"), 40) or "M H X PANEL"
-            for k in ("logo_url", "float_logo_url", "telegram", "website"):
+            for k in ("logo_url", "float_logo_url", "telegram", "website",
+                      "get_key_telegram", "free_key_shortener_url", "shortener_api_url"):
                 if k in j:
                     s[k] = _purl(j.get(k))
+            if "shortener_api_key" in j and j.get("shortener_api_key"):
+                s["shortener_api_key"] = _pstr(j.get("shortener_api_key"), 500)
             if isinstance(j.get("legend"), dict):
                 s["legend"] = _legend_clean(j["legend"])
             if isinstance(j.get("home"), dict):
