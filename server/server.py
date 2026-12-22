@@ -126,13 +126,13 @@ def janitor():
                 for u in db["users"].values():
                     changed = purge_chats(u) or changed
                 now = time.time()
-                dead = [i for i, u in db["users"].items() if u.get("temp") and u.get("expires") and u["expires"] < now]
+                dead = [i for i, u in db["users"].items() if u.get("expires") and u["expires"] < now]
                 for i in dead:
                     db["users"].pop(i, None)
                     for dv in [d for d, x in (db.get("devices") or {}).items() if x == i]:
                         db["devices"].pop(dv, None)
                     changed = True
-                for k in [k for k, v in db["vip"].items() if v.get("temp") and not v.get("used_by") and v.get("expires_at", 1e18) < now]:
+                for k in [k for k, v in db["vip"].items() if (v.get("expires_at") or 1e18) < now]:
                     db["vip"].pop(k, None)
                     changed = True
                 for g in [g for g, tm in (db.get("got") or {}).items() if now - tm > 86400]:
@@ -141,10 +141,17 @@ def janitor():
                 for t in [t for t, x in (db.get("tickets") or {}).items() if now - x.get("t", 0) > 172800]:
                     db["tickets"].pop(t, None)
                     changed = True
+                # expired passwords of GLORY / VOICE / PANEL
+                before = [len(db.get(x) or {}) for x in ("gkeys", "vkeys", "pkeys", "gsess", "vsess", "psess")]
+                gclean(db)
+                vclean(db)
+                pclean(db)
+                if before != [len(db.get(x) or {}) for x in ("gkeys", "vkeys", "pkeys", "gsess", "vsess", "psess")]:
+                    changed = True
                 if changed:
                     save(db)
-        except Exception:
-            pass
+        except Exception as e:
+            print("janitor:", e)
 
 
 threading.Thread(target=janitor, daemon=True).start()
@@ -2240,6 +2247,20 @@ def short_start():
         link = (db.get("short") or {}).get(kind + "_link", "").strip()
         if not link and kind == "gname":
             link = (db.get("short") or {}).get("glory_link", "").strip()      # no separate name-shortener set -> use the glory one
+        if kind == "panel":               # PANEL SETUP fields come first
+            ps = pcfg_load()["settings"]
+            api = (ps.get("shortener_api_url") or "").strip()
+            akey = (ps.get("shortener_api_key") or "").strip()
+            if api:
+                api = api.replace("{key}", urllib.parse.quote(akey, safe=""))
+                if "{url}" not in api:
+                    q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(api).query))
+                    if akey and "api" not in q:
+                        api += ("&" if "?" in api else "?") + "api=" + urllib.parse.quote(akey, safe="")
+                    api += ("&" if "?" in api else "?") + "url={url}"
+                link = api
+            else:
+                link = (ps.get("free_key_shortener_url") or "").strip() or link
         if not link and kind == "panel":
             link = (db.get("short") or {}).get("login_link", "").strip()      # MHX PANEL uses the configured free/login shortener
         if not link:
@@ -2253,7 +2274,8 @@ def short_start():
         try:
             url = make_short_link(link, done)
         except Exception as e:
-            return err("Shortener লিংক তৈরি হয়নি: " + str(e), 502)
+            # never show request errors to the visitor: they can contain the API key
+            return err("Shortener লিংক তৈরি হয়নি — অ্যাডমিনকে API সেটিং চেক করতে বলুন", 502)
         if url == link:
             return err("Shortener API লিংক সেট করা হয়নি — অ্যাডমিনকে জানান", 503)
         db.setdefault("tickets", {})[tk] = {"kind": kind, "t": time.time(), "ip": ip, "cid": cid, "s": sec, "result": None, "name": gname}
@@ -4115,6 +4137,8 @@ def legend_tree():
         v.setdefault("logoUrl", S.get("logo_url", ""))
         if not v.get("whatsappNumber") and S.get("telegram"):
             v["whatsappNumber"] = S["telegram"]
+        if S.get("get_key_telegram"):                 # the GET KEY button
+            v["whatsappNumber"] = S["get_key_telegram"]
         v["title"] = v.get("title") or S.get("app_name", "")
         return jsonify(v=v)
     if path == "APP_CONFIG/maintenance":
@@ -4233,6 +4257,7 @@ def panel_config():
     public_settings = dict(d["settings"])
     public_settings.pop("shortener_api_key", None)
     public_settings.pop("shortener_api_url", None)
+    public_settings.pop("free_key_shortener_url", None)
     return jsonify(settings=public_settings, buttons=out, categories=d.get("categories", []), **base)
 
 
