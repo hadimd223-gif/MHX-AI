@@ -27,6 +27,7 @@ button:disabled{opacity:.55}
 <div class="err" id="err"></div>
 <div id="main"></div>
 </div>
+<script src="/shortguard.js"></script>
 <script>
 const QC=new URLSearchParams(location.search).get('c')||'';     /* phone id handed over by the app (page is opened in Chrome) */
 try{if(QC.length>=8)localStorage.mhxvApp=QC}catch(e){}
@@ -51,7 +52,7 @@ function start(){
 }
 async function done(){
   $('#sub').textContent='Checking…';$('#main').innerHTML='<div class="spin"></div>';
-  let j;try{j=await post('finish',{kind:KIND,cid:CID,s:new URLSearchParams(location.search).get('s')||''})}catch(e){j={_ok:false,error:'নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন'}}
+  let j;try{j=await post('finish',await MHXG({kind:KIND,cid:CID,s:new URLSearchParams(location.search).get('s')||''}))}catch(e){j={_ok:false,error:'নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন'}}
   if(j.cheater)return cheat();
   if(!j._ok){$('#sub').textContent='';$('#err').textContent=j.error||'Error';$('#main').innerHTML='<a class="b" href="/voicekey'+(QC?'?c='+encodeURIComponent(QC):'')+'">Try again</a><button class="g" id="bk">← Back</button>';$('#bk').onclick=back;return}
   const exp=new Date(j.expires*1000).toLocaleString();

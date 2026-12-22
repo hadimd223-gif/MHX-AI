@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MHX PANEL · Get Free Key</title><link rel="icon" href="/icon.png"><meta name="theme-color" content="#07040f">
+<style>
+:root{--bg:#07040f;--line:#2a1f55;--tx:#f3efff;--mu:#a095cf;--a:#a78bfa;--b:#7c5cff;--ok:#37e6bf;--no:#ff4d6d;--gold:#ffd36b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,"Noto Sans Bengali","Hind Siliguri",sans-serif;display:grid;place-items:center;min-height:100vh;padding:20px;overflow-x:hidden}
+body:before,body:after{content:"";position:fixed;border-radius:50%;filter:blur(100px);z-index:-1}
+body:before{width:60vmax;height:60vmax;background:#5b34ff;opacity:.32;top:-30vmax;right:-20vmax}
+body:after{width:50vmax;height:50vmax;background:#c13bff;opacity:.2;bottom:-26vmax;left:-20vmax}
+.c{width:min(430px,100%);padding:30px 24px 26px;background:linear-gradient(180deg,rgba(26,16,58,.9),rgba(12,8,30,.94));border:1px solid var(--line);border-radius:30px;text-align:center;box-shadow:0 30px 80px -30px #000,0 0 0 1px rgba(167,139,250,.07) inset,0 0 60px -22px rgba(124,92,255,.6)}
+.c img{width:78px;height:78px;border-radius:24px;box-shadow:0 16px 40px -8px rgba(124,92,255,.85)}
+.badge{display:inline-block;margin-top:12px;padding:3px 12px;border-radius:99px;font-size:11px;font-weight:800;letter-spacing:.14em;color:#1a1030;background:linear-gradient(135deg,var(--gold),#ffb23e)}
+h1{margin:10px 0 4px;font-size:24px;letter-spacing:.3px}
+p{margin:0 0 20px;color:var(--mu);font-size:14.5px}
+button,a.b{font:inherit;cursor:pointer;border:0;color:#fff;background:linear-gradient(135deg,var(--b),var(--a));border-radius:16px;padding:15px 18px;font-weight:800;width:100%;display:block;text-decoration:none;box-shadow:0 10px 26px -10px rgba(124,92,255,.95);letter-spacing:.3px}
+button:disabled{opacity:.55}
+.g{background:#1a1238;border:1px solid var(--line);box-shadow:none;margin-top:10px;font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;margin:10px 0;border:1px dashed var(--a);border-radius:16px;background:rgba(167,139,250,.08);text-align:left}
+.row span{color:var(--mu);font-size:13px}.row code{font:800 21px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.5px;word-break:break-all;color:var(--ok)}
+.err{color:var(--no);min-height:22px;font-size:14px;margin-bottom:10px}
+.cheat{color:var(--no);font-size:30px;font-weight:800;margin:10px 0}
+.small{font-size:13px;color:var(--mu);margin-top:14px}
+.spin{width:36px;height:36px;border-radius:50%;border:3px solid #2a1f55;border-top-color:var(--a);margin:16px auto;animation:r .8s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+</style></head><body><div class="c" id="c">
+<img src="/icon.png" alt=""><div><span class="badge">FREE · 24H</span></div>
+<h1 id="ttl">Get Free Key</h1><p id="sub"></p>
+<div class="err" id="err"></div><div id="main"></div></div>
+<script src="/shortguard.js"></script>
+<script>
+document.addEventListener('contextmenu',e=>e.preventDefault());
+const QC=new URLSearchParams(location.search).get('c')||'';
+try{if(QC.length>=8)localStorage.mhxpApp=QC}catch(e){}
+const CID=(()=>{let d='';try{d=window.MHXAndroid&&MHXAndroid.getDeviceId?String(MHXAndroid.getDeviceId()||''):''}catch(e){}
+ if(!d)d=QC;if(!d){try{d=localStorage.mhxpApp||''}catch(e){}}
+ if(d.length>=8)return 'a:'+d;
+ let c=localStorage.mhxpCid;if(!c){c=Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b=>b.toString(16).padStart(2,'0')).join('');localStorage.mhxpCid=c}
+ return 'b:'+c})();
+const KIND='panel',DONE=location.pathname.replace(/\/+$/,'').endsWith('/done');
+const $=s=>document.querySelector(s);
+const post=async(p,b)=>{const r=await fetch('/api/short/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}j._ok=r.ok;return j};
+const cp=t=>{try{if(window.MHXAndroid&&MHXAndroid.copyText)MHXAndroid.copyText(t);else navigator.clipboard.writeText(t)}catch(e){}};
+const toApp=k=>{location.href='intent://key'+(k?'?k='+encodeURIComponent(k):'')+'#Intent;scheme=mhxpanel;package=com.mhx.panel;end'};
+function cheat(){$('#sub').textContent='';$('#err').textContent='';$('#ttl').textContent='';$('#main').innerHTML='<div class="cheat">⚠ Cheater Detected</div><p>Please try again from the beginning.</p><p>Shortener bypass ধরা পড়েছে। কোনো আইডি বা পাসওয়ার্ড দেওয়া হবে না।</p><button class="g" id="bk">← Back</button>';$('#bk').onclick=()=>toApp('')}
+function start(){
+  $('#sub').textContent='Complete the short link to get your free 24-hour password.';
+  $('#main').innerHTML='<button id="go">Get Your Key</button><button class="g" id="bk">← Back to app</button><div class="small">শর্টনার সম্পূর্ণ শেষ করে এই পেজে ফিরে আসতে হবে। মাঝপথে বন্ধ করলে বা তাড়াতাড়ি শেষ করলে Cheater ধরা হবে।</div>';
+  $('#bk').onclick=()=>toApp('');
+  if(!CID.startsWith('a:')){$('#err').textContent='এই Key শুধু MHX PANEL অ্যাপের ভেতর থেকে "Get Free Key" চেপে নিতে হবে।';$('#go').disabled=true;return}
+  $('#go').onclick=async()=>{$('#go').disabled=true;$('#err').textContent='';
+    let j;try{j=await post('start',{kind:KIND,cid:CID})}catch(e){j={_ok:false,error:'নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন'}}
+    if(j.cheater)return cheat();
+    if(!j._ok||!j.url){$('#err').textContent=j.error||'Error';$('#go').disabled=false;return}
+    location.href=j.url};
+  if(QC.length>=8)$('#go').click();
+}
+async function done(){
+  $('#sub').textContent='Checking…';$('#main').innerHTML='<div class="spin"></div>';
+  let j;try{j=await post('finish',await MHXG({kind:KIND,cid:CID,s:new URLSearchParams(location.search).get('s')||''}))}catch(e){j={_ok:false,error:'নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন'}}
+  if(j.cheater)return cheat();
+  if(!j._ok){$('#sub').textContent='';$('#err').textContent=j.error||'Error';$('#main').innerHTML='<a class="b" href="/panelkey'+(QC?'?c='+encodeURIComponent(QC):'')+'">Try again</a><button class="g" id="bk">← Back</button>';$('#bk').onclick=()=>toApp('');return}
+  const exp=new Date(j.expires*1000).toLocaleString();
+  $('#ttl').textContent='✓ Your Key is ready';$('#sub').textContent='';
+  $('#main').innerHTML='<div class="row"><div><span>Password</span><br><code id="kc">'+j.key+'</code></div></div><button id="op" style="margin-top:14px">Open app &amp; login</button><div class="small">⏳ Valid until '+exp+' · এই ২৪ ঘণ্টার মধ্যে আবার শর্টনার করলে একই পাসওয়ার্ডই পাবেন।</div>';
+  $('#kc').onclick=()=>{cp(j.key);$('#kc').style.color='#fff'};
+  $('#op').onclick=()=>{cp(j.key);toApp(j.key)};
+  cp(j.key);setTimeout(()=>toApp(j.key),900);
+}
+DONE?done():start();
+</script></body></html>

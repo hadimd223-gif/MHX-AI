@@ -43,6 +43,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.VideoView;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.browser.customtabs.CustomTabsIntent;
 import com.google.firebase.database.DataSnapshot;
 import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.DatabaseReference;
@@ -65,7 +66,7 @@ public class LoginActivity extends AppCompatActivity {
 
     private LinearLayout cardContainer;
     private EditText etAccessKey;
-    private Button btnLogin, btnGetKey, btnGetTelegram, btnPasteKey, btnSaveKey;
+    private Button btnLogin, btnGetKey, btnPasteKey, btnSaveKey, btnFreeKey;
     private WebView webViewBg;
     private VideoView bgVideoView;
     private String currentVideoUrl = "";
@@ -90,69 +91,13 @@ public class LoginActivity extends AppCompatActivity {
 
     private File logoCacheFile;
 
-    // Get Free: claim the same server-issued 24h key that is bound to this Android ID.
-    private volatile boolean claimingFreeKey = false;
-    private long claimFreeUntil = 0L;
-    private final Handler freeKeyHandler = new Handler(Looper.getMainLooper());
-    private final Runnable freeKeyPoll = new Runnable() {
-        @Override public void run() {
-            if (!claimingFreeKey) return;
-            if (System.currentTimeMillis() > claimFreeUntil) {
-                claimingFreeKey = false;
-                Toast.makeText(LoginActivity.this, "Key claim timed out. Return to Get Free and try again.", Toast.LENGTH_LONG).show();
-                return;
-            }
-            new Thread(new Runnable() {
-                @Override public void run() {
-                    try {
-                        org.json.JSONObject b = new org.json.JSONObject();
-                        b.put("kind", "panel");
-                        b.put("cid", "a:" + LegendNet.deviceId());
-                        Object[] r = LegendNet.post("/api/short/claim", b, false);
-                        if ((Integer) r[0] == 200) {
-                            org.json.JSONObject j = new org.json.JSONObject((String) r[1]);
-                            final String key = j.optString("key", "");
-                            if (!key.isEmpty()) runOnUiThread(new Runnable() {
-                                @Override public void run() {
-                                    claimingFreeKey = false;
-                                    freeKeyHandler.removeCallbacks(freeKeyPoll);
-                                    etAccessKey.setText(key);
-                                    etAccessKey.setSelection(key.length());
-                                    cache.edit().putString("savedAccessKey", key).apply();
-                                    Toast.makeText(LoginActivity.this, "Your 24-hour device key is ready.", Toast.LENGTH_LONG).show();
-                                }
-                            });
-                        }
-                    } catch (Throwable ignored) {}
-                    if (claimingFreeKey) freeKeyHandler.postDelayed(freeKeyPoll, 2500);
-                }
-            }).start();
-        }
-    };
-
-    private void openPanelShortener() {
-        claimingFreeKey = true;
-        claimFreeUntil = System.currentTimeMillis() + 30L * 60L * 1000L;
-        freeKeyHandler.removeCallbacks(freeKeyPoll);
-        freeKeyHandler.postDelayed(freeKeyPoll, 1800);
-        try {
-            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(LegendNet.base() + "/panelkey?kind=panel&c=" + Uri.encode("a:" + LegendNet.deviceId())));
-            startActivity(i);
-        } catch (Throwable e) {
-            claimingFreeKey = false;
-            freeKeyHandler.removeCallbacks(freeKeyPoll);
-            Toast.makeText(this, "Shortener page could not be opened.", Toast.LENGTH_LONG).show();
-        }
-    }
-
     private String cfgLogoUrl = "";
     private String cfgWelcomeText = "LOGIN TO CONTINUE";
     private String cfgTitle = "M H X PANEL";
     private String cfgSubtitle = "";
     private String cfgFooter = "Secured by M H X PANEL";
     private String cfgLoginBtnText = "Login";
-    private String cfgGetKeyBtnText = "GET FREE KEY";
-    private String cfgGetTelegramBtnText = "GET KEY";
+    private String cfgGetKeyBtnText = "GET KEY";
     private String cfgHintText = "Enter license key...";
     private String cfgLoadingText = "CHECKING...";
     private String cfgSuccessText = "LOGIN SUCCESS";
@@ -304,17 +249,18 @@ public class LoginActivity extends AppCompatActivity {
                 v.animate().setStartDelay(0).scaleX(0.96f).scaleY(0.96f).setDuration(100).withEndAction(new Runnable() {
                     @Override public void run() {
                         v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(150).start();
-                        openPanelShortener();
+                        openTelegram();
                     }
                 }).start();
             }
         });
-        btnGetTelegram.setOnClickListener(new View.OnClickListener() {
+
+        btnFreeKey.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(final View v) {
-                v.animate().scaleX(0.96f).scaleY(0.96f).setDuration(100).withEndAction(new Runnable() {
+                v.animate().setStartDelay(0).scaleX(0.96f).scaleY(0.96f).setDuration(100).withEndAction(new Runnable() {
                     @Override public void run() {
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(150).start();
-                        openTelegram();
+                        v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(150).start();
+                        openFreeKey();
                     }
                 }).start();
             }
@@ -529,6 +475,16 @@ public class LoginActivity extends AppCompatActivity {
         flat(btnLogin);
         col.addView(btnLogin);
 
+        btnFreeKey = new Button(this);
+        LinearLayout.LayoutParams fkp = new LinearLayout.LayoutParams(MATCH, dpToPx(50));
+        fkp.topMargin = dpToPx(10);
+        btnFreeKey.setLayoutParams(fkp);
+        btnFreeKey.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        btnFreeKey.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        spacing(btnFreeKey, 0.08f);
+        flat(btnFreeKey);
+        col.addView(btnFreeKey);
+
         btnGetKey = new Button(this);
         LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(MATCH, dpToPx(44));
         gp.topMargin = dpToPx(10);
@@ -538,16 +494,6 @@ public class LoginActivity extends AppCompatActivity {
         spacing(btnGetKey, 0.1f);
         flat(btnGetKey);
         col.addView(btnGetKey);
-
-        btnGetTelegram = new Button(this);
-        LinearLayout.LayoutParams tg = new LinearLayout.LayoutParams(MATCH, dpToPx(44));
-        tg.topMargin = dpToPx(8);
-        btnGetTelegram.setLayoutParams(tg);
-        btnGetTelegram.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        btnGetTelegram.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        spacing(btnGetTelegram, 0.1f);
-        flat(btnGetTelegram);
-        col.addView(btnGetTelegram);
 
         // --- Footer with lock icon and side lines ---
         LinearLayout footerCenter = new LinearLayout(this);
@@ -629,7 +575,6 @@ public class LoginActivity extends AppCompatActivity {
         enter(cardContainer, 900, dpToPx(40));
         enter(btnLogin, 1050, dpToPx(30));
         enter(btnGetKey, 1200, dpToPx(24));
-        enter(btnGetTelegram, 1300, dpToPx(24));
 
         // Very light idle float on the logo
         floatAnim = ObjectAnimator.ofFloat(heroLogo, "translationY", 0f, -dpToPx(6));
@@ -938,16 +883,80 @@ public class LoginActivity extends AppCompatActivity {
         try { if (webViewBg != null) webViewBg.onResume(); } catch (Throwable ignored) { }
         if ("video".equalsIgnoreCase(cfgMediaMode)) resumeBgVideo();
         else resumeBgMusic();
-        if (claimingFreeKey) {
-            freeKeyHandler.removeCallbacks(freeKeyPoll);
-            freeKeyHandler.post(freeKeyPoll);
+        if (claiming) { uiHandler.removeCallbacks(claimTick); uiHandler.post(claimTick); }   // back from Chrome: ask for the key at once
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        try {
+            Uri d = i == null ? null : i.getData();
+            if (d != null && "mhxpanel".equals(d.getScheme())) {
+                String k = d.getQueryParameter("k");
+                if (k != null && k.trim().length() > 0) deliverKey(k.trim());
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    // ==================== GET FREE KEY (shortener -> 24 h password, bound to this phone's hardware id) ====================
+    private boolean claiming = false;
+    private long claimUntil = 0;
+    private final Runnable claimTick = new Runnable() {
+        @Override public void run() {
+            if (!claiming) return;
+            if (System.currentTimeMillis() > claimUntil) { claiming = false; return; }
+            new Thread(new Runnable() { @Override public void run() { checkClaim(); } }).start();
+            uiHandler.postDelayed(this, 2500);
         }
+    };
+
+    private void openFreeKey() {
+        LegendNet.init(this);
+        String url = LegendNet.base() + "/panelkey?c=" + Uri.encode(LegendNet.deviceId());
+        claiming = true;
+        claimUntil = System.currentTimeMillis() + 30L * 60 * 1000;
+        uiHandler.removeCallbacks(claimTick);
+        uiHandler.postDelayed(claimTick, 4000);
+        try {
+            CustomTabsIntent tab = new CustomTabsIntent.Builder()
+                    .setShowTitle(false)
+                    .setUrlBarHidingEnabled(true)
+                    .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                    .setInstantAppsEnabled(false)
+                    .build();
+            try { getPackageManager().getPackageInfo("com.android.chrome", 0); tab.intent.setPackage("com.android.chrome"); } catch (Throwable ignored) { }
+            tab.launchUrl(this, Uri.parse(url));
+        } catch (Throwable t) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Throwable ignored) { }
+        }
+    }
+
+    private void checkClaim() {
+        if (!claiming) return;
+        try {
+            org.json.JSONObject b = new org.json.JSONObject();
+            b.put("kind", "panel");
+            b.put("cid", "a:" + LegendNet.deviceId());
+            Object[] r = LegendNet.post("/api/short/claim", b, false);
+            if ((Integer) r[0] != 200) return;
+            final String key = new org.json.JSONObject((String) r[1]).optString("key", "");
+            if (key.length() > 0) runOnUiThread(new Runnable() { @Override public void run() { deliverKey(key); } });
+        } catch (Throwable ignored) { }
+    }
+
+    private void deliverKey(String key) {
+        if (!btnLogin.isEnabled()) return;
+        claiming = false;
+        uiHandler.removeCallbacks(claimTick);
+        etAccessKey.setText(key.trim().toUpperCase(Locale.US));
+        etAccessKey.setSelection(etAccessKey.getText().length());
+        Toast.makeText(this, "FREE KEY RECEIVED \u2714", Toast.LENGTH_SHORT).show();
+        performLogin();
     }
 
     @Override
     protected void onDestroy() {
-        claimingFreeKey = false;
-        freeKeyHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
         uiHandler.removeCallbacksAndMessages(null);
         try { if (floatAnim != null) floatAnim.cancel(); } catch (Throwable ignored) { }
@@ -965,7 +974,6 @@ public class LoginActivity extends AppCompatActivity {
         cfgFooter = cache.getString("footer", cfgFooter);
         cfgLoginBtnText = cache.getString("loginButtonText", cfgLoginBtnText);
         cfgGetKeyBtnText = cache.getString("getKeyButtonText", cfgGetKeyBtnText);
-        cfgGetTelegramBtnText = cache.getString("getTelegramButtonText", cfgGetTelegramBtnText);
         cfgHintText = cache.getString("hintText", cfgHintText);
         cfgLoadingText = cache.getString("loadingText", cfgLoadingText);
         cfgSuccessText = cache.getString("successText", cfgSuccessText);
@@ -1024,7 +1032,6 @@ public class LoginActivity extends AppCompatActivity {
                 .putString("footer", cfgFooter)
                 .putString("loginButtonText", cfgLoginBtnText)
                 .putString("getKeyButtonText", cfgGetKeyBtnText)
-                .putString("getTelegramButtonText", cfgGetTelegramBtnText)
                 .putString("hintText", cfgHintText)
                 .putString("loadingText", cfgLoadingText)
                 .putString("successText", cfgSuccessText)
@@ -1101,24 +1108,20 @@ public class LoginActivity extends AppCompatActivity {
         btnLogin.setTextColor(parse(cfgBtnTextColor, "#FFFFFF"));
         typeText(btnLogin, cfgLoginBtnText, 45, 1800, false);
 
-        GradientDrawable getBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Color.parseColor("#30204F"), Color.parseColor("#171126"), Color.parseColor("#3A214B")});
+        GradientDrawable getBg = new GradientDrawable();
+        getBg.setColor(Color.TRANSPARENT);
         getBg.setCornerRadius(dpToPx(cfgBtnRadius));
-        getBg.setStroke(dpToPx(1), Color.parseColor("#A78BFA"));
+        getBg.setStroke(dpToPx(1), border);
         btnGetKey.setBackground(getBg);
-        btnGetKey.setTextColor(Color.parseColor("#E9D5FF"));
-        if (Build.VERSION.SDK_INT >= 21) btnGetKey.setElevation(dpToPx(7));
-        btnGetKey.setLetterSpacing(0.12f);
+        btnGetKey.setTextColor(soft);
         typeText(btnGetKey, cfgGetKeyBtnText, 45, 2100, false);
-        GradientDrawable tgBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Color.parseColor("#102B3B"), Color.parseColor("#101B2C"), Color.parseColor("#123044")});
-        tgBg.setCornerRadius(dpToPx(cfgBtnRadius));
-        tgBg.setStroke(dpToPx(1), Color.parseColor("#22D3EE"));
-        btnGetTelegram.setBackground(tgBg);
-        btnGetTelegram.setTextColor(Color.parseColor("#CFFAFE"));
-        if (Build.VERSION.SDK_INT >= 21) btnGetTelegram.setElevation(dpToPx(6));
-        btnGetTelegram.setLetterSpacing(0.12f);
-        typeText(btnGetTelegram, cfgGetTelegramBtnText, 45, 2200, false);
+
+        // Get Free Key: gold VIP gradient
+        GradientDrawable freeBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{Color.parseColor("#FFB23E"), Color.parseColor("#FF6A3D"), Color.parseColor("#FF2D7A")});
+        freeBg.setCornerRadius(dpToPx(cfgBtnRadius));
+        btnFreeKey.setBackground(freeBg);
+        btnFreeKey.setTextColor(Color.WHITE);
+        typeText(btnFreeKey, "\u26A1  GET FREE KEY  \u00B7  24H", 40, 1950, false);
 
         // Texts (all admin text is typed in)
         float w = wDp();
@@ -1171,7 +1174,6 @@ public class LoginActivity extends AppCompatActivity {
                             cfgFooter = getStr(snap, "footer", cfgFooter);
                             cfgLoginBtnText = getStr(snap, "loginButtonText", cfgLoginBtnText);
                             cfgGetKeyBtnText = getStr(snap, "getKeyButtonText", cfgGetKeyBtnText);
-                            cfgGetTelegramBtnText = getStr(snap, "getTelegramButtonText", cfgGetTelegramBtnText);
                             cfgHintText = getStr(snap, "hintText", cfgHintText);
                             cfgLoadingText = getStr(snap, "loadingText", cfgLoadingText);
                             cfgSuccessText = getStr(snap, "successText", cfgSuccessText);
@@ -1245,6 +1247,8 @@ public class LoginActivity extends AppCompatActivity {
 
     // ==================== LOGIN (MHX server) ====================
     private void performLogin() {
+        if (!btnLogin.isEnabled()) return;
+        claiming = false;
         final String inputKey = etAccessKey.getText().toString().trim();
         if (inputKey.length() == 0) {
             Toast.makeText(LoginActivity.this, "ENTER KEY", Toast.LENGTH_SHORT).show();
@@ -1293,24 +1297,29 @@ public class LoginActivity extends AppCompatActivity {
 
     private void openTelegram() {
         try {
-            String value = cfgTelegramUsername == null ? "" : cfgTelegramUsername.trim();
-            if (value.isEmpty()) {
-                Toast.makeText(this, "Telegram link is not configured in Admin Control", Toast.LENGTH_LONG).show();
-                return;
-            }
+            String username = cfgTelegramUsername == null ? "" : cfgTelegramUsername.trim();
+            if (username.startsWith("@")) username = username.substring(1);
             String url;
-            if (value.startsWith("https://") || value.startsWith("http://") || value.startsWith("tg://")) {
-                url = value;
-            } else {
-                String username = value.startsWith("@") ? value.substring(1) : value;
-                if (username.startsWith("+")) url = "https://t.me/" + username;
-                else if (username.matches("^[0-9]+$")) url = "https://t.me/+" + username;
-                else url = "https://t.me/" + username;
-            }
+            if (username.startsWith("+")) url = "https://t.me/" + username;
+            else if (username.matches("^[0-9]+$")) url = "https://t.me/+" + username;
+            else if (username.length() > 0) url = "https://t.me/" + username;
+            else { Toast.makeText(LoginActivity.this, "Telegram not configured", Toast.LENGTH_SHORT).show(); return; }
+
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            startActivity(intent);
+            try {
+                Intent tgIntent = new Intent(Intent.ACTION_VIEW);
+                if (username.startsWith("+") || username.matches("^[0-9]+$")) {
+                    String phone = username.startsWith("+") ? username.substring(1) : username;
+                    tgIntent.setData(Uri.parse("tg://resolve?phone=" + phone));
+                } else {
+                    tgIntent.setData(Uri.parse("tg://resolve?domain=" + username));
+                }
+                startActivity(tgIntent);
+            } catch (Exception e) {
+                startActivity(intent);
+            }
         } catch (Exception e) {
-            Toast.makeText(this, "Could not open Telegram link", Toast.LENGTH_LONG).show();
+            Toast.makeText(LoginActivity.this, "Telegram not installed.", Toast.LENGTH_SHORT).show();
         }
     }
 

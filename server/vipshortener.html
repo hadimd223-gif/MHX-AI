@@ -24,6 +24,7 @@ button:disabled{opacity:.55}
 <div class="err" id="err"></div>
 <div id="main"></div>
 </div>
+<script src="/shortguard.js"></script>
 <script>
 const CID=(()=>{let d='';try{d=window.MHXAndroid&&MHXAndroid.getDeviceId?String(MHXAndroid.getDeviceId()||''):''}catch(e){}if(d.length>=8)return 'a:'+d;let c=localStorage.mhxCid;if(!c){c=Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b=>b.toString(16).padStart(2,'0')).join('');localStorage.mhxCid=c}return 'b:'+c})();
 const KIND="vip",DONE=location.pathname.replace(/\/+$/,'').endsWith('/done'),TK='mhxTk_'+KIND;
@@ -42,7 +43,7 @@ function start(){
 }
 async function done(){
   $('#sub').textContent='Checking…';
-  const j=await post('finish',{kind:KIND,cid:CID,s:new URLSearchParams(location.search).get('s')||''});
+  const j=await post('finish',await MHXG({kind:KIND,cid:CID,s:new URLSearchParams(location.search).get('s')||''}));
   if(j.cheater)return cheat();
   if(!j._ok){$('#sub').textContent='';$('#err').textContent=j.error||'Error';$('#main').innerHTML='<a class="b" href="/shortener">Try again</a>'.replace('/shortener',KIND=='login'?'/shortener':'/vipkey');return}
   const exp=new Date(j.expires*1000).toLocaleString();
