@@ -246,9 +246,36 @@ public class FloatingActivity extends Service {
         }, 1000L);
     }
 
+    /* ═══════════ AUTO-TRIGGER HOOK (see AutoTrigger.java) ═══════════ */
+    static volatile FloatingActivity INSTANCE;
+
+    interface TriggerCb { void done(boolean ok, String message); }
+
+    /** Switches the admin-chosen button ON through the very same switch listener a finger tap uses. Callback: "WAIT:" = retry, "FATAL:" = give up. */
+    static void triggerOn(final String id, final TriggerCb cb) {
+        final FloatingActivity f = INSTANCE;
+        if (f == null) { cb.done(false, "WAIT: floating window is not running (press START)"); return; }
+        new Handler(Looper.getMainLooper()).post(new Runnable() { @Override public void run() { f.doTriggerOn(id, cb); } });
+    }
+
+    private void doTriggerOn(String id, TriggerCb cb) {
+        try {
+            SwitchConfig cfg = switchConfigs.get(id);
+            if (cfg == null || !cfg.enabled) { cb.done(false, "WAIT: button " + id + " not loaded yet (or not allowed for this key)"); return; }
+            if (cfg.redirect) { cb.done(false, "FATAL: a Redirect button cannot be auto-triggered"); return; }
+            Switch sw = runtimeSwitches.get(id);
+            if (sw == null) { buildSwitchRow(cfg); sw = runtimeSwitches.get(id); }   // row of another tab: built off-screen, same listener
+            if (sw == null) { cb.done(false, "FATAL: switch could not be created"); return; }
+            if (sw.isChecked()) { cb.done(true, cfg.label + " was already ON"); return; }
+            sw.setChecked(true);                                                      // = the existing ON function
+            cb.done(true, cfg.label + " ON");
+        } catch (Throwable t) { cb.done(false, "FATAL: " + t); }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
+        INSTANCE = this;
         clearRedirectStates();
 
         try { startAsForeground(); } catch (Throwable t) { t.printStackTrace(); }
@@ -3459,6 +3486,7 @@ public class FloatingActivity extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        if (INSTANCE == this) INSTANCE = null;
         svcDestroyed = true;
         sessionRunning = false;
         sessionHandler.removeCallbacksAndMessages(null);

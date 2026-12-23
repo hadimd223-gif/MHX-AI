@@ -1,0 +1,40 @@
+MHX PANEL - ROOT AUTO-TRIGGER  +  admin.html now INSIDE server.py
+=================================================================
+
+1) FILES CHANGED
+  server/server.py        - /admin now served from the embedded admin page (admin.html is inside server.py, no extra file needed);
+                            new endpoint POST /api/admin/panel/autotrigger; /api/legend/home returns "auto_trigger".
+  server/admin.html       - source only (kept for editing; NOT needed on the host). New card "অটো-ট্রিগার" in the MHX PANEL page.
+                            After editing it run:  python server/embed.py   then upload only server.py.
+  admin.html (root)       - removed (its newer MASTER KEY part is merged into server/admin.html and embedded).
+  panel/.../AutoTrigger.java    - NEW foreground service + config sync/cache + root pidof watcher + one-shot trigger.
+  panel/.../FloatingActivity.java - hook: static INSTANCE + triggerOn(): calls the SAME switch listener (existing ON function).
+  panel/.../HomeActivity.java   - LAUNCH and CANCEL AUTO buttons (hidden when admin turns auto-trigger off), status text,
+                                  long-press LAUNCH = test package override (admin-tier key only).
+  panel/src/main/AndroidManifest.xml - service AutoTrigger + QUERY_ALL_PACKAGES (to open the target package).
+
+2) ADMIN CONTROL DATA  (stored in panel_config.json -> settings.auto_trigger)
+  {"enabled": true, "package": "com.example.targetapp", "delay": 12, "max_watch": 60, "button": 3}
+  Sent to the phone inside POST /api/legend/home  ->
+  "auto_trigger": {"auto_trigger_enabled": true, "target_package": "com.example.targetapp",
+                   "trigger_delay_sec": 12, "max_watch_sec": 60, "trigger_button": "b3"}
+  "button" = the panel button (any normal, non-Redirect button) that must turn ON after the delay.
+
+3) FLOW
+  LAUNCH -> "Syncing Config" (cache fallback) -> if the floating menu is not running: file sync + START -> target app opens
+  -> AutoTrigger service: `pidof <pkg>` every 600 ms -> PID found -> "Waiting (Xs)" -> trigger_delay_sec over ->
+  button turns ON once (duplicate lock) -> "Triggered".  "Cancelled" / "Error: ..." in every other case:
+  max_watch_sec over, target closed early, user pressed CANCEL AUTO (or the notification Cancel), key expired.
+
+4) PERMISSIONS / ROOT
+  Already there: FOREGROUND_SERVICE(+_SPECIAL_USE), POST_NOTIFICATIONS, SYSTEM_ALERT_WINDOW, INTERNET. Added: QUERY_ALL_PACKAGES.
+  Root commands go through RootUtil.su (same as the paste engine). su missing / denied / SELinux avc -> no crash, the
+  error is shown on Home + notification + logcat tag MHXAuto. Package names are regex-validated before any shell use.
+
+5) TEST STEPS
+  a) Upload server.py, open /admin -> MHX PANEL -> "অটো-ট্রিগার": enable, package, delay 12, max 60, pick the button, Save.
+  b) Phone: login, Home shows LAUNCH. Press it. Watch: Syncing Config -> Watching -> Waiting (12s) -> Triggered.
+  c) Admin: turn it off -> LAUNCH row disappears (after the next Home refresh); manual buttons keep working.
+  d) Press CANCEL AUTO while "Waiting" -> Cancelled, nothing is switched on.
+  e) Revoke root -> "Error: su failed to run ..." (no crash).
+NOTE: the Android code could not be compiled here (no Gradle/SDK) - build once and check; server side was tested.

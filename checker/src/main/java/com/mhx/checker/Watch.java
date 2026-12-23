@@ -50,14 +50,31 @@ public class Watch extends Service {
         } catch (Exception e) { return null; }
     }
 
+    /** Root-made files keep root's owner, mode and SELinux label, so file managers cannot delete or copy them.
+     *  Give the whole save folder the same ownership/label as normal shared storage. */
+    static String fixPerms() {
+        String o = q(OUT);
+        return "[ -d " + o + " ] && { chown -R 1023:1023 " + o + "; "
+                + "find " + o + " -type d -exec chmod 2775 {} +; "
+                + "find " + o + " -type f -exec chmod 0664 {} +; "
+                + "c=$(stat -c %C /data/media/0 2>/dev/null); case \"$c\" in u:*) chcon -R \"$c\" " + o + " 2>/dev/null;; esac; }";
+    }
+
+    /** Tell Android's media database about a new file, so gallery / file managers see it at once. */
+    static String scan(String file) {
+        return "content call --uri content://media/ --method scan_file --arg "
+                + q(file.replaceFirst("^/data/media/0", "/storage/emulated/0")) + " >/dev/null 2>&1";
+    }
+
     /** Save ONE file the user pressed Save for (source=false -> the file that changed, true -> the original file that was placed). */
     static String save(Ev e, boolean source) {
         String orig = source ? e.srcPath : e.path;
         if (orig == null || orig.isEmpty()) return null;
         String from = (!source && e.staged) ? STAGE + "/" + e.id : orig;
-        String to = OUT + "/" + stamp() + orig;
+        // shared storage does not allow these characters in names
+        String to = OUT + "/" + stamp() + orig.replaceAll("[\\\\:*?\"<>|\\x00-\\x1f]", "_");
         List<String> c = su("mkdir -p " + q(to.substring(0, to.lastIndexOf('/'))) + " && cp -f " + q(from) + " " + q(to)
-                + " && { chown -R 1023:1023 " + q(OUT) + "; echo y; }");
+                + " && { " + fixPerms() + "; " + scan(to) + "; echo y; }");
         if (c == null || c.isEmpty()) return null;
         synchronized (Watch.class) { if (source) e.srcSavedTo = to; else e.savedTo = to; version++; }
         return to;

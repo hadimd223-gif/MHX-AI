@@ -93,7 +93,11 @@ public class Main extends Activity {
         new Thread(() -> {
             java.util.List<String> r = Watch.su("id -u");
             ui.post(() -> {
-                if (r != null && r.contains("0")) { home(); return; }
+                if (r != null && r.contains("0")) {
+                    home();
+                    new Thread(() -> Watch.su(Watch.fixPerms())).start();   // also repairs files saved by the old version
+                    return;
+                }
                 bar.setVisibility(View.GONE);
                 msg.setText("Root পারমিশন পাওয়া যায়নি। Magisk/KernelSU থেকে Allow দিন।");
                 button(page, "আবার চেষ্টা করুন", v -> gate());
@@ -315,7 +319,7 @@ public class Main extends Activity {
                 File f = new File(getCacheDir(), "log.txt");
                 try (FileWriter w = new FileWriter(f)) { w.write(sb.toString()); }
                 String to = Watch.OUT + "/log-" + Watch.stamp() + ".txt";
-                List<String> r = Watch.su("mkdir -p " + Watch.q(Watch.OUT) + " && cp -f " + Watch.q(f.getAbsolutePath()) + " " + Watch.q(to) + " && { chown -R 1023:1023 " + Watch.q(Watch.OUT) + "; echo y; }");
+                List<String> r = Watch.su("mkdir -p " + Watch.q(Watch.OUT) + " && cp -f " + Watch.q(f.getAbsolutePath()) + " " + Watch.q(to) + " && { " + Watch.fixPerms() + "; " + Watch.scan(to) + "; echo y; }");
                 res = r != null && !r.isEmpty() ? "লগ সেভ হয়েছে: " + to : "⚠️ লগ সেভ হয়নি";
             } catch (Exception ex) { res = "⚠️ লগ সেভ হয়নি"; }
             final String fin = res;
