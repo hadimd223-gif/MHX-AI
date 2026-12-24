@@ -412,16 +412,6 @@ code{color:#7a3b00}
 <div><span class="lbl">ওয়েবসাইট লিংক</span><input id="pc_web" style="width:100%" placeholder="https://…"></div></div>
 <div class="row" style="margin-top:14px"><button class="btn g" id="pc_ss">Save</button></div></div>
 
-<div class="card"><div class="hd"><h2>⚡ অটো-ট্রিগার (টার্গেট অ্যাপ ওপেন হলে বাটন নিজে ON)</h2></div>
-<p class="hint">ইউজার অ্যাপের <b>LAUNCH</b> বাটন চাপলে নিচের টার্গেট অ্যাপ খুলবে। অ্যাপ চালু হওয়ার (PID পাওয়ার) পর <b>ডিলে সেকেন্ড</b> শেষ হলে নিচের বাছাই করা বাটনটি নিজে থেকে ON হবে — ঠিক ম্যানুয়ালি চাপলে যা হয় তাই। প্যাকেজের নাম হার্ডকোড নয়, এখান থেকেই বদলান।</p>
-<label class="chk"><input type="checkbox" id="at_en"> অটো-ট্রিগার চালু (বন্ধ থাকলে ইউজার শুধু ম্যানুয়াল বাটন পাবে)</label>
-<span class="lbl">টার্গেট অ্যাপের প্যাকেজ নাম (target_package)</span><input id="at_pkg" style="width:100%" placeholder="com.example.targetapp" autocomplete="off" spellcheck="false">
-<div class="f2"><div><span class="lbl">ডিলে সেকেন্ড (trigger_delay_sec) — লোডিং ~৪০% এ মেলাতে</span><input id="at_delay" type="number" min="0" max="600" value="12" style="width:100%"></div>
-<div><span class="lbl">সর্বোচ্চ অপেক্ষা সেকেন্ড (max_watch_sec)</span><input id="at_max" type="number" min="5" max="3600" value="60" style="width:100%"></div></div>
-<span class="lbl">কোন বাটনটি অটো ON হবে</span><select id="at_btn" style="width:100%"></select>
-<p class="hint">লিস্টে শুধু সাধারণ (Redirect নয়) বাটন আসে। বাটনটি ইউজারের টিয়ারে অনুমোদিত থাকতে হবে, নইলে অ্যাপ স্পষ্ট এরর দেখাবে।</p>
-<div class="row" style="margin-top:14px"><button class="btn g" id="at_save">Save</button><span class="hint" id="at_msg" style="margin-left:10px"></span></div></div>
-
 <div class="card"><div class="hd"><h2>🏠 হোম স্ক্রিন — MODULE বাটন ও ৩ ডট মেনু</h2></div>
 <p class="hint">লগইনের পর ইউজার এই স্ক্রিনে ঢোকে: MODULE বাটন, START ও STOP। MODULE বাটনে Magisk Module ZIP সংক্রান্ত নির্দেশনা দেখায়। একাধিক ZIP এখানে “নিজের তৈরি ফাইল” অংশে একসাথে আপলোড/রাখতে পারবেন; ইনস্টল ব্যবহারকারী নিজে Magisk থেকে করবেন।</p>
 <div class="f2"><div><span class="lbl">বাটনের নাম</span><input id="hm_label" maxlength="30" style="width:100%" placeholder="MODULE"></div>
@@ -785,11 +775,7 @@ function drawPcfg(){
   $('#pk_tbl').innerHTML='<tr><th>টিয়ার</th><th>নাম</th><th>দিন</th><th>দাম</th><th></th></tr>'+(PC.packages.map(p=>`<tr><td>${esc(p.tier)}</td><td><b>${esc(p.label)}</b></td><td>${bn(p.days)}</td><td>${esc(p.price||'')}</td><td style="white-space:nowrap"><button class="ic" data-pe="${p.id}" title="এডিট">${ic('re')}</button><button class="ic d" data-px="${p.id}" title="মুছুন">${ic('trash')}</button></td></tr>`).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো প্যাকেজ নেই</td></tr>');
   $('#pw_key').textContent=PC.api_key||'(এখনো বানানো হয়নি)';
   $('#pw_doc').textContent=`POST ${location.origin}/api/panel/website/generate\nHeader:  X-API-Key: ${PC.api_key||'<আপনার API Key>'}\nBody:    {"tier":"basic","days":7}\n\nউত্তর: {"ok":true,"key":"MP-XXXXXXXX","tier":"basic","secs":604800}\n(tier: basic / medium / advance — days বা hours দিন)`;
-  drawAT();
 }
-function drawAT(){const A=(PC.settings&&PC.settings.auto_trigger)||{};$('#at_en').checked=!!A.enabled;$('#at_pkg').value=A.package||'';$('#at_delay').value=A.delay==null?12:A.delay;$('#at_max').value=A.max_watch==null?60:A.max_watch;
-  $('#at_btn').innerHTML='<option value="0">— বাটন বাছুন —</option>'+PC.buttons.filter(b=>!b.redirect).map(b=>`<option value="${b.id}" ${A.button==b.id?'selected':''}>${esc(b.name)} (#${b.id})</option>`).join('')}
-$('#at_save').onclick=async()=>{try{await pcApi('autotrigger',{enabled:$('#at_en').checked,package:$('#at_pkg').value.trim(),delay:+$('#at_delay').value,max_watch:+$('#at_max').value,button:+$('#at_btn').value});$('#at_msg').textContent='✓ সেভ হয়েছে — সব ফোনে লাইভ';toast('অটো-ট্রিগার সেভ হয়েছে');loadPcfg()}catch(e){$('#at_msg').textContent=e;toast(e)}};
 $('#pc_ss').onclick=async()=>{try{await pcApi('settings',{app_name:$('#pc_name').value,logo_url:$('#pc_logo').value,float_logo_url:$('#pc_flogo').value,telegram:$('#pc_tg').value,website:$('#pc_web').value,legend:(PC.settings.legend||undefined)});toast('সেভ হয়েছে — সব ফোনে লাইভ');loadPcfg()}catch(e){toast(e)}};
 
 const BK=[[1,'১ দিন'],[3,'৩ দিন'],[7,'৭ দিন'],[15,'১৫ দিন'],[30,'১ মাস (৩০ দিন)']];
@@ -987,49 +973,5 @@ $('#aib_gen').onclick=async()=>{$('#aib_gen').disabled=true;try{
 /* Redirect option of a floating button */
 window.pbRd=()=>{$('#pb_rd_f').style.display=$('#pb_rd').checked?'block':'none'};
 $('#pb_rd').onchange=window.pbRd;
-</script>
-<script>
-/* ===== MASTER KEY ===== */
-(()=>{
-const q=i=>document.getElementById(i);
-/* আগের সব পাসওয়ার্ড অপশন লুকানো */
-['gmk','gkt','vmk','vkt','pn_hv1','pn_vkt','bk_go','pa_mk','pw_key','aib_h1','aib_h3'].forEach(i=>{const c=q(i)&&q(i).closest('.card');if(c)c.style.display='none'});
-document.querySelectorAll('.tile[data-pg="uid"],.tile[data-pg="vip"],.tile[data-pg="pub"]').forEach(t=>t.remove());
-const first=document.querySelector('.tile');
-const tile=first.cloneNode(false);tile.dataset.pg='master';tile.dataset.l='master key password মাস্টার কি পাসওয়ার্ড';tile.classList.remove('on');
-tile.innerHTML='<span class="ti" style="font-size:24px">🔑</span><b>মাস্টার কি</b>';first.after(tile);
-const sec=document.createElement('section');sec.className='pg';sec.id='pg-master';sec.hidden=true;sec.dataset.t='মাস্টার কি';sec.dataset.s='এক পাসওয়ার্ডে সব প্রজেক্ট';
-sec.innerHTML=`<div class="card"><h2>➕ পাসওয়ার্ড বানান</h2>
-<span class="lbl">ধরন</span><select id="mk_type"><option value="paid">সাধারণ (প্রথম ব্যবহারে মেয়াদ শুরু)</option><option value="public">পাবলিক (সবাই)</option><option value="admin">অ্যাডমিন</option><option value="free">ফ্রি</option></select>
-<span class="lbl">মেয়াদ (দিন)</span><div class="pre" id="mk_pre">${[1,3,7,15,30].map(d=>`<button data-d="${d}">${d} দিন</button>`).join('')}</div>
-<input id="mk_days" type="number" min="0" step="any" value="1"><p class="hint">অ্যাডমিন কি-তে ০ দিলে আজীবন।</p>
-<span class="lbl">নিজের পছন্দের Key (খালি = অটো)</span><input id="mk_key" maxlength="40" style="width:100%">
-<span class="lbl">ডিভাইস লিমিট (০ = আনলিমিটেড)</span><input id="mk_limit" type="number" min="0" value="1">
-<span class="lbl">Panel টিয়ার</span><select id="mk_tier"><option>basic</option><option>medium</option><option>advance</option></select>
-<label class="chk" style="margin-top:10px"><input type="checkbox" id="mk_vip"> VIP সুবিধা</label>
-<div style="margin-top:14px"><button class="btn g" id="mk_go">Key বানান</button></div></div>
-<div class="card"><h2>🎁 ফ্রি পাসওয়ার্ডের শুরু (Prefix)</h2><div class="row"><input id="mk_px" maxlength="12"><button class="btn g" id="mk_pxs">সেভ</button></div></div>
-<div class="card"><div class="hd"><h2>📋 পাসওয়ার্ড তালিকা</h2><input id="mk_q" placeholder="Key খুঁজুন…"></div><p class="hint">মেয়াদ শেষ হলে অটো ডিলিট হয়।</p><div class="tbl"><table id="mk_t" style="min-width:720px"></table></div></div>`;
-document.querySelector('.pg').parentNode.appendChild(sec);
-let M={keys:[]};
-const N={free:'ফ্রি',paid:'সাধারণ',public:'পাবলিক',admin:'অ্যাডমিন'};
-const left=(s)=>s>3000*86400?'আজীবন':s>=86400?(s/86400).toFixed(1)+' দিন':(s/3600).toFixed(1)+' ঘণ্টা';
-function draw(){const f=q('mk_q').value.trim().toUpperCase();
-q('mk_t').innerHTML='<tr><th>Key</th><th>ধরন</th><th>বাকি মেয়াদ</th><th>ডিভাইস</th><th></th></tr>'+M.keys.filter(k=>k.key.includes(f)).map(k=>`<tr><td><code>${esc(k.key)}</code></td><td>${N[k.type]}${k.vip?' ⭐':''}</td><td>${k.exp?left(k.exp-M.now):left(k.secs)+' (শুরু হয়নি)'}</td><td>${k.devices}/${k.limit||'∞'}</td><td><button class="btn gh sm" data-a="copy" data-k="${esc(k.key)}">কপি</button> <button class="btn gh sm" data-a="extend" data-k="${esc(k.key)}">মেয়াদ বাড়ান</button> <button class="btn gh sm" data-a="del" data-k="${esc(k.key)}">ডিলিট</button></td></tr>`).join('')}
-async function call(c,b){try{M=await api('mk/'+c,b);q('mk_px').value=M.prefix;draw();return true}catch(e){toast(e);return false}}
-q('mk_pre').onclick=e=>{const b=e.target.closest('button');if(!b)return;q('mk_days').value=b.dataset.d;q('mk_pre').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b))};
-q('mk_type').onchange=()=>{const t=q('mk_type').value;q('mk_limit').value=t=='public'?0:t=='admin'?3:1};
-q('mk_go').onclick=async()=>{if(await call('make',{type:q('mk_type').value,days:+q('mk_days').value,key:q('mk_key').value,limit:+q('mk_limit').value,tier:q('mk_tier').value,vip:q('mk_vip').checked})){q('mk_key').value='';cp(M.made,'Key কপি হয়েছে: '+M.made)}};
-q('mk_pxs').onclick=async()=>{if(await call('prefix',{prefix:q('mk_px').value}))toast('সেভ হয়েছে')};
-q('mk_q').oninput=draw;
-q('mk_t').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k,a=b.dataset.a;
-if(a=='copy')return cp(k,'কপি হয়েছে');
-if(a=='extend'){const d=parseFloat(prompt('কত দিন বাড়াবেন?','1'));if(d>0&&await call('extend',{key:k,days:d}))toast('মেয়াদ বেড়েছে')}
-else if(confirm(k+' ডিলিট করবেন?'))call('del',{key:k})};
-const open=()=>{openPg('master');call('list')};
-tile.onclick=open;
-const op=openPg;openPg=id=>{op(id);if(id=='master')call('list')};
-tile.onclick=()=>openPg('master');
-})();
 </script>
 </body></html>

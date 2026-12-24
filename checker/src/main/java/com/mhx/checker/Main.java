@@ -95,7 +95,7 @@ public class Main extends Activity {
             ui.post(() -> {
                 if (r != null && r.contains("0")) {
                     home();
-                    new Thread(() -> Watch.su(Watch.fixPerms())).start();   // also repairs files saved by the old version
+                    new Thread(() -> Store.repair(this)).start();   // also repairs files saved by the old version
                     return;
                 }
                 bar.setVisibility(View.GONE);
@@ -149,6 +149,7 @@ public class Main extends Activity {
         page.removeAllViews(); header();
         fileBtn = card("📁 চেক ফাইল", "/data/data/…/lib", "path", 0);
         pkgBtn = card("📦 চেক অ্যাপ", "com.example.app", "pkg", 1);
+        button(page, "🔍 ২টা ফাইল / APK / ZIP তুলনা", v -> startActivity(new Intent(this, Compare.class)));
         state = add(page, text("", 14, 0xFF6CFFB0), 16);
 
         // ---------- search + filters + tools ----------
@@ -294,7 +295,7 @@ public class Main extends Activity {
     void save(final Watch.Ev e, final boolean source, final Button b) {
         b.setEnabled(false);
         new Thread(() -> {
-            final String to = Watch.save(e, source);
+            final String to = Watch.save(this, e, source);
             ui.post(() -> { b.setEnabled(true); toast(to != null ? "সেভ হয়েছে ✔" : "⚠️ সেভ হয়নি — ফাইলটি আর নেই"); });
         }).start();
     }
@@ -318,9 +319,11 @@ public class Main extends Activity {
             try {
                 File f = new File(getCacheDir(), "log.txt");
                 try (FileWriter w = new FileWriter(f)) { w.write(sb.toString()); }
-                String to = Watch.OUT + "/log-" + Watch.stamp() + ".txt";
-                List<String> r = Watch.su("mkdir -p " + Watch.q(Watch.OUT) + " && cp -f " + Watch.q(f.getAbsolutePath()) + " " + Watch.q(to) + " && { " + Watch.fixPerms() + "; " + Watch.scan(to) + "; echo y; }");
-                res = r != null && !r.isEmpty() ? "লগ সেভ হয়েছে: " + to : "⚠️ লগ সেভ হয়নি";
+                File out = new File(Store.DIR, "log-" + Watch.stamp() + ".txt");
+                if (!Store.ready(this)) throw new java.io.IOException();
+                try (java.io.InputStream in = new java.io.FileInputStream(f)) { Store.pipe(in, out); }
+                Store.scan(this, out);
+                res = "লগ সেভ হয়েছে: " + out;
             } catch (Exception ex) { res = "⚠️ লগ সেভ হয়নি"; }
             final String fin = res;
             ui.post(() -> toast(fin));

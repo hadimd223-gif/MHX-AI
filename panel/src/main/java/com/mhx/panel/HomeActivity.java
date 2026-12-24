@@ -63,10 +63,7 @@ public class HomeActivity extends Activity {
     private FrameLayout menuOverlay;
     private LinearLayout menuCard;
     private JSONObject home = new JSONObject();
-    private boolean busy = false, menuOpen = false, syncing = false, launching = false;
-    private LinearLayout autoRow;
-    private TextView btnLaunch, btnCancelAuto;
-    private String lastAutoText = "";
+    private boolean busy = false, menuOpen = false, syncing = false;
     private FrameLayout loaderOverlay;
     private LinearLayout loaderCard;
     private TextView ldTitle, ldPct, ldFile, ldInfo;
@@ -90,7 +87,6 @@ public class HomeActivity extends Activity {
         super.onResume();
         if (root == null) return;
         if (aurora != null) aurora.start();
-        lastAutoText = AutoTrigger.running ? "" : String.valueOf(AutoTrigger.state);   // do not replay an old finished status
         ui.removeCallbacks(tickRun);
         ui.post(tickRun);
         loadHome();
@@ -364,36 +360,10 @@ public class HomeActivity extends Activity {
         rl.topMargin = dp(16);
         col.addView(row, rl);
         intro(row, 3);
-        btnStart.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { onStartPressed(null); } });
+        btnStart.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { onStartPressed(); } });
         btnStop.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
             stopService(new Intent(HomeActivity.this, FloatingActivity.class));
             status("Floating stopped");
-        } });
-
-        /* AUTO-TRIGGER row: LAUNCH + CANCEL (only visible while the admin has auto-trigger turned on) */
-        autoRow = new LinearLayout(this);
-        btnLaunch = text("⚡  LAUNCH", 15, Color.WHITE, true);
-        btnLaunch.setGravity(Gravity.CENTER); btnLaunch.setLetterSpacing(0.12f); btnLaunch.setClickable(true);
-        btnLaunch.setBackground(grad(22, 0xFFF59E0B, 0xFFEA580C));
-        lift(btnLaunch, 8, 0xFFF59E0B);
-        btnCancelAuto = text("✕  CANCEL AUTO", 11.5f, 0xFFFFE2A8, true);
-        btnCancelAuto.setGravity(Gravity.CENTER); btnCancelAuto.setLetterSpacing(0.08f); btnCancelAuto.setClickable(true);
-        btnCancelAuto.setBackground(glass(22, 0x22F59E0B, 0x88F59E0B));
-        press(btnLaunch); press(btnCancelAuto);
-        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(0, dp(56), 1.5f);
-        la.rightMargin = dp(8);
-        LinearLayout.LayoutParams lc = new LinearLayout.LayoutParams(0, dp(56), 1f);
-        lc.leftMargin = dp(8);
-        autoRow.addView(btnLaunch, la); autoRow.addView(btnCancelAuto, lc);
-        LinearLayout.LayoutParams arl = new LinearLayout.LayoutParams(-1, -2);
-        arl.topMargin = dp(12);
-        col.addView(autoRow, arl);
-        autoRow.setVisibility(AutoTrigger.cached(this).enabled ? View.VISIBLE : View.GONE);
-        btnLaunch.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { onLaunchPressed(); } });
-        btnLaunch.setOnLongClickListener(new View.OnLongClickListener() { @Override public boolean onLongClick(View v) { showTargetOverride(); return true; } });
-        btnCancelAuto.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
-            AutoTrigger.cancel(HomeActivity.this);
-            status("Cancelled");
         } });
 
         tvStatus = text("Ready", 13, SUB, false);
@@ -472,10 +442,6 @@ public class HomeActivity extends Activity {
 
     private void tick() {
         if (tvCount == null) return;
-        if (AutoTrigger.running || (AutoTrigger.state != null && !AutoTrigger.state.equals(lastAutoText) && !"Idle".equals(AutoTrigger.state) && autoRow != null && autoRow.getVisibility() == View.VISIBLE)) {
-            String st = AutoTrigger.state;
-            if (st != null && !st.equals(lastAutoText)) { lastAutoText = st; status(st); }
-        }
         long until = prefs.getLong("untilMs", 0);
         String v = prefs.getString("validity", "--");
         long left = until - System.currentTimeMillis();
@@ -525,12 +491,6 @@ public class HomeActivity extends Activity {
                 if (code != 200) return;
                 final JSONObject j = new JSONObject((String) r[1]);
                 prefs.edit().putInt("floatSecs", j.optInt("float_seconds", 0)).apply();
-                final org.json.JSONObject at = j.optJSONObject("auto_trigger");
-                if (at != null) {
-                    final AutoTrigger.Cfg cf = AutoTrigger.Cfg.from(at);
-                    AutoTrigger.save(HomeActivity.this, cf);
-                    ui.post(new Runnable() { @Override public void run() { if (autoRow != null) autoRow.setVisibility(cf.enabled ? View.VISIBLE : View.GONE); } });
-                }
                 LegendNet.checkMe();
                 ui.post(new Runnable() { @Override public void run() {
                     home = j;
@@ -731,7 +691,7 @@ public class HomeActivity extends Activity {
         } }).start();
     }
 
-    private void onStartPressed(final Runnable after) {
+    private void onStartPressed() {
         if (syncing) return;
         if (!Settings.canDrawOverlays(this)) { startFloating(); return; } // asks for the overlay permission
         syncing = true;
@@ -757,57 +717,9 @@ public class HomeActivity extends Activity {
                     syncing = false;
                     startFloating();
                     if (failed > 0) status("Some files failed to download: " + firstErr);
-                    if (after != null && Settings.canDrawOverlays(HomeActivity.this)) after.run();
                 } }, failed == 0 ? 700 : 2200);
             }
         });
-    }
-
-    /* ───────────────────────── AUTO-TRIGGER ───────────────────────── */
-    private void onLaunchPressed() {
-        if (syncing || launching) return;
-        launching = true;
-        AutoTrigger.lastError = "";
-        status("Syncing Config…");
-        new Thread(new Runnable() { @Override public void run() {
-            final AutoTrigger.Cfg c = AutoTrigger.sync(HomeActivity.this);
-            ui.post(new Runnable() { @Override public void run() {
-                launching = false;
-                if (autoRow != null) autoRow.setVisibility(c.enabled ? View.VISIBLE : View.GONE);
-                if (!AutoTrigger.lastError.isEmpty()) { status("Error: " + AutoTrigger.lastError); return; }
-                if (!c.enabled) { status("Auto-trigger is turned off by admin"); return; }
-                final String pkg = AutoTrigger.effectivePackage(HomeActivity.this, c);
-                if (pkg.isEmpty()) { status("Error: target package is not valid"); return; }
-                Runnable go = new Runnable() { @Override public void run() { beginAutoWatch(c, pkg); } };
-                if (FloatingActivity.INSTANCE == null) onStartPressed(go); else go.run();   // floating menu must be running: it owns the ON function
-            } });
-        } }).start();
-    }
-
-    private void beginAutoWatch(AutoTrigger.Cfg c, String pkg) {
-        try {
-            if (!AutoTrigger.launchTarget(this, pkg)) { status("Error: could not open " + pkg + " (not installed?)"); return; }
-            Intent s = new Intent(this, AutoTrigger.class).setAction(AutoTrigger.ACT_START)
-                    .putExtra("pkg", pkg).putExtra("delay", c.delay).putExtra("max", c.maxWatch).putExtra("button", c.button);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(s); else startService(s);
-            lastAutoText = "";
-            status("Watching " + pkg);
-        } catch (Throwable t) { status("Error: " + (t.getMessage() == null ? "auto-trigger failed" : t.getMessage())); }
-    }
-
-    /** Test mode: admin-tier keys can long-press LAUNCH to override the package locally. Empty = use Admin Control. */
-    private void showTargetOverride() {
-        if (!"admin".equalsIgnoreCase(prefs.getString("tier", ""))) return;
-        final android.widget.EditText et = new android.widget.EditText(this);
-        et.setSingleLine(true); et.setText(AutoTrigger.debugPackage(this)); et.setHint("com.example.targetapp (empty = Admin Control)");
-        new AlertDialog.Builder(this).setTitle("TEST: target package override").setView(et)
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("SAVE", (d, w) -> {
-                String p = et.getText().toString().trim();
-                if (!p.isEmpty() && !AutoTrigger.PKG_RE.matcher(p).matches()) { Toast.makeText(this, "Invalid package name", Toast.LENGTH_LONG).show(); return; }
-                AutoTrigger.setDebugPackage(this, p);
-                status(p.isEmpty() ? "Override cleared" : "Override: " + p);
-            }).show();
     }
 
     private void startFloating() {
