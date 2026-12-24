@@ -10,7 +10,7 @@ android {
         applicationId 'com.mhx.panel'
         minSdk 26
         targetSdk 34
-        versionCode 6000000
+        versionCode 13000000
         versionName '21.1'
     }
 
