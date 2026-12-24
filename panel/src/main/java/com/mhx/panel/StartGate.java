@@ -20,6 +20,8 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * Floating logo dabane par menu pehle KHALI khulta hai, bas beech mein START.
@@ -36,6 +38,9 @@ public class StartGate extends LinearLayout {
     /** 0 se 100 tak ginti kitne milliseconds mein poori ho (kam = zyada fast). */
     private static final long COUNT_MS = 1800L;
 
+    /** A slow server never holds START longer than this; the last synced rules are used instead. */
+    private static final long CHECK_TIMEOUT_MS = 4000L;
+
     private final LinearLayout panel;
     private final View[] body;
     private final TextView btnStart;
@@ -49,6 +54,8 @@ public class StartGate extends LinearLayout {
     private ValueAnimator counter;
     private boolean cancelled = false;
     private boolean active = false;
+    /** Changes on every reset, so a late answer from an old check is ignored. */
+    private int checkRun = 0;
 
     public StartGate(Context ctx, LinearLayout panel, View... body) {
         super(ctx);
@@ -127,6 +134,7 @@ public class StartGate extends LinearLayout {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        checkRun++;
         try { if (counter != null) counter.cancel(); } catch (Throwable ignored) { }
         handler.removeCallbacksAndMessages(null);
     }
@@ -158,8 +166,84 @@ public class StartGate extends LinearLayout {
         btnStart.animate().cancel();
         btnStart.animate().alpha(0f).scaleX(0.8f).scaleY(0.8f).setDuration(160)
                 .withEndAction(new Runnable() {
-                    @Override public void run() { beginCount(); }
+                    @Override public void run() { validateThenCount(); }
                 }).start();
+    }
+
+    /* ───────── pre-start validation ───────── */
+
+    private void validateThenCount() {
+        btnStart.setVisibility(View.GONE);
+        tvHint.setText("CHECKING...");
+        fadeIn(tvHint);
+
+        final int run = ++checkRun;
+        final Runnable finish = new Runnable() {
+            @Override public void run() {
+                if (run != checkRun) return;
+                checkRun++; // only the first of answer / timeout counts
+                handler.removeCallbacksAndMessages(null);
+                String missing = missingTarget();
+                if (missing == null) {
+                    beginCount();
+                } else {
+                    showGate();
+                    tvHint.setText("TARGET APP NOT INSTALLED\n" + missing);
+                    fadeIn(tvHint);
+                }
+            }
+        };
+        handler.postDelayed(finish, CHECK_TIMEOUT_MS);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try { Fetcher.refreshRules(); } catch (Throwable ignored) { }
+                handler.post(finish);
+            }
+        }).start();
+    }
+
+    /**
+     * Null when START may continue: no target is configured, or at least one target is installed.
+     * Otherwise the configured package names. Never runs an action; close_app stays tied to a button tap.
+     */
+    private String missingTarget() {
+        try {
+            Set<String> targets = new LinkedHashSet<>();
+            Fetcher.Rules rules = Fetcher.rules();
+            for (LegendNet.PanelButton b : rules.buttons) {
+                if (b.locked) continue;
+                addTarget(targets, b.targetPackage);
+                if (b.closeApp != null) addTarget(targets, b.closeApp.targetPackage);
+            }
+            for (LegendNet.DynamicButton d : rules.enabledDynamicButtons()) {
+                addTarget(targets, d.targetPackage);
+                if (d.closeApp != null) addTarget(targets, d.closeApp.targetPackage);
+            }
+            if (targets.isEmpty()) return null;
+            StringBuilder names = new StringBuilder();
+            for (String p : targets) {
+                if (isInstalled(p)) return null;
+                if (names.length() > 0) names.append('\n');
+                names.append(p);
+            }
+            return names.toString();
+        } catch (Throwable t) {
+            return null; // a broken check must not lock the user out
+        }
+    }
+
+    private static void addTarget(Set<String> out, String pkg) {
+        if (pkg != null && !pkg.isEmpty()) out.add(pkg);
+    }
+
+    /** Android 11+: the package must be listed under <queries> in the manifest to be visible. */
+    private boolean isInstalled(String pkg) {
+        try {
+            getContext().getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     private void beginCount() {
@@ -214,6 +298,7 @@ public class StartGate extends LinearLayout {
     /* ───────── states ───────── */
 
     private void showGate() {
+        checkRun++;
         if (counter != null) {
             try { counter.cancel(); } catch (Throwable ignored) { }
             counter = null;

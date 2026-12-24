@@ -27,6 +27,62 @@ public final class FileSync {
         void onDone(int ok, int failed, String firstError);
     }
 
+    /** Result of one file (or of building the file list). */
+    public enum Status {
+        OK(0), CACHED(1), ERR_MANIFEST(10), ERR_DOWNLOAD(11), ERR_EMPTY(12), ERR_SIZE(13), ERR_CHECKSUM(14), ERR_SAVE(15);
+
+        public final int code;
+        Status(int code) { this.code = code; }
+        public boolean success() { return this == OK || this == CACHED; }
+    }
+
+    /** Pass this to start() to also receive a status per file, on the main thread. */
+    public interface StatusListener extends Listener {
+        void onStatus(String label, String url, Status status, String detail);
+    }
+
+    /** Expected values are optional: size -1 and sha256 "" mean the server did not send them. */
+    private static final class Item {
+        final String label, url, sha256;
+        final long size;
+        Item(String label, String url, long size, String sha256) {
+            this.label = label;
+            this.url = url;
+            this.size = size;
+            this.sha256 = sha256;
+        }
+    }
+
+    private static final Object SYNC_LOCK = new Object();
+
+    private static File staging(Context c) {
+        File d = new File(dir(c), "staging");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    private static String sha256(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        FileInputStream in = new FileInputStream(f);
+        try {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        } finally { in.close(); }
+        StringBuilder sb = new StringBuilder();
+        for (byte x : md.digest()) sb.append(String.format("%02x", x & 0xff));
+        return sb.toString();
+    }
+
+    private static Status verify(File f, long size, String sha) {
+        if (!f.isFile() || f.length() == 0) return Status.ERR_EMPTY;
+        if (size >= 0 && f.length() != size) return Status.ERR_SIZE;
+        try {
+            if (!sha.isEmpty() && !sha256(f).equalsIgnoreCase(sha)) return Status.ERR_CHECKSUM;
+        } catch (Throwable t) { return Status.ERR_CHECKSUM; }
+        return Status.OK;
+    }
+
     private static File dir(Context c) {
         File d = new File(c.getFilesDir(), "mhxcache");
         if (!d.exists()) d.mkdirs();
@@ -72,6 +128,13 @@ public final class FileSync {
     /** All distinct (label -> url) pairs the logged-in key can use. */
     public static Map<String, String> manifest() throws Exception {
         Map<String, String> m = new LinkedHashMap<String, String>();
+        for (Item i : items(null)) m.put(i.label, i.url);
+        return m;
+    }
+
+    /** "problems" receives a message if the category button list could not be loaded. */
+    private static List<Item> items(List<String> problems) throws Exception {
+        Map<String, Item> m = new LinkedHashMap<String, Item>();
         String sw = LegendNet.fetchNode("FIXAMODS_CONFIG/switches");
         if (sw == null) throw new Exception("No internet / server not reachable");
         if (sw.startsWith("[")) {
@@ -80,26 +143,51 @@ public final class FileSync {
                 JSONObject o = a.optJSONObject(i);
                 if (o == null) continue;
                 String label = o.optString("label", "File " + (i + 1));
-                add(m, label + " (my file)", o.optString("url", ""));
-                add(m, label + " (original)", o.optString("originalUrl", ""));
+                add(m, label + " (my file)", o, "url", "size", "sha256");
+                add(m, label + " (original)", o, "originalUrl", "originalSize", "originalSha256");
             }
         }
         Object[] r = LegendNet.post("/api/legend/home", new JSONObject(), true);
         if ((Integer) r[0] == 200) {
             JSONObject h = new JSONObject((String) r[1]);
             String ll = h.optString("location_label", "LOCATION");
-            add(m, ll + " (my file)", h.optString("location_mod_url", ""));
-            add(m, ll + " (original)", h.optString("location_original_url", ""));
+            add(m, ll + " (my file)", h, "location_mod_url", "location_mod_size", "location_mod_sha256");
+            add(m, ll + " (original)", h, "location_original_url", "location_original_size", "location_original_sha256");
         }
-        return m;
+        LegendNet.Config cfg = LegendNet.fetchConfig(0, "");
+        if (cfg == null) {
+            if (problems != null) problems.add("Category files: list not loaded");
+        } else {
+            for (LegendNet.PanelButton b : cfg.buttons) {
+                if (b.locked) continue;
+                add(m, b.name + " (my file)", b.json, "mod_url", "mod_size", "mod_sha256");
+                add(m, b.name + " (original)", b.json, "original_url", "original_size", "original_sha256");
+            }
+        }
+        return new ArrayList<Item>(m.values());
     }
 
-    private static void add(Map<String, String> m, String label, String url) {
-        if (url == null) return;
-        url = url.trim();
+    /** Keyed by URL so each file is fetched once; metadata from a later duplicate fills any gap. */
+    private static void add(Map<String, Item> m, String label, JSONObject o,
+                            String urlKey, String sizeKey, String shaKey) {
+        String url = o.isNull(urlKey) ? "" : o.optString(urlKey, "").trim();
         if (url.isEmpty()) return;
-        for (String u : m.values()) if (u.equals(url)) return;
-        m.put(label, url);
+        long size = o.optLong(sizeKey, -1);
+        String sha = o.isNull(shaKey) ? "" : o.optString(shaKey, "").trim();
+        Item old = m.get(url);
+        if (old != null) {
+            m.put(url, new Item(old.label, url, old.size >= 0 ? old.size : size, old.sha256.isEmpty() ? sha : old.sha256));
+            return;
+        }
+        String unique = label;
+        int n = 2;
+        boolean taken = true;
+        while (taken) {
+            taken = false;
+            for (Item i : m.values()) if (i.label.equals(unique)) { taken = true; break; }
+            if (taken) unique = label + " " + n++;
+        }
+        m.put(url, new Item(unique, url, size, sha));
     }
 
     /** Runs on a background thread; listener is called on the main thread. */
@@ -107,54 +195,83 @@ public final class FileSync {
         final Context app = ctx.getApplicationContext();
         final Handler ui = new Handler(Looper.getMainLooper());
         new Thread(new Runnable() { @Override public void run() {
-            int ok = 0, bad = 0;
-            String firstErr = "";
-            try {
-                final Map<String, String> files = manifest();
-                final int total = files.size();
-                if (total == 0) {
-                    post(ui, l, 100, "Nothing to download", 0, 0);
-                    postDone(ui, l, 0, 0, "");
-                    return;
-                }
-                int idx = 0;
-                for (final Map.Entry<String, String> e : files.entrySet()) {
-                    final int i = idx++;
-                    final String label = e.getKey();
-                    final String url = e.getValue();
-                    post(ui, l, (int) (i * 100f / total), label, i, total);
-                    File dst = new File(dir(app), key(url) + ".bin");
-                    File tmp = new File(dir(app), key(url) + ".part");
-                    Fetcher.Result r = null;
-                    for (int attempt = 0; attempt < 3; attempt++) {
-                        final int fi = i;
-                        r = Fetcher.download(url, tmp, new Fetcher.Progress() {
-                            @Override public void on(long done, long tot) {
-                                float f = tot > 0 ? Math.min(1f, done / (float) tot) : 0f;
-                                post(ui, l, (int) ((fi + f) * 100f / total), label, fi, total);
-                            }
-                        });
-                        if (r.ok) break;
-                        try { Thread.sleep(800); } catch (Throwable ignored) {}
-                    }
-                    if (r != null && r.ok) {
-                        if (dst.exists()) dst.delete();
-                        if (tmp.renameTo(dst)) { saveName(app, url, r.name); ok++; }
-                        else { bad++; if (firstErr.isEmpty()) firstErr = label + ": cannot save"; }
-                    } else {
-                        tmp.delete();
-                        // an older copy (from a previous START) still works offline
-                        if (dst.isFile() && dst.length() > 0) ok++;
-                        else { bad++; if (firstErr.isEmpty()) firstErr = label + ": " + (r == null ? "failed" : r.error); }
-                    }
-                }
-                post(ui, l, 100, "Done", total, total);
-            } catch (Throwable t) {
-                bad++;
-                firstErr = String.valueOf(t.getMessage());
-            }
-            postDone(ui, l, ok, bad, firstErr);
+            synchronized (SYNC_LOCK) { sync(app, ui, l); }
         } }).start();
+    }
+
+    private static void sync(Context app, Handler ui, final Listener l) {
+        final Handler h = ui;
+        int ok = 0, bad = 0;
+        String firstErr = "";
+        try {
+            List<String> problems = new ArrayList<String>();
+            List<Item> files = items(problems);
+            for (String p : problems) {
+                bad++;
+                if (firstErr.isEmpty()) firstErr = p;
+                postStatus(h, l, "", "", Status.ERR_MANIFEST, p);
+            }
+            final int total = files.size();
+            if (total == 0) {
+                post(h, l, 100, "Nothing to download", 0, 0);
+                postDone(h, l, 0, bad, firstErr);
+                return;
+            }
+            for (int idx = 0; idx < total; idx++) {
+                final int i = idx;
+                final Item item = files.get(idx);
+                post(h, l, (int) (i * 100f / total), item.label, i, total);
+                File dst = new File(dir(app), key(item.url) + ".bin");
+                File tmp = new File(staging(app), key(item.url) + ".part");
+                Fetcher.Result r = null;
+                Status status = Status.ERR_DOWNLOAD;
+                for (int attempt = 0; attempt < 3; attempt++) {
+                    tmp.delete();
+                    final long[] announced = {-1};
+                    r = Fetcher.download(item.url, tmp, new Fetcher.Progress() {
+                        @Override public void on(long done, long tot) {
+                            if (tot > 0) announced[0] = tot;
+                            float f = tot > 0 ? Math.min(1f, done / (float) tot) : 0f;
+                            post(h, l, (int) ((i + f) * 100f / total), item.label, i, total);
+                        }
+                    });
+                    // without a size from the server, fall back to the length announced by the download
+                    status = r.ok ? verify(tmp, item.size >= 0 ? item.size : announced[0], item.sha256) : Status.ERR_DOWNLOAD;
+                    if (status == Status.OK) break;
+                    try { Thread.sleep(800); } catch (Throwable ignored) {}
+                }
+                String detail = "";
+                if (status == Status.OK) {
+                    // rename replaces the old copy in one step, so a failure keeps the old one
+                    if (tmp.renameTo(dst)) saveName(app, item.url, r.name);
+                    else status = Status.ERR_SAVE;
+                } else {
+                    detail = status == Status.ERR_DOWNLOAD ? (r == null ? "failed" : String.valueOf(r.error)) : status.name();
+                    // an older copy still works offline, but only if it passes the same checks
+                    if (verify(dst, item.size, item.sha256) == Status.OK) status = Status.CACHED;
+                }
+                tmp.delete();
+                if (status.success()) ok++;
+                else {
+                    bad++;
+                    if (detail.isEmpty()) detail = status.name();
+                    if (firstErr.isEmpty()) firstErr = item.label + ": " + detail;
+                }
+                postStatus(h, l, item.label, item.url, status, detail);
+            }
+            post(h, l, 100, "Done", total, total);
+        } catch (Throwable t) {
+            bad++;
+            firstErr = String.valueOf(t.getMessage());
+            postStatus(h, l, "", "", Status.ERR_MANIFEST, firstErr);
+        }
+        postDone(h, l, ok, bad, firstErr);
+    }
+
+    private static void postStatus(Handler ui, final Listener l, final String label, final String url,
+                                   final Status status, final String detail) {
+        if (!(l instanceof StatusListener)) return;
+        ui.post(new Runnable() { @Override public void run() { ((StatusListener) l).onStatus(label, url, status, detail); } });
     }
 
     private static void post(Handler ui, final Listener l, final int p, final String label, final int i, final int t) {

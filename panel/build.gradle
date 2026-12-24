@@ -1,27 +1,39 @@
-plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+plugins {
+    id 'com.android.application'
+}
 
 android {
     namespace 'com.mhx.panel'
     compileSdk 34
-    signingConfigs {
-        debug { storeFile file('../app/mhx.keystore'); storePassword 'mhxupdate'; keyAlias 'mhx'; keyPassword 'mhxupdate' }
-    }
+
     defaultConfig {
-        applicationId "com.mhx.panel"
+        applicationId 'com.mhx.panel'
         minSdk 26
         targetSdk 34
-        versionCode 5000000
-        versionName "5"
+        versionCode 6000000
+        versionName '21.1'
     }
+
     buildTypes {
-        // same fixed key as the other MHX apps, so every new APK installs over the old one
-        release { minifyEnabled false; shrinkResources false; signingConfig signingConfigs.debug }
+        release {
+            minifyEnabled false
+            shrinkResources false
+        }
     }
-    lint { checkReleaseBuilds false; abortOnError false }
-    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = '17' }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
 }
 
-dependencies { implementation 'androidx.core:core-ktx:1.12.0'
+dependencies {
+    implementation 'androidx.core:core:1.12.0'
     implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'androidx.browser:browser:1.7.0' }
+    implementation 'androidx.browser:browser:1.7.0'
+}

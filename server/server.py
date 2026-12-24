@@ -3067,7 +3067,8 @@ PCFG_TIERS = ("basic", "medium", "advance")
 PCFG_DEFAULT = {"rev": 1, "next_id": 1, "api_key": "",
                 "settings": {"app_name": "M H X PANEL", "logo_url": "", "float_logo_url": "", "telegram": "", "website": ""},
                 "buttons": [], "tiers": {"basic": [], "medium": [], "advance": []}, "packages": [], "files": [],
-                "categories": [], "next_cat_id": 1, "tiers_fixed": False}
+                "categories": [], "next_cat_id": 1, "tiers_fixed": False,
+                "dynamic_buttons": [], "selector": {"paths": []}}
 _pcfg_lock = threading.RLock()
 _pcfg_cache = {"m": None, "d": None}
 
@@ -3085,7 +3086,8 @@ def pcfg_load():
             try:
                 with open(PCFG_FILE, encoding="utf-8") as f:
                     j = json.load(f)
-                for k in ("rev", "next_id", "api_key", "buttons", "packages", "files", "categories", "next_cat_id", "tiers_fixed"):
+                for k in ("rev", "next_id", "api_key", "buttons", "packages", "files", "categories", "next_cat_id", "tiers_fixed",
+                          "dynamic_buttons", "selector"):
                     if k in j:
                         d[k] = j[k]
                 d["settings"].update(j.get("settings") or {})
@@ -3313,9 +3315,11 @@ def panel_config():
             row.update(mod_url=b.get("mod_url", ""), original_url=b.get("original_url", ""),
                        target_path=b.get("target_path", ""), file_name=b.get("file_name", ""),
                        revert_seconds=_rev_secs(b), redirect=bool(b.get("redirect")),
-                       redirect_pkg=b.get("redirect_pkg", ""), redirect_name=b.get("redirect_name", ""))
+                       redirect_pkg=b.get("redirect_pkg", ""), redirect_name=b.get("redirect_name", ""),
+                       target_package=b.get("target_package", ""), close_app=_close_action(b))
         out.append(row)
-    return jsonify(settings=d["settings"], buttons=out, categories=d.get("categories", []), **base)
+    return jsonify(settings=d["settings"], buttons=out, categories=d.get("categories", []),
+                   dynamic_buttons=_dyn_for(d, tier), **base)
 
 
 @app.post("/api/panel/website/generate")
@@ -3395,7 +3399,11 @@ def a_pcfg_button():
     bad = _padmin()
     if bad:
         return bad
-    j = request.json or {}
+    return _save_button(request.json or {})
+
+
+def _save_button(j, new_category=""):
+    """Validate and store one button. Shared by the legacy route and the unified category-file route."""
     name = _pstr(j.get("name"), 40)
     path = _pstr(j.get("target_path"), 400)
     if not name:
@@ -3428,6 +3436,9 @@ def a_pcfg_button():
             return err("Redirect বাটনের জন্য আপনার ফাইল (Custom) দিন")
         if not path:
             return err("Redirect বাটনের জন্য ফোনের পাথ দিন")
+    tpkg = _pstr(j.get("target_package"), 120)
+    if tpkg and not PKG_RE.fullmatch(tpkg):
+        return err("টার্গেট অ্যাপের প্যাকেজ নাম ঠিক নয়")
     with _pcfg_lock:
         d = _copy.deepcopy(pcfg_load())
         row = next((b for b in d["buttons"] if b["id"] == j.get("id")), None) if j.get("id") else None
@@ -3445,6 +3456,19 @@ def a_pcfg_button():
         except Exception:
             cid = 0
         row["cat_id"] = cid if any(c["id"] == cid for c in d.get("categories", [])) else 0
+        if new_category:
+            cats = d.setdefault("categories", [])
+            cat = next((c for c in cats if c["name"] == new_category), None)
+            if cat is None:
+                cat = {"id": d.get("next_cat_id", 1), "name": new_category}
+                d["next_cat_id"] = cat["id"] + 1
+                cats.append(cat)
+            row["cat_id"] = cat["id"]
+        # Older admin pages do not send these, so keep the stored values.
+        if "target_package" in j:
+            row["target_package"] = tpkg
+        if "close_app" in j:
+            row["close_app"] = _flag(j["close_app"])
         row.pop("category", None)
         row["update_mode"] = "FILE"
         for k in ("code_path", "code_file", "search_code", "replace_code"):
@@ -3463,7 +3487,7 @@ def a_pcfg_button():
                     lst.append(row["id"])
                 d["tiers"][t] = lst
         pcfg_save(d)
-    return jsonify(ok=True, id=row["id"])
+    return jsonify(ok=True, id=row["id"], cat_id=row["cat_id"], close_app=_close_action(row))
 
 
 @app.post("/api/admin/panel/button/del")
@@ -3762,6 +3786,200 @@ def a_pcfg_file_del():
     except OSError:
         pass
     return jsonify(ok=True)
+
+
+# ---------- unified category files, selector, dynamic buttons ----------
+PKG_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+")
+DYN_ACTIONS = ("open_url", "close_app", "run_button")
+
+
+def _flag(v):
+    return v if isinstance(v, bool) else str(v).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _close_action(b):
+    """close_app payload for the phone, or None when this button does not close anything."""
+    pkg = b.get("target_package") or b.get("redirect_pkg")
+    return {"action": "close_app", "package": pkg} if b.get("close_app") and pkg else None
+
+
+def _dyn_for(d, tier):
+    out = []
+    for x in d.get("dynamic_buttons", []):
+        if x.get("enabled", True) and (tier == "admin" or tier in x.get("tiers", PCFG_TIERS)):
+            row = dict(x)
+            if x.get("action") == "close_app":
+                row["close_app"] = {"action": "close_app", "package": x.get("target_package", "")}
+            out.append(row)
+    return out
+
+
+def _file_url(f):
+    proto = request.headers.get("X-Forwarded-Proto", request.scheme).split(",")[0].strip()
+    return "%s://%s/pf/%s/%s" % (proto, request.host, f["id"], urllib.parse.quote(f["name"]))
+
+
+def _pf_store(up, category):
+    """Stream one multipart upload into PFILES_DIR and return its (not yet registered) record."""
+    fid = secrets.token_hex(16)
+    os.makedirs(PFILES_DIR, exist_ok=True)
+    path = os.path.join(PFILES_DIR, fid)
+    size = 0
+    try:
+        with open(path, "wb") as f:
+            while True:
+                chunk = up.stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > PFILE_MAX:
+                    raise ValueError("ফাইল অনেক বড় (সর্বোচ্চ %d MB)" % (PFILE_MAX // 1048576))
+                f.write(chunk)
+        if size == 0:
+            raise ValueError("ফাইল ফাঁকা")
+    except Exception:
+        _pf_remove([{"id": fid}])
+        raise
+    return {"id": fid, "name": _pfname(up.filename), "size": size, "category": category,
+            "panel_category_id": 0, "description": "", "created": time.time()}
+
+
+def _pf_remove(rows):
+    for f in rows:
+        try:
+            os.remove(os.path.join(PFILES_DIR, f["id"]))
+        except OSError:
+            pass
+
+
+@app.post("/api/admin/panel/category/file")
+def a_pcfg_category_file():
+    """JSON or multipart. Button fields, plus cat_id or category_name, plus for each of mod/original either
+    <slot>_file_id (pre-uploaded) or a multipart file <slot>_file (direct upload)."""
+    bad = _padmin()
+    if bad:
+        return bad
+    if request.is_json:
+        j = dict(request.get_json(silent=True) or {})
+    else:
+        j = request.form.to_dict()
+        if "tiers" in j:
+            j["tiers"] = [t.strip() for t in request.form.getlist("tiers") for t in t.split(",")]
+    for k in ("redirect", "enabled", "close_app"):
+        if k in j:
+            j[k] = _flag(j[k])
+    cfg = pcfg_load()
+    if j.get("id"):
+        try:
+            j["id"] = int(j["id"])
+        except (TypeError, ValueError):
+            return err("bad id")
+        old = next((b for b in cfg["buttons"] if b["id"] == j["id"]), None)
+        if old is None:
+            return err("বাটন পাওয়া যায়নি", 404)
+        j = {**old, **j}
+    files = {f["id"]: f for f in cfg.get("files", [])}
+    stored = []
+    try:
+        for slot, group in (("mod", "custom"), ("original", "original")):
+            up = request.files.get(slot + "_file")
+            fid = str(j.get(slot + "_file_id") or "")
+            if up and up.filename and fid:
+                raise ValueError("ফাইল বাছুন অথবা আপলোড করুন, দুটো নয়")
+            if up and up.filename:
+                f = _pf_store(up, group)
+                stored.append(f)
+            elif fid:
+                f = files.get(fid)
+                if not f or f.get("category") == "module":
+                    raise ValueError("নির্বাচিত ফাইল পাওয়া যায়নি")
+            else:
+                continue
+            j[slot + "_url"] = _file_url(f)
+            if slot == "mod" and not j.get("file_name"):
+                j["file_name"] = f["name"]
+        res = _save_button(j, _pstr(j.get("category_name"), 30))
+    except (ValueError, OSError) as e:
+        _pf_remove(stored)
+        return err(str(e))
+    if isinstance(res, tuple):          # validation failed
+        _pf_remove(stored)
+        return res
+    out = res.get_json()
+    if stored:
+        with _pcfg_lock:
+            d = _copy.deepcopy(pcfg_load())
+            for f in stored:
+                f["panel_category_id"] = out["cat_id"]
+            d.setdefault("files", []).extend(stored)
+            pcfg_save(d)
+    return jsonify(files=[{"id": f["id"], "name": f["name"], "url": _file_url(f)} for f in stored], **out)
+
+
+@app.post("/api/admin/panel/selector")
+def a_pcfg_selector():
+    """Read the visual path/file selector; send "paths" to replace the saved path presets."""
+    bad = _padmin()
+    if bad:
+        return bad
+    j = request.get_json(silent=True) or {}
+    if "paths" in j:
+        if not isinstance(j["paths"], list):
+            return err("bad paths")
+        rows = []
+        for x in j["paths"][:200]:
+            if not isinstance(x, dict):
+                return err("bad paths")
+            path, pkg = _pstr(x.get("path"), 400), _pstr(x.get("target_package"), 120)
+            if not path.startswith("/") or "'" in path or (pkg and not PKG_RE.fullmatch(pkg)):
+                return err("পাথ বা প্যাকেজ নাম ঠিক নয়")
+            rows.append({"label": _pstr(x.get("label"), 40) or path, "path": path, "target_package": pkg})
+        with _pcfg_lock:
+            d = _copy.deepcopy(pcfg_load())
+            d["selector"] = {"paths": rows}
+            pcfg_save(d)
+    d = pcfg_load()
+    return jsonify(ok=True, paths=d.get("selector", {}).get("paths", []), categories=d.get("categories", []),
+                   files=[{**f, "url": _file_url(f)} for f in d.get("files", []) if f.get("category") != "module"])
+
+
+@app.post("/api/admin/panel/dynamic_buttons")
+def a_pcfg_dynamic_buttons():
+    """Read the dynamic buttons; send "buttons" to replace them."""
+    bad = _padmin()
+    if bad:
+        return bad
+    j = request.get_json(silent=True) or {}
+    if "buttons" in j:
+        if not isinstance(j["buttons"], list):
+            return err("bad buttons")
+        rows, seen = [], set()
+        for x in j["buttons"][:50]:
+            if not isinstance(x, dict):
+                return err("bad buttons")
+            bid = _pstr(x.get("id"), 40) or secrets.token_hex(4)
+            label, action = _pstr(x.get("label"), 40), x.get("action")
+            pkg = _pstr(x.get("target_package"), 120)
+            try:
+                url = _purl(x.get("url"))
+                ref = int(x.get("button_id") or 0)
+            except (TypeError, ValueError) as e:
+                return err(str(e))
+            if not label or action not in DYN_ACTIONS or bid in seen or (pkg and not PKG_RE.fullmatch(pkg)):
+                return err("বাটনের তথ্য ঠিক নয়")
+            if (action == "open_url" and not url) or (action == "close_app" and not pkg) or \
+                    (action == "run_button" and not any(b["id"] == ref for b in pcfg_load()["buttons"])):
+                return err("অ্যাকশনের তথ্য অসম্পূর্ণ")
+            seen.add(bid)
+            tiers = x["tiers"] if isinstance(x.get("tiers"), list) else PCFG_TIERS
+            rows.append({"id": bid, "label": label, "action": action, "url": url, "target_package": pkg,
+                         "button_id": ref, "enabled": _flag(x.get("enabled", True)),
+                         "tiers": [t for t in PCFG_TIERS if t in tiers]})
+        with _pcfg_lock:
+            d = _copy.deepcopy(pcfg_load())
+            d["dynamic_buttons"] = rows
+            pcfg_save(d)
+    return jsonify(ok=True, buttons=pcfg_load().get("dynamic_buttons", []))
 
 
 @app.post("/api/panel/modules")
