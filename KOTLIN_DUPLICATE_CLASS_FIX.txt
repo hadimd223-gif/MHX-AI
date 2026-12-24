@@ -1,0 +1,11 @@
+MHX project build fix
+
+Updated root build.gradle:
+- Excludes legacy kotlin-stdlib-jdk7 and kotlin-stdlib-jdk8 artifacts from all configurations.
+- Forces kotlin-stdlib 1.9.24 to match the Kotlin Gradle plugin used by this project.
+
+This addresses duplicate Kotlin runtime classes when older transitive dependencies request
+kotlin-stdlib-jdk7/jdk8 1.6.0 alongside newer kotlin-stdlib artifacts.
+
+No package IDs, source files, app versions, SDK settings, or app features were changed.
+The ZIP does not include Gradle wrapper scripts because they were absent from the supplied archive.
