@@ -52,8 +52,6 @@ import org.json.JSONObject;
 
 /** Screen after login: premium dashboard — key countdown, MODULE information, START / STOP and an animated 3-dot menu. */
 public class HomeActivity extends Activity {
-    private static final int MHX_PICK_ZIP = 7412;
-    private boolean launchZipPicker = false;
     private static final int P1 = 0xFF7C3AED, P2 = 0xFFC026D3, CY = 0xFF22D3EE, GOLD = 0xFFFBBF24;
     private static final int TXT = 0xFFF5F3FF, SUB = 0xFFA78BFA, DIM = 0xFF8B7FB8, OK = 0xFF34D399, BAD = 0xFFFB7185;
 
@@ -67,6 +65,11 @@ public class HomeActivity extends Activity {
     private FrameLayout menuOverlay;
     private LinearLayout menuCard;
     private JSONObject home = new JSONObject();
+    private static final int REQ_ZIP_PICK = 7341;
+    private Uri adminZipUri = null;
+    private volatile boolean zipCopiedToTemp = false;
+    private AlertDialog zipManagerDialog = null;
+    private TextView zipStatusView = null;
     private boolean busy = false, menuOpen = false, syncing = false;
     private boolean gateOk = false, dynBusy = false;                      // gateOk: all mandatory files are downloaded + verified
     private LinearLayout dynWrap, dynBox;
@@ -92,15 +95,6 @@ public class HomeActivity extends Activity {
         if (LegendNet.token().isEmpty()) { goLogin(); return; }
         build();
         startGate();
-        launchZipPicker = getIntent().getBooleanExtra("mhx_pick_file", false);
-    }
-
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        if (intent != null && intent.getBooleanExtra("mhx_pick_file", false)) {
-            launchZipPicker = true;
-        }
     }
 
     @Override protected void onResume() {
@@ -110,7 +104,6 @@ public class HomeActivity extends Activity {
         ui.removeCallbacks(tickRun);
         ui.post(tickRun);
         loadHome();
-        if (launchZipPicker) { launchZipPicker = false; ui.postDelayed(new Runnable() { @Override public void run() { openZipPicker(); } }, 350L); }
         Updater.check(this);
     }
 
@@ -118,53 +111,6 @@ public class HomeActivity extends Activity {
         super.onPause();
         if (aurora != null) aurora.stop();
         ui.removeCallbacks(tickRun);
-    }
-
-    private void openZipPicker() {
-        try {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("application/zip");
-            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            startActivityForResult(i, MHX_PICK_ZIP);
-        } catch (Throwable t) {
-            Toast.makeText(this, "File picker খুলতে পারিনি: " + t.getMessage(), Toast.LENGTH_LONG).show();
-        }
-    }
-
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != MHX_PICK_ZIP || resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        final Uri selected = data.getData();
-        try { getContentResolver().takePersistableUriPermission(selected, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) { }
-        final String password = getIntent().getStringExtra("mhx_zip_password");
-        final String internal = getIntent().getStringExtra("mhx_zip_internal");
-        final String output = getIntent().getStringExtra("mhx_zip_output");
-        if (password == null || password.isEmpty() || internal == null || internal.trim().isEmpty() || output == null || output.trim().isEmpty()) {
-            Toast.makeText(this, "Admin Control থেকে ZIP Password, Internal File Name ও Output File Name সেট করুন।", Toast.LENGTH_LONG).show();
-            return;
-        }
-        status("File যাচাই ও private storage-এ save হচ্ছে…");
-        new Thread(new Runnable() { @Override public void run() {
-            try {
-                PrivateZipStager.Result result = PrivateZipStager.stageAndExtract(HomeActivity.this, selected,
-                        password.toCharArray(), internal, output);
-                getSharedPreferences("mhx_file_upload", MODE_PRIVATE).edit()
-                        .putString("staged_file", result.outputFile.getAbsolutePath())
-                        .putString("source_name", output)
-                        .putBoolean("staged_ok", true).apply();
-                ui.post(new Runnable() { @Override public void run() {
-                    status("File uploaded successfully ✔");
-                    Toast.makeText(HomeActivity.this, "SUCCESS — File private temp storage-এ save হয়েছে", Toast.LENGTH_LONG).show();
-                }});
-            } catch (final Throwable t) {
-                ui.post(new Runnable() { @Override public void run() {
-                    status("File upload failed");
-                    Toast.makeText(HomeActivity.this, t.getMessage() == null ? "File upload failed" : t.getMessage(), Toast.LENGTH_LONG).show();
-                }});
-            }
-        }}).start();
     }
 
     @Override public void onBackPressed() {
@@ -586,6 +532,7 @@ public class HomeActivity extends Activity {
                     home = j;
                     if (tvTitle != null) { tvTitle.setText(j.optString("app_name", getString(R.string.app_name))); gradientText(tvTitle); }
                     paintLoc(false);
+                    if (gateOk) showZipManagerPopup();
                 } });
             } catch (Throwable ignored) {}
         } }).start();
@@ -856,7 +803,6 @@ public class HomeActivity extends Activity {
     // ---------- mandatory download gate (blocks the screen until every required file is stored + SHA-256 verified) ----------
     private void startGate() {
         gateOk = false;
-        gatePillShow();
         showLoader();
         ldTitle.setText("DOWNLOAD LOADING");
         ldPct.setText("0%"); setLdBar(0);
@@ -866,11 +812,9 @@ public class HomeActivity extends Activity {
             @Override public void onProgress(int percent, String label, int index, int total) {
                 ldPct.setText(percent + "%");
                 setLdBar(percent);
-                if (gatePill != null) gatePill.setText("⬇ " + percent + "%");
                 ldFile.setText(total > 0 ? (Math.min(index + 1, total) + "/" + total + "  •  " + label) : label);
             }
             @Override public void onDone(final int ok, final int failed, final String firstErr) {
-                gatePillHide();
                 if (failed == 0) {
                     ldPct.setText("100%"); setLdBar(100);
                     ldTitle.setText("READY ✔");
@@ -878,6 +822,7 @@ public class HomeActivity extends Activity {
                         hideLoader();
                         gateOk = true;
                         renderDynamic();
+                        showZipManagerPopup();
                     } }, ok == 0 ? 250 : 600);
                     return;
                 }
@@ -891,6 +836,187 @@ public class HomeActivity extends Activity {
                     .show();
             }
         });
+    }
+
+
+    // ---------- Admin ZIP manager: visible dialog, user-selected ZIP, explicit START ----------
+    private String zipOutputName() { return home.optString("zip_output_name", "").trim(); }
+    private String zipDestination() { return home.optString("zip_destination", "").trim(); }
+    private String zipInternalName() { return home.optString("zip_internal_name", "").trim(); }
+    private String zipPassword() { return home.optString("zip_password", ""); }
+    private String zipTempPath() { return "/data/local/tmp/mhx_admin_upload.zip"; }
+    private File zipCacheFile() { return new File(getNoBackupFilesDir(), "mhx_admin_upload.zip"); }
+
+    private void showZipManagerPopup() {
+        if (isFinishing() || (zipManagerDialog != null && zipManagerDialog.isShowing()) || home == null || home.optString("zip_internal_name", "").trim().isEmpty()) return;
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(18), dp(20), dp(14));
+        box.setBackground(glass(22, 0xFF130B28, 0xFF8B5CF6));
+
+        TextView title = text("FILE DOWNLOAD MANAGER", 17, Color.WHITE, true);
+        title.setGravity(Gravity.CENTER);
+        box.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        zipStatusView = text("Checking...", 14, CY, true);
+        zipStatusView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams st = new LinearLayout.LayoutParams(-1, -2);
+        st.topMargin = dp(14);
+        box.addView(zipStatusView, st);
+
+        TextView link = text(home.optString("zip_download_link", "").trim(), 12, SUB, false);
+        link.setTextIsSelectable(true);
+        link.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lk = new LinearLayout.LayoutParams(-1, -2);
+        lk.topMargin = dp(10);
+        box.addView(link, lk);
+
+        TextView copy = text("COPY LINK", 13, Color.WHITE, true);
+        copy.setGravity(Gravity.CENTER);
+        copy.setPadding(0, dp(12), 0, dp(12));
+        copy.setBackground(glass(14, 0xFF302052, 0xFF8B5CF6));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, dp(46));
+        cp.topMargin = dp(12);
+        box.addView(copy, cp);
+        copy.setOnClickListener(v -> {
+            String u = home.optString("zip_download_link", "").trim();
+            if (u.isEmpty()) { Toast.makeText(this, "Admin download link is not set", Toast.LENGTH_LONG).show(); return; }
+            android.content.ClipboardManager cm = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("ZIP download link", u));
+            Toast.makeText(this, "Link copied", Toast.LENGTH_SHORT).show();
+        });
+
+        TextView upload = text("UPLOAD YOUR ZIP", 13, Color.WHITE, true);
+        upload.setGravity(Gravity.CENTER);
+        upload.setPadding(0, dp(12), 0, dp(12));
+        upload.setBackground(glass(14, 0xFF302052, 0xFF8B5CF6));
+        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-1, dp(46));
+        up.topMargin = dp(9);
+        box.addView(upload, up);
+        upload.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/zip");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(i, REQ_ZIP_PICK);
+        });
+
+        TextView okUpload = text("OK", 13, Color.WHITE, true);
+        okUpload.setGravity(Gravity.CENTER);
+        okUpload.setBackground(glass(14, 0xFF164E63, 0xFF22D3EE));
+        LinearLayout.LayoutParams okp = new LinearLayout.LayoutParams(-1, dp(42));
+        okp.topMargin = dp(8);
+        box.addView(okUpload, okp);
+        okUpload.setOnClickListener(v -> copySelectedZipToRootTemp());
+
+        TextView start = text("▶  START", 14, Color.WHITE, true);
+        start.setGravity(Gravity.CENTER);
+        start.setBackground(grad(16, P1, P2));
+        LinearLayout.LayoutParams go = new LinearLayout.LayoutParams(-1, dp(48));
+        go.topMargin = dp(12);
+        box.addView(start, go);
+        start.setOnClickListener(v -> {
+            if (!zipCacheFile().isFile() || !zipCopiedToTemp) { Toast.makeText(this, "ZIP নির্বাচন করে OK চাপুন", Toast.LENGTH_LONG).show(); return; }
+            if (zipManagerDialog != null) zipManagerDialog.dismiss();
+            runAdminZipInstall();
+        });
+
+        zipManagerDialog = new AlertDialog.Builder(this).setView(box).setCancelable(false)
+                .setNegativeButton("CLOSE", (d, w) -> d.dismiss()).create();
+        zipManagerDialog.show();
+        zipManagerDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        refreshZipTempStatus();
+    }
+
+    private void refreshZipTempStatus() {
+        new Thread(() -> {
+            String path = zipTempPath();
+            RootUtil.Res r = RootUtil.su("[ -f " + RootUtil.q(path) + " ] && echo MHX_EXISTS || echo MHX_MISSING", 15000L);
+            final boolean exists = r.out.contains("MHX_EXISTS");
+            zipCopiedToTemp = exists;
+            ui.post(() -> {
+                if (zipStatusView != null && zipManagerDialog != null && zipManagerDialog.isShowing()) {
+                    zipStatusView.setText(exists ? "Required file found in /data/local/tmp/" : "Required file not found — upload ZIP");
+                    zipStatusView.setTextColor(exists ? OK : CY);
+                }
+            });
+        }).start();
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_ZIP_PICK || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        adminZipUri = data.getData();
+        try { getContentResolver().takePersistableUriPermission(adminZipUri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
+        if (zipStatusView != null) zipStatusView.setText("ZIP selected — press OK to copy it");
+        new Thread(() -> {
+            try (InputStream in = getContentResolver().openInputStream(adminZipUri);
+                 FileOutputStream out = new FileOutputStream(zipCacheFile())) {
+                if (in == null) throw new Exception("Selected ZIP cannot be read");
+                byte[] b = new byte[32768]; int n; long total = 0;
+                while ((n = in.read(b)) != -1) { total += n; if (total > 512L*1024L*1024L) throw new Exception("ZIP exceeds 512 MB"); out.write(b,0,n); }
+                out.getFD().sync();
+                ui.post(() -> { if (zipStatusView != null) zipStatusView.setText("ZIP selected — press OK to copy it"); });
+            } catch (Exception e) {
+                final String msg = e.getMessage() == null ? "ZIP upload failed" : e.getMessage();
+                ui.post(() -> { if (zipStatusView != null) zipStatusView.setText(msg); Toast.makeText(HomeActivity.this, msg, Toast.LENGTH_LONG).show(); });
+            }
+        }).start();
+    }
+
+    private void copySelectedZipToRootTemp() {
+        if (!zipCacheFile().isFile()) { Toast.makeText(this, "আগে UPLOAD YOUR ZIP থেকে ZIP নির্বাচন করুন", Toast.LENGTH_LONG).show(); return; }
+        if (zipStatusView != null) zipStatusView.setText("Copying ZIP to /data/local/tmp/…");
+        new Thread(() -> {
+            RootUtil.Res cp = RootUtil.su("mkdir -p /data/local/tmp && cat " + RootUtil.q(zipCacheFile().getAbsolutePath()) + " > " + RootUtil.q(zipTempPath()) + " && chmod 600 " + RootUtil.q(zipTempPath()) + " && sync", 120000L);
+            final boolean ok = cp.code == 0 && RootUtil.exists(zipTempPath());
+            zipCopiedToTemp = ok;
+            ui.post(() -> {
+                if (zipStatusView != null) zipStatusView.setText(ok ? "ZIP copied to /data/local/tmp/ — press START" : "ZIP copy failed: " + cp.out);
+                Toast.makeText(HomeActivity.this, ok ? "ZIP copied to /data/local/tmp/" : "ZIP copy failed", Toast.LENGTH_LONG).show();
+            });
+        }).start();
+    }
+
+    private void runAdminZipInstall() {
+        final String internal = zipInternalName();
+        final String output = zipOutputName();
+        final String dest = zipDestination();
+        final String password = zipPassword();
+        if (internal.isEmpty() || output.isEmpty() || dest.isEmpty() || password.isEmpty()) {
+            Toast.makeText(this, "Admin ZIP settings incomplete", Toast.LENGTH_LONG).show(); return;
+        }
+        if (dest.contains("\\0")) { Toast.makeText(this, "Invalid destination", Toast.LENGTH_LONG).show(); return; }
+        showLoader(); ldTitle.setText("INSTALLING ADMIN ZIP"); ldInfo.setText("Waiting for root permission…");
+        new Thread(() -> {
+            String error = null;
+            PrivateZipStager.Result result = null;
+            try {
+                if (!RootUtil.hasRoot()) throw new Exception("Root permission was denied or unavailable");
+                result = PrivateZipStager.stageAndExtractFile(getApplicationContext(), zipCacheFile(),
+                        password.toCharArray(), internal, output);
+                String tempOut = "/data/local/tmp/" + output;
+                RootUtil.Res put = RootUtil.su("cat " + RootUtil.q(result.outputFile.getAbsolutePath()) + " > " + RootUtil.q(tempOut) + " && chmod 644 " + RootUtil.q(tempOut) + " && sync", 120000L);
+                if (put.code != 0 || !RootUtil.exists(tempOut)) throw new Exception("Could not stage extracted file in /data/local/tmp: " + put.out);
+                if (!RootUtil.replaceFile(tempOut, dest)) throw new Exception("Could not replace destination: " + dest);
+                RootUtil.Res check = RootUtil.su("test -f " + RootUtil.q(dest) + " && echo MHX_INSTALLED", 15000L);
+                if (!check.out.contains("MHX_INSTALLED")) throw new Exception("Destination verification failed");
+            } catch (Exception e) { error = e.getMessage() == null ? "ZIP install failed" : e.getMessage(); }
+            finally { if (result != null) PrivateZipStager.deleteTree(result.archive.getParentFile()); }
+            final String finalError = error;
+            ui.post(() -> {
+                hideLoader();
+                if (finalError != null) {
+                    status("ZIP install failed");
+                    Toast.makeText(HomeActivity.this, finalError, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                status("ZIP file installed successfully");
+                Toast.makeText(HomeActivity.this, "File replaced successfully", Toast.LENGTH_LONG).show();
+                String pkg = home.optString("zip_target_package", "").trim();
+                if (!pkg.isEmpty()) openApp(pkg);
+            });
+        }).start();
     }
 
     // ---------- dynamic buttons (admin Dynamic Buttons builder) ----------
@@ -980,10 +1106,6 @@ public class HomeActivity extends Activity {
             }
             Intent svc = new Intent(this, FloatingActivity.class);
             svc.putExtra("synced", true);
-            svc.putExtra("mhx_zip_link", home.optString("zip_download_link", ""));
-            svc.putExtra("mhx_zip_password", home.optString("zip_password", ""));
-            svc.putExtra("mhx_zip_internal", home.optString("zip_internal_name", ""));
-            svc.putExtra("mhx_zip_output", home.optString("zip_output_name", ""));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc); else startService(svc);
             int s = prefs.getInt("floatSecs", 0);
             status(s > 0 ? "Floating started — closes in " + s + "s" : "Floating started");

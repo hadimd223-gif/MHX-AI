@@ -106,6 +106,56 @@ public final class PrivateZipStager {
         }
     }
 
+    /** Stages an already selected ZIP cached inside this app; original external file is untouched. */
+    public static Result stageAndExtractFile(Context context, File sourceArchive,
+                                             char[] password, String expectedInternalName,
+                                             String outputName) throws Exception {
+        if (context == null || sourceArchive == null || !sourceArchive.isFile())
+            throw new IllegalArgumentException("ZIP ফাইল নির্বাচন করুন");
+        if (password == null || password.length == 0) throw new IllegalArgumentException("ZIP password সেট করা নেই");
+        String expected = safeRelativeName(expectedInternalName);
+        String output = safeLeafName(outputName);
+        File base = new File(context.getNoBackupFilesDir(), "mhx_private_stage");
+        if (!base.exists() && !base.mkdirs()) throw new Exception("Private temp directory তৈরি করা যায়নি");
+        lockDown(base, true);
+        String token = "job_" + Long.toHexString(System.nanoTime());
+        File job = new File(base, token);
+        if (!job.mkdir()) throw new Exception("Private staging folder তৈরি করা যায়নি");
+        lockDown(job, true);
+        File archive = new File(job, "source.zip");
+        File extracted = new File(job, "extracted");
+        if (!extracted.mkdir()) throw new Exception("Extraction folder তৈরি করা যায়নি");
+        lockDown(extracted, true);
+        try {
+            copyFile(sourceArchive, archive);
+            if (archive.length() < 22 || archive.length() > MAX_ARCHIVE_BYTES) throw new Exception("ZIP ফাইলের আকার গ্রহণযোগ্য নয়");
+            lockDown(archive, false);
+            ZipFile zip = new ZipFile(archive, password);
+            if (!zip.isValidZipFile()) throw new Exception("ZIP ফাইলটি সঠিক নয়");
+            List<FileHeader> headers = zip.getFileHeaders();
+            if (headers == null || headers.isEmpty() || headers.size() > MAX_ENTRIES) throw new Exception("ZIP entry সংখ্যা গ্রহণযোগ্য নয়");
+            long expanded = 0L; boolean found = false;
+            for (FileHeader h : headers) {
+                String entry = safeRelativeName(h.getFileName());
+                if (!h.isDirectory()) {
+                    expanded += Math.max(0L, h.getUncompressedSize());
+                    if (expanded > MAX_EXPANDED_BYTES) throw new Exception("ZIP extraction size limit অতিক্রম করেছে");
+                    if (entry.equals(expected)) found = true;
+                }
+            }
+            if (!found) throw new Exception("ZIP-এর ভিতরে নির্ধারিত file name পাওয়া যায়নি");
+            zip.extractAll(extracted.getAbsolutePath());
+            File internal = new File(extracted, expected);
+            String root = extracted.getCanonicalPath() + File.separator;
+            if (!internal.getCanonicalPath().startsWith(root) || !internal.isFile()) throw new Exception("Extracted file নিরাপদভাবে যাচাই করা যায়নি");
+            File mapped = new File(internal.getParentFile(), output);
+            if (!internal.equals(mapped) && !internal.renameTo(mapped)) copyFile(internal, mapped);
+            lockDown(mapped, false);
+            return new Result(archive, extracted, mapped);
+        } catch (Exception e) { deleteTree(job); throw e; }
+        finally { java.util.Arrays.fill(password, '\0'); }
+    }
+
     private static String safeRelativeName(String name) throws Exception {
         if (name == null) throw new Exception("ZIP entry name নেই");
         String n = name.replace('\\', '/');
