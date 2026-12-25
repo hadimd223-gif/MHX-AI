@@ -1011,10 +1011,11 @@ public class HomeActivity extends Activity {
                     Toast.makeText(HomeActivity.this, finalError, Toast.LENGTH_LONG).show();
                     return;
                 }
-                status("ZIP file installed successfully");
-                Toast.makeText(HomeActivity.this, "File replaced successfully", Toast.LENGTH_LONG).show();
-                String pkg = home.optString("zip_target_package", "").trim();
-                if (!pkg.isEmpty()) openApp(pkg);
+                status("ZIP installed successfully — ready");
+                Toast.makeText(HomeActivity.this, "ZIP install successful. Use the main START button to continue.", Toast.LENGTH_LONG).show();
+                // Do not launch the target app from the ZIP Manager.
+                // The normal dashboard START flow opens the configured target app
+                // after the existing download/session setup and starts FloatingActivity.
             });
         }).start();
     }
