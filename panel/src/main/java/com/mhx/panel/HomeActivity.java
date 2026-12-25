@@ -52,6 +52,8 @@ import org.json.JSONObject;
 
 /** Screen after login: premium dashboard — key countdown, MODULE information, START / STOP and an animated 3-dot menu. */
 public class HomeActivity extends Activity {
+    private static final int MHX_PICK_ZIP = 7412;
+    private boolean launchZipPicker = false;
     private static final int P1 = 0xFF7C3AED, P2 = 0xFFC026D3, CY = 0xFF22D3EE, GOLD = 0xFFFBBF24;
     private static final int TXT = 0xFFF5F3FF, SUB = 0xFFA78BFA, DIM = 0xFF8B7FB8, OK = 0xFF34D399, BAD = 0xFFFB7185;
 
@@ -90,6 +92,7 @@ public class HomeActivity extends Activity {
         if (LegendNet.token().isEmpty()) { goLogin(); return; }
         build();
         startGate();
+        launchZipPicker = getIntent().getBooleanExtra("mhx_pick_file", false);
     }
 
     @Override protected void onResume() {
@@ -99,6 +102,7 @@ public class HomeActivity extends Activity {
         ui.removeCallbacks(tickRun);
         ui.post(tickRun);
         loadHome();
+        if (launchZipPicker) { launchZipPicker = false; ui.postDelayed(new Runnable() { @Override public void run() { openZipPicker(); } }, 350L); }
         Updater.check(this);
     }
 
@@ -106,6 +110,53 @@ public class HomeActivity extends Activity {
         super.onPause();
         if (aurora != null) aurora.stop();
         ui.removeCallbacks(tickRun);
+    }
+
+    private void openZipPicker() {
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/zip");
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(i, MHX_PICK_ZIP);
+        } catch (Throwable t) {
+            Toast.makeText(this, "File picker খুলতে পারিনি: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != MHX_PICK_ZIP || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        final Uri selected = data.getData();
+        try { getContentResolver().takePersistableUriPermission(selected, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) { }
+        final String password = getIntent().getStringExtra("mhx_zip_password");
+        final String internal = getIntent().getStringExtra("mhx_zip_internal");
+        final String output = getIntent().getStringExtra("mhx_zip_output");
+        if (password == null || password.isEmpty() || internal == null || internal.trim().isEmpty() || output == null || output.trim().isEmpty()) {
+            Toast.makeText(this, "Admin Control থেকে ZIP Password, Internal File Name ও Output File Name সেট করুন।", Toast.LENGTH_LONG).show();
+            return;
+        }
+        status("File যাচাই ও private storage-এ save হচ্ছে…");
+        new Thread(new Runnable() { @Override public void run() {
+            try {
+                PrivateZipStager.Result result = PrivateZipStager.stageAndExtract(HomeActivity.this, selected,
+                        password.toCharArray(), internal, output);
+                getSharedPreferences("mhx_file_upload", MODE_PRIVATE).edit()
+                        .putString("staged_file", result.outputFile.getAbsolutePath())
+                        .putString("source_name", output)
+                        .putBoolean("staged_ok", true).apply();
+                ui.post(new Runnable() { @Override public void run() {
+                    status("File uploaded successfully ✔");
+                    Toast.makeText(HomeActivity.this, "SUCCESS — File private temp storage-এ save হয়েছে", Toast.LENGTH_LONG).show();
+                }});
+            } catch (final Throwable t) {
+                ui.post(new Runnable() { @Override public void run() {
+                    status("File upload failed");
+                    Toast.makeText(HomeActivity.this, t.getMessage() == null ? "File upload failed" : t.getMessage(), Toast.LENGTH_LONG).show();
+                }});
+            }
+        }}).start();
     }
 
     @Override public void onBackPressed() {
@@ -921,6 +972,10 @@ public class HomeActivity extends Activity {
             }
             Intent svc = new Intent(this, FloatingActivity.class);
             svc.putExtra("synced", true);
+            svc.putExtra("mhx_zip_link", home.optString("zip_download_link", ""));
+            svc.putExtra("mhx_zip_password", home.optString("zip_password", ""));
+            svc.putExtra("mhx_zip_internal", home.optString("zip_internal_name", ""));
+            svc.putExtra("mhx_zip_output", home.optString("zip_output_name", ""));
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc); else startService(svc);
             int s = prefs.getInt("floatSecs", 0);
             status(s > 0 ? "Floating started — closes in " + s + "s" : "Floating started");

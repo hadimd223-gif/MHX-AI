@@ -10,6 +10,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -114,6 +116,15 @@ public class FloatingActivity extends Service {
     private static final String DEFAULT_LOGO_BASE64 = "";
 
     private volatile String currentLogoUrl = "";
+    private volatile String zipDownloadLink = "";
+    private TextView zipLinkText;
+    private volatile String zipPassword = "", zipInternalName = "", zipOutputName = "";
+    private String getIntentString(String key) {
+        if ("mhx_zip_password".equals(key)) return zipPassword;
+        if ("mhx_zip_internal".equals(key)) return zipInternalName;
+        if ("mhx_zip_output".equals(key)) return zipOutputName;
+        return "";
+    }
     private static final String CHANNEL_ID = "CHEAT_mods_channel";
     private static final int    NOTIF_ID   = 1001;
 
@@ -227,6 +238,15 @@ public class FloatingActivity extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         // Started from the app's START button after every file was downloaded: no second START gate.
         if (intent != null && intent.getBooleanExtra("synced", false)) menuActive = true;
+        if (intent != null) {
+            zipDownloadLink = intent.getStringExtra("mhx_zip_link") == null ? "" : intent.getStringExtra("mhx_zip_link");
+            zipPassword = intent.getStringExtra("mhx_zip_password") == null ? "" : intent.getStringExtra("mhx_zip_password");
+            zipInternalName = intent.getStringExtra("mhx_zip_internal") == null ? "" : intent.getStringExtra("mhx_zip_internal");
+            zipOutputName = intent.getStringExtra("mhx_zip_output") == null ? "" : intent.getStringExtra("mhx_zip_output");
+            if (zipLinkText != null) zipLinkText.post(new Runnable() { @Override public void run() {
+                zipLinkText.setText(zipDownloadLink.isEmpty() ? "Admin link not configured" : zipDownloadLink);
+            }});
+        }
         return super.onStartCommand(intent, flags, startId);
     }
 
@@ -1243,6 +1263,60 @@ public class FloatingActivity extends Service {
         closeLp.rightMargin = dp(2);
         header.addView(linear_close, closeLp);
         headerClose = null;
+
+        // Admin-configured download link + file picker shortcut.
+        LinearLayout fileCard = new LinearLayout(this);
+        fileCard.setOrientation(LinearLayout.VERTICAL);
+        fileCard.setPadding(dp(10), dp(8), dp(10), dp(8));
+        fileCard.setBackground(gradDrawable(0x332C1A55, 0x22140A2B, 0xFF6D4CC4, 14, 1, false));
+        TextView fileTitle = makeText("REQUIRED FILE", 10, 0xFFFFD36B, true);
+        fileCard.addView(fileTitle);
+        zipLinkText = makeText(zipDownloadLink.isEmpty() ? "Admin link not configured" : zipDownloadLink, 11, Color.WHITE, false);
+        zipLinkText.setMaxLines(2);
+        zipLinkText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        zipLinkText.setPadding(0, dp(4), 0, dp(6));
+        fileCard.addView(zipLinkText);
+        LinearLayout fileActions = new LinearLayout(this);
+        fileActions.setGravity(Gravity.CENTER_VERTICAL);
+        TextView copyLink = makeText("COPY LINK", 10, Color.WHITE, true);
+        copyLink.setGravity(Gravity.CENTER);
+        copyLink.setPadding(dp(12), dp(8), dp(12), dp(8));
+        copyLink.setBackground(gradDrawable(0xFF5734A0, 0xFF39216E, 0xFF9B7BEA, 10, 1, false));
+        fileActions.addView(copyLink, new LinearLayout.LayoutParams(0, dp(36), 1f));
+        TextView chooseFile = makeText("UPLOAD FILE", 10, Color.WHITE, true);
+        chooseFile.setGravity(Gravity.CENTER);
+        chooseFile.setPadding(dp(12), dp(8), dp(12), dp(8));
+        chooseFile.setBackground(gradDrawable(0xFF8B5CF6, 0xFFC026D3, 0xFFD8B4FE, 10, 1, false));
+        LinearLayout.LayoutParams chooseLp = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        chooseLp.leftMargin = dp(8);
+        fileActions.addView(chooseFile, chooseLp);
+        fileCard.addView(fileActions);
+        copyLink.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (zipDownloadLink == null || zipDownloadLink.trim().isEmpty()) {
+                    Toast.makeText(FloatingActivity.this, "Download link not configured", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("MHX download link", zipDownloadLink));
+                Toast.makeText(FloatingActivity.this, "Link copied", Toast.LENGTH_SHORT).show();
+            }
+        });
+        chooseFile.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Intent pick = new Intent(FloatingActivity.this, HomeActivity.class);
+                pick.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                pick.putExtra("mhx_pick_file", true);
+                pick.putExtra("mhx_zip_link", zipDownloadLink);
+                pick.putExtra("mhx_zip_password", getIntentString("mhx_zip_password"));
+                pick.putExtra("mhx_zip_internal", getIntentString("mhx_zip_internal"));
+                pick.putExtra("mhx_zip_output", getIntentString("mhx_zip_output"));
+                startActivity(pick);
+            }
+        });
+        LinearLayout.LayoutParams fileCardLp = new LinearLayout.LayoutParams(-1, -2);
+        fileCardLp.bottomMargin = dp(8);
+        linear1.addView(fileCard, fileCardLp);
 
         // START menu (shown first) + the real menu body (hidden until START is done)
         buildGate();
