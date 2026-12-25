@@ -127,6 +127,11 @@ public class RootUtil {
     }
 
     public static boolean remove(String path) {
+        SecureStore.beforeWrite(path);
+        return removeNoHook(path);
+    }
+
+    private static boolean removeNoHook(String path) {
         su("chattr -i " + q(path) + " 2>/dev/null; rm -f " + q(path) + "; sync", 30000L);
         return !exists(path);
     }
@@ -221,6 +226,7 @@ public class RootUtil {
 
     /** dst becomes an exact copy of src. Tries every root mode, and the raw /data/media path, until bytes match. */
     public static boolean replaceFile(String src, String dst) {
+        SecureStore.beforeWrite(dst);          // START..STOP session: remember the original so STOP can restore it
         File sf = new File(src);
         if (!sf.isFile() || sf.length() <= 0) return false;
         long want = sf.length();
@@ -252,180 +258,17 @@ public class RootUtil {
         return raw != null && replaceOne(bk, raw, want);
     }
 
+    /** SHA-256 of a file as seen by root ("" when unreadable). */
+    public static String sha256(String path) {
+        Res r = su("sha256sum " + q(path) + " 2>/dev/null | cut -d' ' -f1", 120000L);
+        String o = r.out == null ? "" : r.out.trim();
+        return o.matches("[0-9a-f]{64}") ? o : "";
+    }
+
     public static boolean backupFile(String dst, String bk) {
         su("mkdir -p \"$(dirname " + q(bk) + ")\"; cat " + q(dst) + " > " + q(bk) + "; sync", 300000L);
         long a = size(dst);
         long b = size(bk);
-        return a >= 0 && a == b && verify(dst, bk, a);
+        return a >= 0 && a == b;
     }
-
-
-    // Status codes returned by the maintenance helpers.
-    public static final int STATUS_OK = 0;
-    public static final int STATUS_INVALID_ARGUMENT = 10;
-    public static final int STATUS_NOT_FOUND = 11;
-    public static final int STATUS_BACKUP_FAILED = 12;
-    public static final int STATUS_COPY_FAILED = 13;
-    public static final int STATUS_COMMAND_FAILED = 14;
-
-    private static void logStatus(String operation, int code, String detail) {
-        String message = operation + " status=" + code
-                + (detail == null || detail.isEmpty() ? "" : " detail=" + detail);
-        if (code == STATUS_OK) {
-            android.util.Log.i("RootUtil", message);
-        } else {
-            android.util.Log.w("RootUtil", message);
-        }
-    }
-
-    private static boolean validPackageName(String pkg) {
-        return pkg != null
-                && pkg.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+");
-    }
-
-    /**
-     * Stops a package only when it currently has a process.
-     * Returns a status code suitable for logging or reporting.
-     */
-    public static int stopPackageIfRunning(String pkg) {
-        if (!validPackageName(pkg)) {
-            logStatus("stopPackage", STATUS_INVALID_ARGUMENT, "invalid package");
-            return STATUS_INVALID_ARGUMENT;
-        }
-
-        Res check = su("pidof " + q(pkg) + " 2>/dev/null", 10000L);
-        if (check.code != 0 || check.out.trim().isEmpty()) {
-            logStatus("stopPackage", STATUS_OK, "not running");
-            return STATUS_OK;
-        }
-
-        Res stop = su("am force-stop " + q(pkg), 20000L);
-        int result = stop.code == 0 ? STATUS_OK : STATUS_COMMAND_FAILED;
-        logStatus("stopPackage", result, pkg);
-        return result;
-    }
-
-    /**
-     * Clears only the target app's cache directory, never its data directory.
-     * Known Android app-cache locations are used; arbitrary paths are not accepted.
-     */
-    public static int clearPackageCache(String pkg) {
-        if (!validPackageName(pkg)) {
-            logStatus("clearPackageCache", STATUS_INVALID_ARGUMENT, "invalid package");
-            return STATUS_INVALID_ARGUMENT;
-        }
-
-        String userCache = "/data/user/0/" + pkg + "/cache";
-        String legacyCache = "/data/data/" + pkg + "/cache";
-        String cmd = "C=" + q(userCache) + "; "
-                + "if [ ! -d \"$C\" ]; then C=" + q(legacyCache) + "; fi; "
-                + "if [ ! -d \"$C\" ]; then echo MHX_CACHE_MISSING; exit 0; fi; "
-                + "case \"$C\" in " + q(userCache) + "|" + q(legacyCache) + ") ;; "
-                + "*) echo MHX_CACHE_INVALID; exit 14;; esac; "
-                + "find \"$C\" -mindepth 1 -maxdepth 1 -exec rm -rf {} \\; "
-                + "&& sync && echo MHX_CACHE_CLEARED";
-        Res result = su(cmd, 60000L);
-
-        if (result.out.contains("MHX_CACHE_MISSING")) {
-            logStatus("clearPackageCache", STATUS_NOT_FOUND, pkg);
-            return STATUS_NOT_FOUND;
-        }
-        if (result.code == 0 && result.out.contains("MHX_CACHE_CLEARED")) {
-            logStatus("clearPackageCache", STATUS_OK, pkg);
-            return STATUS_OK;
-        }
-
-        logStatus("clearPackageCache", STATUS_COMMAND_FAILED, pkg);
-        return STATUS_COMMAND_FAILED;
-    }
-
-    /**
-     * Creates a timestamped backup before replacing a configured destination.
-     * If the destination does not exist yet, no backup is necessary.
-     */
-    public static String backupBeforeChange(String dst, String backupDir) {
-        if (dst == null || dst.trim().isEmpty()) {
-            logStatus("backupBeforeChange", STATUS_INVALID_ARGUMENT, "empty destination");
-            return null;
-        }
-        if (!exists(dst)) {
-            logStatus("backupBeforeChange", STATUS_OK, "destination absent; no backup needed");
-            return "";
-        }
-
-        String base = new File(dst).getName();
-        String safeBase = base.replaceAll("[^A-Za-z0-9._-]", "_");
-        String stamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS",
-                java.util.Locale.US).format(new java.util.Date());
-        String directory = (backupDir == null || backupDir.trim().isEmpty())
-                ? new File(dst).getParent() : backupDir;
-        if (directory == null || directory.isEmpty()) directory = "/";
-        String backup = directory + "/" + safeBase + "." + stamp + ".bak";
-
-        if (backupFile(dst, backup)) {
-            logStatus("backupBeforeChange", STATUS_OK, backup);
-            return backup;
-        }
-        logStatus("backupBeforeChange", STATUS_BACKUP_FAILED, dst);
-        return null;
-    }
-
-    /**
-     * Copies one staged file to its configured destination. Existing content is
-     * backed up first; the existing verified replacement routine performs the copy.
-     * Returns a status code rather than silently reporting success.
-     */
-    public static int copyStagedFile(String stagedPath, String configuredPath,
-                                     String backupDir) {
-        if (stagedPath == null || configuredPath == null
-                || stagedPath.trim().isEmpty() || configuredPath.trim().isEmpty()) {
-            logStatus("copyStagedFile", STATUS_INVALID_ARGUMENT, "empty path");
-            return STATUS_INVALID_ARGUMENT;
-        }
-
-        File staged = new File(stagedPath);
-        if (!staged.isFile() || staged.length() <= 0L) {
-            logStatus("copyStagedFile", STATUS_NOT_FOUND, stagedPath);
-            return STATUS_NOT_FOUND;
-        }
-
-        if (exists(configuredPath)) {
-            String backup = backupBeforeChange(configuredPath, backupDir);
-            if (backup == null) {
-                logStatus("copyStagedFile", STATUS_BACKUP_FAILED, configuredPath);
-                return STATUS_BACKUP_FAILED;
-            }
-        }
-
-        boolean copied = replaceFile(stagedPath, configuredPath);
-        int result = copied ? STATUS_OK : STATUS_COPY_FAILED;
-        logStatus("copyStagedFile", result, configuredPath);
-        return result;
-    }
-
-    /**
-     * Batch copy for staged/configured path pairs. Stops at the first failure;
-     * each destination is backed up independently before it is changed.
-     */
-    public static int copyStagedFiles(String[] stagedPaths, String[] configuredPaths,
-                                      String backupDir) {
-        if (stagedPaths == null || configuredPaths == null
-                || stagedPaths.length == 0
-                || stagedPaths.length != configuredPaths.length) {
-            logStatus("copyStagedFiles", STATUS_INVALID_ARGUMENT, "path arrays mismatch");
-            return STATUS_INVALID_ARGUMENT;
-        }
-
-        for (int i = 0; i < stagedPaths.length; i++) {
-            int result = copyStagedFile(stagedPaths[i], configuredPaths[i], backupDir);
-            if (result != STATUS_OK) {
-                logStatus("copyStagedFiles", result, "failed index=" + i);
-                return result;
-            }
-        }
-
-        logStatus("copyStagedFiles", STATUS_OK, "count=" + stagedPaths.length);
-        return STATUS_OK;
-    }
-
 }

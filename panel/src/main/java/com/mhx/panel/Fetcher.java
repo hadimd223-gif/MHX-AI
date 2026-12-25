@@ -7,9 +7,6 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 /**
  * Universal downloader (direct link / MediaFire / Dropbox / GitHub / Google Drive) with progress.
@@ -240,80 +237,5 @@ public final class Fetcher {
         if (i < 0) return null;
         int s = i + name.length() + 2, e = tag.indexOf("\"", s);
         return e > s ? tag.substring(s, e) : null;
-    }
-
-    // ---------- synced rules for the UI / helper layer (parsing lives in LegendNet) ----------
-
-    /** Read-only snapshot of the last synced button config. Never null; empty before the first sync. */
-    public static final class Rules {
-        public final int rev;
-        public final String tier;
-        public final List<LegendNet.PanelButton> buttons;
-        public final List<LegendNet.DynamicButton> dynamicButtons;
-        private final String token;
-
-        private Rules(int rev, String tier, List<LegendNet.PanelButton> buttons,
-                      List<LegendNet.DynamicButton> dynamicButtons, String token) {
-            this.rev = rev;
-            this.tier = tier;
-            this.buttons = buttons;
-            this.dynamicButtons = dynamicButtons;
-            this.token = token;
-        }
-
-        /** The button with this id (for a "run_button" dynamic button), or null. */
-        public LegendNet.PanelButton button(int id) {
-            for (LegendNet.PanelButton b : buttons) if (b.id == id) return b;
-            return null;
-        }
-
-        /** The unlocked button whose custom or Original file is this URL, or null. */
-        public LegendNet.PanelButton buttonForUrl(String url) {
-            String u = url == null ? "" : url.trim();
-            if (u.isEmpty()) return null;
-            for (LegendNet.PanelButton b : buttons) {
-                if (!b.locked && (u.equals(b.json.optString("mod_url", "").trim())
-                        || u.equals(b.json.optString("original_url", "").trim()))) return b;
-            }
-            return null;
-        }
-
-        public List<LegendNet.DynamicButton> enabledDynamicButtons() {
-            List<LegendNet.DynamicButton> out = new ArrayList<>();
-            for (LegendNet.DynamicButton d : dynamicButtons) if (d.enabled) out.add(d);
-            return Collections.unmodifiableList(out);
-        }
-    }
-
-    private static final Rules NO_RULES = new Rules(0, "",
-            Collections.<LegendNet.PanelButton>emptyList(), Collections.<LegendNet.DynamicButton>emptyList(), "");
-    private static volatile Rules current = NO_RULES;
-
-    /** Rules of the logged-in session; empty after logout or a key change. */
-    public static Rules rules() {
-        Rules r = current;
-        return r != NO_RULES && r.token.equals(LegendNet.token()) ? r : NO_RULES;
-    }
-
-    /**
-     * Sync the rules from the server. Blocking: call off the main thread.
-     * Returns false on failure, in which case the previous rules of this session are kept.
-     */
-    public static synchronized boolean refreshRules() {
-        Rules old = rules();
-        String token = LegendNet.token();
-        LegendNet.Config c = LegendNet.fetchConfig(old.rev, old.tier);
-        if (c == null || !token.equals(LegendNet.token())) return false;
-        if (!c.same) current = new Rules(c.rev, c.tier, c.buttons, c.dynamicButtons, token);
-        return true;
-    }
-
-    /** Call when a button is tapped. Does nothing unless it has a close_app rule. */
-    public static void dispatchTap(LegendNet.PanelButton b) {
-        if (b != null) LegendNet.dispatch(b.closeApp);
-    }
-
-    public static void dispatchTap(LegendNet.DynamicButton d) {
-        if (d != null && d.enabled) LegendNet.dispatch(d.closeApp);
     }
 }

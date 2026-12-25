@@ -64,6 +64,9 @@ public class HomeActivity extends Activity {
     private LinearLayout menuCard;
     private JSONObject home = new JSONObject();
     private boolean busy = false, menuOpen = false, syncing = false;
+    private boolean gateOk = false, dynBusy = false;                      // gateOk: all mandatory files are downloaded + verified
+    private LinearLayout dynWrap, dynBox;
+    private final java.util.Set<Integer> dynApplied = new java.util.HashSet<Integer>();
     private FrameLayout loaderOverlay;
     private LinearLayout loaderCard;
     private TextView ldTitle, ldPct, ldFile, ldInfo;
@@ -81,6 +84,7 @@ public class HomeActivity extends Activity {
         prefs = getSharedPreferences(LegendNet.PREF, MODE_PRIVATE);
         if (LegendNet.token().isEmpty()) { goLogin(); return; }
         build();
+        startGate();
     }
 
     @Override protected void onResume() {
@@ -341,6 +345,20 @@ public class HomeActivity extends Activity {
         col.addView(loc, ll);
         intro(loc, 2);
 
+        /* DYNAMIC BUTTONS (admin-made) — shown right above START */
+        dynWrap = new LinearLayout(this);
+        dynWrap.setOrientation(LinearLayout.VERTICAL);
+        TextView dynHead = text("QUICK ACTIONS", 11, DIM, true);
+        dynHead.setLetterSpacing(0.3f);
+        dynWrap.addView(dynHead);
+        dynBox = new LinearLayout(this);
+        dynBox.setOrientation(LinearLayout.VERTICAL);
+        dynWrap.addView(dynBox, new LinearLayout.LayoutParams(-1, -2));
+        dynWrap.setVisibility(View.GONE);
+        LinearLayout.LayoutParams dwl = new LinearLayout.LayoutParams(-1, -2);
+        dwl.topMargin = dp(18);
+        col.addView(dynWrap, dwl);
+
         /* START / STOP */
         LinearLayout row = new LinearLayout(this);
         btnStart = text("▶  START", 16, Color.WHITE, true);
@@ -363,7 +381,15 @@ public class HomeActivity extends Activity {
         btnStart.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { onStartPressed(); } });
         btnStop.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
             stopService(new Intent(HomeActivity.this, FloatingActivity.class));
-            status("Floating stopped");
+            status("Stopped — restoring files…");
+            new Thread(new Runnable() { @Override public void run() {
+                final String r = SecureStore.restoreAll();           // every path changed since START -> back to its backed-up original
+                ui.post(new Runnable() { @Override public void run() {
+                    dynApplied.clear();
+                    renderDynamic();
+                    status("Stopped — restored " + r + " file(s)");
+                } });
+            } }).start();
         } });
 
         tvStatus = text("Ready", 13, SUB, false);
@@ -691,7 +717,101 @@ public class HomeActivity extends Activity {
         } }).start();
     }
 
+    /** START: open the session manifest first (every later write is snapshotted), then run the normal start flow. */
     private void onStartPressed() {
+        if (syncing || !gateOk) return;
+        if (!Settings.canDrawOverlays(this)) { startFloating(); return; } // asks for the overlay permission
+        syncing = true;
+        status("Starting session…");
+        new Thread(new Runnable() { @Override public void run() {
+            final String s = SecureStore.beginSession();
+            ui.post(new Runnable() { @Override public void run() {
+                syncing = false;
+                if (!s.startsWith("session started")) status("Warning: " + s + " — Stop cannot restore");
+                proceedStart();
+            } });
+        } }).start();
+    }
+
+    // ---------- mandatory download gate (blocks the screen until every required file is stored + SHA-256 verified) ----------
+    private void startGate() {
+        gateOk = false;
+        showLoader();
+        ldTitle.setText("DOWNLOAD LOADING");
+        ldPct.setText("0%"); setLdBar(0);
+        ldFile.setText("Checking required files…");
+        ldInfo.setText("Do not close the app");
+        FileSync.startMandatory(this, new FileSync.Listener() {
+            @Override public void onProgress(int percent, String label, int index, int total) {
+                ldPct.setText(percent + "%");
+                setLdBar(percent);
+                ldFile.setText(total > 0 ? (Math.min(index + 1, total) + "/" + total + "  •  " + label) : label);
+            }
+            @Override public void onDone(final int ok, final int failed, final String firstErr) {
+                if (failed == 0) {
+                    ldPct.setText("100%"); setLdBar(100);
+                    ldTitle.setText("READY ✔");
+                    ui.postDelayed(new Runnable() { @Override public void run() {
+                        hideLoader();
+                        gateOk = true;
+                        renderDynamic();
+                    } }, ok == 0 ? 250 : 600);
+                    return;
+                }
+                ldTitle.setText("DOWNLOAD INCOMPLETE");
+                ldInfo.setText(firstErr);
+                new AlertDialog.Builder(HomeActivity.this).setTitle("Required files missing")
+                    .setMessage(failed + " required file(s) could not be downloaded/verified:\n" + firstErr + "\n\nYou cannot continue until they are installed.")
+                    .setCancelable(false)
+                    .setPositiveButton("RETRY", new android.content.DialogInterface.OnClickListener() { @Override public void onClick(android.content.DialogInterface d, int w) { startGate(); } })
+                    .setNegativeButton("EXIT", new android.content.DialogInterface.OnClickListener() { @Override public void onClick(android.content.DialogInterface d, int w) { finish(); } })
+                    .show();
+            }
+        });
+    }
+
+    // ---------- dynamic buttons (admin Dynamic Buttons builder) ----------
+    private void renderDynamic() {
+        if (dynBox == null) return;
+        dynBox.removeAllViews();
+        final java.util.List<SecureStore.Dyn> list = SecureStore.dynamic(LegendNet.cachedSync());
+        dynWrap.setVisibility(list.isEmpty() ? View.GONE : View.VISIBLE);
+        for (final SecureStore.Dyn d : list) {
+            final TextView b = text(d.label, 14, Color.WHITE, true);
+            b.setGravity(Gravity.CENTER); b.setClickable(true); b.setLetterSpacing(0.06f);
+            paintDyn(b, dynApplied.contains(d.id) ? 1 : 0);
+            press(b);
+            b.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { onDynPressed(d, b); } });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(54));
+            lp.topMargin = dp(8);
+            dynBox.addView(b, lp);
+        }
+    }
+
+    /** 0 = ready, 1 = applied, 2 = failed, 3 = working */
+    private void paintDyn(TextView b, int st) {
+        b.setBackground(st == 1 ? grad(18, 0xFF10B981, 0xFF0EA5A5) : st == 2 ? glass(18, 0x33FB7185, 0x99FB7185)
+                : st == 3 ? glass(18, 0x22FFFFFF, 0x66FFFFFF) : glass(18, 0x338B5CF6, 0x998B5CF6));
+    }
+
+    private void onDynPressed(final SecureStore.Dyn d, final TextView b) {
+        if (!gateOk || dynBusy) return;
+        dynBusy = true;
+        paintDyn(b, 3);
+        status(d.label + " …");
+        new Thread(new Runnable() { @Override public void run() {
+            String err = FileSync.ensure(getApplicationContext(), d.file, null);        // non-mandatory files are fetched on first use
+            if (err == null) err = SecureStore.applyDynamic(d);                         // snapshot -> write target_path -> SHA-256 verify
+            final String e = err;
+            ui.post(new Runnable() { @Override public void run() {
+                dynBusy = false;
+                if (e == null) { dynApplied.add(d.id); paintDyn(b, 1); status(d.label + " applied ✔"); }
+                else { paintDyn(b, 2); status("Error: " + e); Toast.makeText(HomeActivity.this, e, Toast.LENGTH_LONG).show(); }
+            } });
+        } }).start();
+    }
+
+    private void proceedStart() {
         if (syncing) return;
         if (!Settings.canDrawOverlays(this)) { startFloating(); return; } // asks for the overlay permission
         syncing = true;

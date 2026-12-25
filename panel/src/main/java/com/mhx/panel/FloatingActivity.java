@@ -2285,6 +2285,7 @@ public class FloatingActivity extends Service {
             lastError = "Paste fail: target must be an absolute path";
             return null;
         }
+        SecureStore.beforeWrite(stripSlash(dir) + "/" + name);      // START..STOP session: keep the original for the Stop restore
 
         List<String> dirs = new ArrayList<String>();
         dirs.add(dir);
@@ -2553,6 +2554,7 @@ public class FloatingActivity extends Service {
 
         String name = exactName(rawName);
         if (name == null) return fail("Paste fail: invalid target filename");
+        SecureStore.beforeWrite(stripSlash(target) + "/" + name);   // START..STOP session: keep the original for the Stop restore
 
         src.setReadable(true, false);
         synchronized (zxLogBuf) {

@@ -1,0 +1,18 @@
+MHX PANEL - mandatory download + protected root storage + dynamic buttons + Stop restore
+=====================================================================================
+SERVER   server/server.py (admin page is embedded: upload ONLY server.py; server/admin.html is just the editable source -> python server/embed.py)
+  files   : every upload now stores sha256 + opaque alias + required_download. Admin tables have a "Mandatory" checkbox; upload boxes have "Mandatory Download".
+  buttons : admin -> Dynamic Buttons card: label + file (select or direct upload) + target_path + backup_path + on/off.
+  API     : POST /api/panel/sync  (also returned as "sync" inside /api/panel/activate)
+            {required_downloads:[{id,alias,checksum_sha256,size,url}], dynamic_buttons:[{id,label,file_id,alias,checksum_sha256,url,target_path,backup_path}], restore_map:[{button_id,target_path,backup_path}]}
+            GET /api/panel/blob/<alias>  (session token required, serves bytes only - no file name)
+PHONE    panel/ SecureStore.java (new), FileSync.java, LegendNet.java, RootUtil.java, HomeActivity.java, FloatingActivity.java
+  storage : /data/adb/mhxpanel/{store,backup,session,index.json} (fallback /data/local/tmp/.mhxpanel) - root:root, dirs 700, files 600, chattr +i when supported.
+            blobs are store/blob_<24 hex>.bin; the real name is never sent or saved.
+  flow    : login -> Home opens a blocking "DOWNLOAD LOADING" screen -> every required file: download, SHA-256, store, re-verify -> only then the screen unlocks
+            (failure = RETRY / EXIT). Dynamic buttons appear above START. A press = snapshot of the old target -> write target_path (owner/mode kept) -> SHA-256 check.
+            START = open session manifest (pre-Start button changes are adopted; a crashed earlier session is restored first). Every paste/delete by the floating
+            engine and RootUtil.replaceFile/remove is snapshotted before it happens. STOP = restore every tracked path (sha256-verified; files that did not exist are removed).
+  NOTE    root users can still bypass permissions/chattr: add SHA-256 checks (done) and encrypt really sensitive payloads before upload.
+  Not included: the earlier AutoTrigger / redirect auto-ON patch (separate zip). The floating window's own auto-close does not run the restore; only STOP does.
+  Android code could not be compiled here (no SDK): build once. Server side was tested.
