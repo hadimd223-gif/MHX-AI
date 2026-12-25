@@ -125,6 +125,7 @@ public final class FileSync {
                     post(ui, l, (int) (i * 100f / total), label, i, total);
                     File dst = new File(dir(app), key(url) + ".bin");
                     File tmp = new File(dir(app), key(url) + ".part");
+                    if (dst.isFile() && dst.length() > 0 && unchanged(app, url)) { ok++; continue; }   // same file as last time: no new download
                     Fetcher.Result r = null;
                     for (int attempt = 0; attempt < 3; attempt++) {
                         final int fi = i;
@@ -139,7 +140,7 @@ public final class FileSync {
                     }
                     if (r != null && r.ok) {
                         if (dst.exists()) dst.delete();
-                        if (tmp.renameTo(dst)) { saveName(app, url, r.name); ok++; }
+                        if (tmp.renameTo(dst)) { saveName(app, url, r.name); saveMeta(app, url); ok++; }
                         else { bad++; if (firstErr.isEmpty()) firstErr = label + ": cannot save"; }
                     } else {
                         tmp.delete();
@@ -174,21 +175,32 @@ public final class FileSync {
                 if (sync == null) throw new Exception("No internet / server not reachable");
                 final java.util.List<SecureStore.Item> list = SecureStore.required(sync);
                 final int total = list.size();
+                if (total == 0) { post(ui, l, 100, "Nothing to download", 0, 0); postDone(ui, l, 0, 0, ""); return; }
+                final float[] frac = new float[total];
+                final java.util.concurrent.atomic.AtomicInteger okC = new java.util.concurrent.atomic.AtomicInteger();
+                final java.util.concurrent.atomic.AtomicInteger badC = new java.util.concurrent.atomic.AtomicInteger();
+                final String[] first = {""};
+                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(Math.min(3, total));   // 3 files at once
+                java.util.List<java.util.concurrent.Future<?>> fs = new java.util.ArrayList<java.util.concurrent.Future<?>>();
                 for (int i = 0; i < total; i++) {
                     final int fi = i;
-                    final SecureStore.Item it = list.get(i);
-                    final String label = "Required file " + (i + 1);
-                    post(ui, l, (int) (i * 100f / total), label, i, total);
-                    if (SecureStore.blobValid(it)) { ok++; continue; }
-                    String err = ensure(app, it, new Fetcher.Progress() {
-                        @Override public void on(long dn, long tot) {
-                            float f = tot > 0 ? Math.min(1f, dn / (float) tot) : 0f;
-                            post(ui, l, (int) ((fi + f) * 100f / total), label, fi, total);
-                        }
-                    });
-                    boolean done = err == null;
-                    if (done) ok++; else { bad++; if (firstErr.isEmpty()) firstErr = label + ": " + err; }
+                    fs.add(pool.submit(new Runnable() { @Override public void run() {
+                        SecureStore.Item it = list.get(fi);
+                        String err = ensure(app, it, new Fetcher.Progress() {
+                            @Override public void on(long dn, long tot) {
+                                frac[fi] = tot > 0 ? Math.min(1f, dn / (float) tot) : 0f;
+                                report(ui, l, frac, okC.get() + badC.get(), total);
+                            }
+                        });
+                        frac[fi] = 1f;
+                        if (err == null) okC.incrementAndGet();
+                        else { badC.incrementAndGet(); synchronized (first) { if (first[0].isEmpty()) first[0] = "Required file " + (fi + 1) + ": " + err; } }
+                        report(ui, l, frac, okC.get() + badC.get(), total);
+                    } }));
                 }
+                for (java.util.concurrent.Future<?> f : fs) { try { f.get(); } catch (Throwable ignored) { } }
+                pool.shutdown();
+                ok = okC.get(); bad = badC.get(); firstErr = first[0];
                 post(ui, l, 100, "Done", total, total);
             } catch (Throwable t) {
                 bad++;
@@ -196,6 +208,55 @@ public final class FileSync {
             }
             postDone(ui, l, ok, bad, firstErr);
         } }).start();
+    }
+
+    private static void report(Handler ui, Listener l, float[] frac, int done, int total) {
+        float sum = 0f;
+        for (float f : frac) sum += f;
+        post(ui, l, (int) (sum * 100f / total), "Downloading " + Math.min(done + 1, total) + "/" + total, Math.min(done, total - 1), total);
+    }
+
+    /* ---- change detection: HEAD request (ETag / Last-Modified / length) saved next to the cached file ---- */
+    private static String[] head(String url) {
+        try {
+            String u = Fetcher.normalize(url);
+            if (u == null) return null;
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+            c.setRequestMethod("HEAD");
+            c.setInstanceFollowRedirects(true);
+            c.setConnectTimeout(6000); c.setReadTimeout(6000);
+            c.setRequestProperty("User-Agent", "MHX-Panel");
+            int code = c.getResponseCode();
+            if (code >= 400) return null;
+            String e = c.getHeaderField("ETag"), m = c.getHeaderField("Last-Modified");
+            return new String[]{e == null ? "" : e, m == null ? "" : m, String.valueOf(c.getContentLengthLong())};
+        } catch (Throwable t) { return null; }
+    }
+
+    private static void saveMeta(Context c, String url) {
+        String[] h = head(url);
+        if (h == null) return;
+        try {
+            FileOutputStream o = new FileOutputStream(new File(dir(c), key(url) + ".meta"));
+            o.write((h[0] + "\n" + h[1] + "\n" + h[2]).getBytes("UTF-8")); o.close();
+        } catch (Throwable ignored) { }
+    }
+
+    private static boolean unchanged(Context c, String url) {
+        try {
+            File mf = new File(dir(c), key(url) + ".meta");
+            if (!mf.isFile()) return false;
+            FileInputStream in = new FileInputStream(mf);
+            byte[] b = new byte[(int) mf.length()];
+            int n = in.read(b); in.close();
+            String[] saved = new String(b, 0, Math.max(0, n), "UTF-8").split("\n", -1);
+            if (saved.length < 3) return false;
+            String[] now = head(url);
+            if (now == null) return true;                                   // offline / HEAD refused: keep the file we have
+            if (!saved[0].isEmpty() || !now[0].isEmpty()) return saved[0].equals(now[0]);
+            if (!saved[1].isEmpty() || !now[1].isEmpty()) return saved[1].equals(now[1]) && saved[2].equals(now[2]);
+            return !saved[2].isEmpty() && !"-1".equals(saved[2]) && saved[2].equals(now[2]);
+        } catch (Throwable t) { return false; }
     }
 
     /** Makes sure the item is in the protected store (downloads + verifies when needed). null = ready, else the error. Blocking. */

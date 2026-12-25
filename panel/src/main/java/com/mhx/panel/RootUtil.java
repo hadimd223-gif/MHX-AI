@@ -171,12 +171,14 @@ public class RootUtil {
     }
 
     /** Read-only partition ho to rw remount (sirf tab jab ro ho). */
-    public static void remountRw(String path) {
+    public static void remountRw(String path) { su(remountCmd(path), 20000L); }
+
+    public static String remountCmd(String path) {
         String cmd = "P=" + q(path) + "; while [ ! -e \"$P\" ] && [ \"$P\" != / ] && [ -n \"$P\" ]; do P=$(dirname \"$P\"); done; "
                 + "M=; O=; while read a b c d e; do bb=\"${b%/}/\"; case \"$P/\" in \"$bb\"*) "
                 + "if [ ${#b} -ge ${#M} ]; then M=$b; O=$d; fi;; esac; done < /proc/mounts; "
                 + "case \",$O,\" in *,ro,*) mount -o remount,rw \"$M\" 2>/dev/null || mount -o remount,rw / 2>/dev/null;; esac";
-        su(cmd, 20000L);
+        return cmd;
     }
 
     private static boolean replaceOne(String src, String dst, long want) {

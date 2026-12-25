@@ -320,6 +320,7 @@ public class FloatingActivity extends Service {
 
     /* ═══════════ DYNAMIC SWITCH BUILDING ═══════════ */
     private void rebuildSwitchRows() {
+        injectRestoreCfg();
         rebuildCategoryTabs();
         renderRows();
     }
@@ -396,7 +397,88 @@ public class FloatingActivity extends Service {
         }
     }
 
+    /* ═══════════ RESTORE category (admin: START ও RESTORE সেটিং) ═══════════
+       One category with ONE centred "OK" button: it closes the target app and puts every file changed since START back. */
+    private static final String RESTORE_ID = "__restore__";
+    private boolean restoring = false;
+
+    private void injectRestoreCfg() {
+        switchConfigs.remove(RESTORE_ID);
+        try {
+            org.json.JSONObject r = SecureStore.restoreCfg(LegendNet.cachedSync());
+            if (r == null) return;
+            SwitchConfig c = new SwitchConfig();
+            c.id = RESTORE_ID;
+            c.category = r.optString("category", "Restore");
+            c.label = r.optString("label", "Restore");
+            c.fileName = r.optString("button_text", "OK");        // button text
+            c.redirectPkg = r.optString("target_app", "");        // app that is closed (redirect stays false)
+            c.catOrder = 99999;
+            c.enabled = true;
+            switchConfigs.put(RESTORE_ID, c);
+        } catch (Throwable ignored) { }
+    }
+
+    private View buildRestoreRow(final SwitchConfig cfg) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackground(gradDrawable(0xFF1A1040, 0xFF0E0922, 0xFF3B2A78, 18, 1, false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(168));
+        lp.topMargin = dp(7);
+        box.setLayoutParams(lp);
+        TextView lbl = makeText(cfg.label.toUpperCase(), 14, 0xFFFFD36B, true);
+        lbl.setGravity(Gravity.CENTER);
+        box.addView(lbl, new LinearLayout.LayoutParams(-2, -2));
+        TextView sub = makeText("Closes the app and restores all changed files", 10, 0xFFA095CF, false);
+        sub.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+        sl.topMargin = dp(4);
+        box.addView(sub, sl);
+        final String btn = cfg.fileName.isEmpty() ? "OK" : cfg.fileName;
+        final TextView ok = makeText(btn, 18, Color.WHITE, true);
+        ok.setGravity(Gravity.CENTER);
+        ok.setLetterSpacing(0.2f);
+        ok.setBackground(gradDrawable(0xFF7C3AED, 0xFFC026D3, 0xFFFFD36B, 28, 1, false));
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(dp(150), dp(54));
+        ol.topMargin = dp(16);
+        box.addView(ok, ol);
+        ok.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { doRestoreAll(ok, cfg, btn); } });
+        return box;
+    }
+
+    private void doRestoreAll(final TextView ok, final SwitchConfig cfg, final String btn) {
+        if (restoring) return;
+        restoring = true;
+        ok.setText("…");
+        ok.setAlpha(0.6f);
+        BUSY.incrementAndGet();
+        io.execute(new Runnable() {
+            @Override public void run() {
+                String res = "";
+                try {
+                    String pkg = cfg.redirectPkg == null ? "" : cfg.redirectPkg.trim();
+                    if (pkg.matches("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")) RootUtil.forceStop(pkg);   // leave the target app first
+                    res = SecureStore.restoreAll();                                                         // every file changed since START -> original
+                    SecureStore.beginSession();                                                             // keep recording from now on
+                } catch (Throwable t) { res = "error: " + t; }
+                BUSY.decrementAndGet();
+                final String r = res;
+                new Handler(Looper.getMainLooper()).post(new Runnable() { @Override public void run() {
+                    restoring = false;
+                    ok.setText(btn);
+                    ok.setAlpha(1f);
+                    switchStates.clear();
+                    clearRedirectStates();
+                    if (r.startsWith("error")) toastError("Restore: " + r); else toastSuccess("Restored " + r + " file(s) ✔");
+                    renderRows();
+                } });
+            }
+        });
+    }
+
     private View buildSwitchRow(final SwitchConfig cfg) {
+        if (RESTORE_ID.equals(cfg.id)) return buildRestoreRow(cfg);
         if (cfg.redirect && cfg.redirectPkg != null && cfg.redirectPkg.length() > 0) return buildRedirectRow(cfg);
         final LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);

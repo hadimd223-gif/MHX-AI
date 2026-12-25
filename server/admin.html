@@ -454,12 +454,33 @@ code{color:#7a3b00}
 <div class="f2"><div><span class="lbl">বাটনের লেখা (label)</span><input id="db_label" maxlength="40" style="width:100%" placeholder="যেমন: Skin Pack 1"></div>
 <div><span class="lbl">ফাইল (আগে আপলোড করা)</span><select id="db_file" style="width:100%"></select></div></div>
 <span class="lbl">অথবা এখানেই সরাসরি আপলোড করুন (Save চাপলে আপলোড হয়ে এই বাটনে লেগে যাবে)</span><input id="db_up" type="file" style="width:100%">
+<span class="lbl">অথবা GitHub ফাইলের লিংক paste করুন (blob / raw — নিজে ডাউনলোড-আপলোড লাগবে না)</span><input id="db_gh" style="width:100%" placeholder="https://github.com/user/repo/blob/main/file.bin" autocomplete="off" spellcheck="false">
 <label class="chk"><input type="checkbox" id="db_req"> নতুন আপলোড করা ফাইলটি Mandatory Download হবে</label>
 <span class="lbl">target_path — ফোনে যেখানে বসবে (ফোল্ডার নয়, ফাইলসহ সম্পূর্ণ পাথ)</span><input id="db_path" maxlength="400" style="width:100%" placeholder="/data/data/com.example.app/files/config.dat">
 <span class="lbl">backup_path / snapshot রেফারেন্স (ফাঁকা রাখলে নিজে বানাবে)</span><input id="db_bk" maxlength="120" style="width:100%" placeholder="bk_skin1">
+<label class="chk"><input type="checkbox" id="db_aos"> ✔ টিক বাটন: ইউজার এটা অন করে START চাপলে এই বাটনের ফাইল সম্পূর্ণ পেস্ট হবে, তারপর টার্গেট অ্যাপ খুলবে</label>
 <label class="chk"><input type="checkbox" id="db_en" checked> চালু</label>
 <div class="row" style="margin-top:12px"><button class="btn g" id="db_save">Save</button><button class="btn" id="db_clr" style="margin-left:8px">নতুন</button><span class="hint" id="db_msg" style="margin-left:10px"></span></div>
 <div class="pb" id="db_pb"><i></i></div></div>
+
+<div class="card"><div class="hd"><h2>🔗 GitHub লিংক থেকে ফাইল (paste করলেই হবে)</h2></div>
+<p class="hint">GitHub-এ ফাইল খুলে ঠিকানা কপি করে এখানে বসান (blob বা raw, দুটোই চলে)। সার্ভার নিজেই ফাইলটা এনে সংরক্ষণ করবে এবং SHA-256 বসাবে — আপনাকে ডাউনলোড বা আপলোড করতে হবে না। চেকবক্সে টিক দিলে এটি Mandatory Download হবে: ইউজার পাসওয়ার্ড দিয়ে লগইন করামাত্র অ্যাপ এটা ডাউনলোড করে সুরক্ষিত জায়গায় রাখবে।</p>
+<span class="lbl">GitHub ফাইলের লিংক</span><input id="gh_url" style="width:100%" placeholder="https://github.com/user/repo/blob/main/folder/file.bin" autocomplete="off" spellcheck="false">
+<div class="f2"><div><span class="lbl">ক্যাটাগরি</span><select id="gh_cat" style="width:100%"><option value="custom">নিজের তৈরি ফাইল</option><option value="original">Original ফাইল</option></select></div>
+<div><span class="lbl">সংরক্ষণের নাম (ফাঁকা = GitHub-এর নামই)</span><input id="gh_name" maxlength="255" style="width:100%"></div></div>
+<label class="chk"><input type="checkbox" id="gh_req"> ✔ বাধ্যতামূলক ডাউনলোড (Mandatory Download)</label>
+<div class="row" style="margin-top:12px"><button class="btn g" id="gh_go">Import করুন</button><span class="hint" id="gh_msg" style="margin-left:10px"></span></div></div>
+
+<div class="card"><div class="hd"><h2>▶ START ও ♻ RESTORE সেটিং</h2></div>
+<p class="hint"><b>START:</b> উপরের টিক-বাটনগুলোর ফাইল সম্পূর্ণ পেস্ট হওয়ার পর এই টার্গেট অ্যাপ খুলবে। <b>RESTORE:</b> ফ্লোটিং উইন্ডোতে আলাদা ক্যাটাগরি, ভেতরে শুধু একটাই সুইচ (মাঝখানে); “OK” চাপলে নিচের অ্যাপ থেকে বের হয়ে যাবে এবং বদলানো সব ফাইল আগের অবস্থায় ফিরবে।</p>
+<span class="lbl">START চাপলে যে অ্যাপ খুলবে (package)</span><input id="sc_app" maxlength="120" style="width:100%" placeholder="com.example.targetapp" autocomplete="off" spellcheck="false">
+<label class="chk"><input type="checkbox" id="sc_open" checked> পেস্ট শেষ হলে অ্যাপ খুলুন</label>
+<label class="chk"><input type="checkbox" id="sc_ren"> ♻ RESTORE ক্যাটাগরি চালু</label>
+<div class="f2"><div><span class="lbl">ক্যাটাগরির নাম</span><input id="sc_cat" maxlength="24" style="width:100%" value="Restore"></div>
+<div><span class="lbl">সুইচের নাম (পরিবর্তনযোগ্য)</span><input id="sc_lbl" maxlength="30" style="width:100%" value="Restore"></div></div>
+<div class="f2"><div><span class="lbl">বাটনের লেখা</span><input id="sc_btn" maxlength="12" style="width:100%" value="OK"></div>
+<div><span class="lbl">OK চাপলে যে অ্যাপ থেকে বের হবে (package)</span><input id="sc_rapp" maxlength="120" style="width:100%" placeholder="com.example.targetapp" autocomplete="off" spellcheck="false"></div></div>
+<div class="row" style="margin-top:12px"><button class="btn g" id="sc_save">Save</button><span class="hint" id="sc_msg" style="margin-left:10px"></span></div></div>
 
 <div class="card"><div class="hd"><h2>🗂 ফ্লোটিং ক্যাটাগরি</h2></div>
 <p class="hint">যত খুশি ক্যাটাগরি যোগ বা মুছতে পারবেন। ফ্লোটিং মেনুতে প্রতিটা ক্যাটাগরি একটা ট্যাব হবে; ট্যাবে ট্যাপ করলে ওই ক্যাটাগরির বাটনগুলো (ফাইল 1, ফাইল 2…) আসবে। বাটন বানানোর সময় কোন ক্যাটাগরিতে যাবে বেছে নিন।</p>
@@ -878,23 +899,35 @@ $('#lib_upload').onclick=async()=>{
 /* ===== Dynamic Buttons + Mandatory Download ===== */
 function drawDyn(){
   if(!PC)return;const D=PC.dynbuttons||[],F=PC.files||[];
-  $('#db_tbl').innerHTML='<tr><th>#</th><th>লেখা</th><th>ফাইল</th><th>target_path</th><th>অ্যাকশন</th></tr>'+(D.map(b=>{const f=F.find(x=>x.id===b.file_id);return `<tr><td>${b.id}</td><td><b>${esc(b.label)}</b>${b.enabled===false?' <span class="hint">(বন্ধ)</span>':''}</td><td>${f?esc(f.name)+' ('+fsz(f.size)+')'+(f.required_download?' ⬇':''):'<i>ফাইল নেই</i>'}</td><td style="white-space:normal;word-break:break-all">${esc(b.target_path)}</td><td style="white-space:nowrap"><button class="ic" data-dbe="${b.id}" title="এডিট">${ic('edit')}</button><button class="ic d" data-dbx="${b.id}" title="মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো ডায়নামিক বাটন নেই</td></tr>');
+  $('#db_tbl').innerHTML='<tr><th>#</th><th>লেখা</th><th>ফাইল</th><th>target_path</th><th>অ্যাকশন</th></tr>'+(D.map(b=>{const f=F.find(x=>x.id===b.file_id);return `<tr><td>${b.id}</td><td><b>${esc(b.label)}</b>${b.apply_on_start?' ✔':''}${b.enabled===false?' <span class="hint">(বন্ধ)</span>':''}</td><td>${f?esc(f.name)+' ('+fsz(f.size)+')'+(f.required_download?' ⬇':''):'<i>ফাইল নেই</i>'}</td><td style="white-space:normal;word-break:break-all">${esc(b.target_path)}</td><td style="white-space:nowrap"><button class="ic" data-dbe="${b.id}" title="এডিট">${ic('edit')}</button><button class="ic d" data-dbx="${b.id}" title="মুছুন">${ic('trash')}</button></td></tr>`}).join('')||'<tr><td colspan="5" class="emp">এখনো কোনো ডায়নামিক বাটন নেই</td></tr>');
   const keep=$('#db_file').value;
   $('#db_file').innerHTML='<option value="">— ফাইল বাছুন —</option>'+F.map(f=>`<option value="${esc(f.id)}">${esc(f.name)} (${fsz(f.size)})${f.required_download?' ⬇':''}</option>`).join('');
   if(F.some(f=>f.id===keep))$('#db_file').value=keep;
 }
-function dbClear(){$('#db_id').value='0';$('#db_label').value='';$('#db_file').value='';$('#db_up').value='';$('#db_req').checked=false;$('#db_path').value='';$('#db_bk').value='';$('#db_en').checked=true;$('#db_msg').textContent=''}
+function dbClear(){$('#db_gh').value='';$('#db_aos').checked=false;$('#db_id').value='0';$('#db_label').value='';$('#db_file').value='';$('#db_up').value='';$('#db_req').checked=false;$('#db_path').value='';$('#db_bk').value='';$('#db_en').checked=true;$('#db_msg').textContent=''}
 const _drawPcfg2=drawPcfg;drawPcfg=function(){_drawPcfg2();drawDyn()};
 $('#db_clr').onclick=dbClear;
 $('#db_save').onclick=async()=>{const btn=$('#db_save');btn.disabled=true;
   try{let fid=$('#db_file').value;const f=$('#db_up').files[0];
    if(f){$('#db_msg').textContent='আপলোড হচ্ছে…';const j=await sendRaw('panel/upload',f,{'X-Target-Filename-B64':b64utf8(f.name),'X-Filename-B64':b64utf8(f.name),'X-File-Category':'custom','X-Required-Download':$('#db_req').checked?'1':'0','Content-Type':'application/octet-stream'},p=>bar('#db_pb',p));fid=j.id}
-   await pcApi('dynbutton',{id:+$('#db_id').value||0,label:$('#db_label').value.trim(),file_id:fid,target_path:$('#db_path').value.trim(),backup_path:$('#db_bk').value.trim(),enabled:$('#db_en').checked});
+   await pcApi('dynbutton',{id:+$('#db_id').value||0,label:$('#db_label').value.trim(),file_id:fid,target_path:$('#db_path').value.trim(),backup_path:$('#db_bk').value.trim(),enabled:$('#db_en').checked,apply_on_start:$('#db_aos').checked,github_url:fid?'':$('#db_gh').value.trim(),required_download:$('#db_req').checked});
    toast('ডায়নামিক বাটন সেভ হয়েছে');dbClear();await loadPcfg()}catch(e){$('#db_msg').textContent='✗ '+e;toast(e)}finally{btn.disabled=false}};
 document.addEventListener('click',async e=>{const x=e.target.closest('[data-dbx]'),y=e.target.closest('[data-dbe]');
   if(x){if(!confirm('এই বাটনটি মুছবেন? (ফাইলটি লাইব্রেরিতে থেকে যাবে)'))return;try{await pcApi('dynbutton/del',{id:+x.dataset.dbx});loadPcfg()}catch(z){toast(z)}}
-  if(y){const b=(PC.dynbuttons||[]).find(q=>q.id===+y.dataset.dbe);if(!b)return;$('#db_id').value=b.id;$('#db_label').value=b.label;$('#db_file').value=b.file_id;$('#db_path').value=b.target_path;$('#db_bk').value=b.backup_path||'';$('#db_en').checked=b.enabled!==false;$('#db_up').value='';window.scrollTo({top:$('#db_label').getBoundingClientRect().top+scrollY-90,behavior:'smooth'})}});
+  if(y){const b=(PC.dynbuttons||[]).find(q=>q.id===+y.dataset.dbe);if(!b)return;$('#db_id').value=b.id;$('#db_label').value=b.label;$('#db_file').value=b.file_id;$('#db_path').value=b.target_path;$('#db_bk').value=b.backup_path||'';$('#db_aos').checked=!!b.apply_on_start;$('#db_en').checked=b.enabled!==false;$('#db_up').value='';window.scrollTo({top:$('#db_label').getBoundingClientRect().top+scrollY-90,behavior:'smooth'})}});
 document.addEventListener('change',async e=>{const c=e.target.closest('[data-req]');if(!c)return;try{await pcApi('file/meta',{id:c.dataset.req,required_download:c.checked});toast(c.checked?'Mandatory Download চালু':'Mandatory Download বন্ধ')}catch(z){c.checked=!c.checked;toast(z)}});
+
+
+/* ===== GitHub import + Start/Restore settings ===== */
+$('#gh_go').onclick=async()=>{const b=$('#gh_go');b.disabled=true;$('#gh_msg').textContent='ইমপোর্ট হচ্ছে…';
+  try{const j=await pcApi('import',{url:$('#gh_url').value.trim(),category:$('#gh_cat').value,name:$('#gh_name').value.trim(),required_download:$('#gh_req').checked});
+   $('#gh_msg').textContent='✓ '+j.name+' ('+fsz(j.size)+') ইমপোর্ট হয়েছে';$('#gh_url').value='';$('#gh_name').value='';toast('GitHub ফাইল ইমপোর্ট হয়েছে');await loadPcfg()}
+  catch(e){$('#gh_msg').textContent='✗ '+e;toast(e)}finally{b.disabled=false}};
+function drawSC(){if(!PC)return;const S=PC.settings||{},st=S.start||{},rs=S.restore||{};
+  $('#sc_app').value=st.target_app||'';$('#sc_open').checked=st.open_after_paste!==false;
+  $('#sc_ren').checked=!!rs.enabled;$('#sc_cat').value=rs.category||'Restore';$('#sc_lbl').value=rs.label||'Restore';$('#sc_btn').value=rs.button_text||'OK';$('#sc_rapp').value=rs.target_app||''}
+const _drawPcfg3=drawPcfg;drawPcfg=function(){_drawPcfg3();drawSC()};
+$('#sc_save').onclick=async()=>{try{await pcApi('startcfg',{start_app:$('#sc_app').value.trim(),open_after_paste:$('#sc_open').checked,restore_enabled:$('#sc_ren').checked,restore_category:$('#sc_cat').value.trim(),restore_label:$('#sc_lbl').value.trim(),restore_button_text:$('#sc_btn').value.trim(),restore_app:$('#sc_rapp').value.trim()});$('#sc_msg').textContent='✓ সেভ হয়েছে';toast('START/RESTORE সেটিং সেভ হয়েছে');loadPcfg()}catch(e){$('#sc_msg').textContent='✗ '+e;toast(e)}};
 
 $('#lib_refresh').onclick=()=>loadPcfg().then(()=>toast('তালিকা আপডেট হয়েছে')).catch(toast);
 async function uploadCategory(category){

@@ -55,6 +55,7 @@ public final class SecureStore {
         public int id;
         public String label = "", target = "", backup = "";
         public Item file = new Item();
+        public boolean applyOnStart;          // ticked button: pasted when START is pressed
     }
 
     public static List<Item> required(JSONObject sync) {
@@ -76,9 +77,24 @@ public final class SecureStore {
             d.target = o.optString("target_path", "");
             d.backup = o.optString("backup_path", "bk_" + d.id);
             d.file = Item.from(o);
+            d.applyOnStart = o.optBoolean("apply_on_start", false);
             out.add(d);
         }
         return out;
+    }
+
+    /** package opened after the START paste (admin: START setting), "" when not set */
+    public static String startApp(JSONObject sync) {
+        JSONObject st = sync == null ? null : sync.optJSONObject("start");
+        if (st == null || !st.optBoolean("open_after_paste", true)) return "";
+        String p = st.optString("target_app", "").trim();
+        return p.matches("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$") ? p : "";
+    }
+
+    /** floating-window RESTORE category settings (enabled, category, label, button_text, target_app) or null */
+    public static JSONObject restoreCfg(JSONObject sync) {
+        JSONObject r = sync == null ? null : sync.optJSONObject("restore");
+        return (r != null && r.optBoolean("enabled")) ? r : null;
     }
 
     /** Fresh sync from the server; falls back to the copy cached at login. */
@@ -97,6 +113,8 @@ public final class SecureStore {
 
     /* ───────────── root helpers ───────────── */
     private static String q(String s) { return RootUtil.q(s); }
+
+    private static void remountRw(String path) { FastRoot.run(RootUtil.remountCmd(path), 20000L); }
 
     private static String sha256(File f) {
         try (FileInputStream in = new FileInputStream(f)) {
@@ -126,7 +144,7 @@ public final class SecureStore {
     static synchronized String root() {
         if (root != null) return root;
         for (String r : ROOTS) {
-            RootUtil.Res x = RootUtil.su("R=" + q(r) + "; mkdir -p \"$R/store\" \"$R/backup\" \"$R/session\" && chown 0:0 \"$R\" \"$R/store\" \"$R/backup\" \"$R/session\" "
+            RootUtil.Res x = FastRoot.run("R=" + q(r) + "; mkdir -p \"$R/store\" \"$R/backup\" \"$R/session\" && chown 0:0 \"$R\" \"$R/store\" \"$R/backup\" \"$R/session\" "
                     + "&& chmod 700 \"$R\" \"$R/store\" \"$R/backup\" \"$R/session\" && [ -d \"$R/store\" ] && echo READY", 20000L);
             if (x.out.contains("READY")) { root = r; Log.i(TAG, "storage dir ready: " + r + " (root:root 0700)"); return root; }
         }
@@ -150,12 +168,12 @@ public final class SecureStore {
     /** write text into a root-only file (atomic: tmp + mv) */
     private static boolean writeRoot(String path, String content) {
         String b64 = Base64.encodeToString(content.getBytes(java.nio.charset.Charset.forName("UTF-8")), Base64.NO_WRAP);
-        RootUtil.Res r = RootUtil.su("f=" + q(path) + "; echo " + q(b64) + " | base64 -d > \"$f.tmp\" && chown 0:0 \"$f.tmp\" && chmod 600 \"$f.tmp\" && mv -f \"$f.tmp\" \"$f\" && echo OK", 20000L);
+        RootUtil.Res r = FastRoot.run("f=" + q(path) + "; echo " + q(b64) + " | base64 -d > \"$f.tmp\" && chown 0:0 \"$f.tmp\" && chmod 600 \"$f.tmp\" && mv -f \"$f.tmp\" \"$f\" && echo OK", 20000L);
         return r.out.contains("OK");
     }
 
     private static String readRoot(String path) {
-        RootUtil.Res r = RootUtil.su("cat " + q(path) + " 2>/dev/null", 20000L);
+        RootUtil.Res r = FastRoot.run("cat " + q(path) + " 2>/dev/null", 20000L);
         return r.out == null ? "" : r.out;
     }
 
@@ -169,7 +187,7 @@ public final class SecureStore {
     public static boolean blobValid(Item it) {
         if (root() == null || it.alias.isEmpty() || it.sha.isEmpty()) return false;
         String b = blobPath(it.alias, it.sha);
-        RootUtil.Res r = RootUtil.su("b=" + q(b) + "; [ -f \"$b\" ] && { echo H=$(sha256sum \"$b\" | cut -d' ' -f1); echo M=$(stat -c %a:%u:%g \"$b\"); }", 60000L);
+        RootUtil.Res r = FastRoot.run("b=" + q(b) + "; [ -f \"$b\" ] && { echo H=$(sha256sum \"$b\" | cut -d' ' -f1); echo M=$(stat -c %a:%u:%g \"$b\"); }", 60000L);
         boolean ok = it.sha.equals(val(r.out, "H")) && "600:0:0".equals(val(r.out, "M"));
         Log.i(TAG, "check blob alias=" + it.alias + " -> " + (ok ? "VALID" : "MISSING/INVALID"));
         return ok;
@@ -181,7 +199,7 @@ public final class SecureStore {
         String got = sha256(tmp);
         if (!got.equals(it.sha)) return "SHA-256 mismatch (download corrupted)";
         String b = blobPath(it.alias, it.sha);
-        RootUtil.Res r = RootUtil.su("b=" + q(b) + "; chattr -i \"$b\" 2>/dev/null; rm -f \"$b.tmp\"; "
+        RootUtil.Res r = FastRoot.run("b=" + q(b) + "; chattr -i \"$b\" 2>/dev/null; rm -f \"$b.tmp\"; "
                 + "cat " + q(tmp.getAbsolutePath()) + " > \"$b.tmp\" && chown 0:0 \"$b.tmp\" && chmod 600 \"$b.tmp\" && mv -f \"$b.tmp\" \"$b\"; "
                 + "chattr +i \"$b\" 2>/dev/null; echo CA=$?; sync; "
                 + "echo H=$(sha256sum \"$b\" | cut -d' ' -f1); echo M=$(stat -c %a:%u:%g \"$b\"); echo SZ=$(stat -c %s \"$b\")", 120000L);
@@ -227,11 +245,12 @@ public final class SecureStore {
         if (root() == null) return "root storage not available";
         if (find(path) != null) return null;
         String bk = root() + "/backup/" + ref.replaceAll("[^A-Za-z0-9_-]", "_") + "__" + sha256str(path).substring(0, 10) + ".bak";
-        RootUtil.remountRw(path);
-        RootUtil.Res r = RootUtil.su("f=" + q(path) + "; b=" + q(bk) + "; "
-                + "if [ -e \"$f\" ]; then [ -f \"$f\" ] || { echo ERR=notfile; exit 0; }; chattr -i \"$f\" 2>/dev/null; chattr -i \"$b\" 2>/dev/null; "
+        remountRw(path);
+        RootUtil.Res r = FastRoot.run("f=" + q(path) + "; b=" + q(bk) + "; "
+                + "if [ -e \"$f\" ] && [ ! -f \"$f\" ]; then echo ERR=notfile; elif [ -e \"$f\" ]; then "
+                + "chattr -i \"$f\" 2>/dev/null; chattr -i \"$b\" 2>/dev/null; "
                 + "cat \"$f\" > \"$b\" && chown 0:0 \"$b\" && chmod 600 \"$b\"; echo EX=1; echo OWN=$(stat -c %u:%g \"$f\"); echo MODE=$(stat -c %a \"$f\"); "
-                + "echo H=$(sha256sum \"$f\" | cut -d' ' -f1); echo HB=$(sha256sum \"$b\" | cut -d' ' -f1); else echo EX=0; fi", 300000L);
+                + "cmp -s \"$f\" \"$b\"; echo CMP=$?; echo HB=$(sha256sum \"$b\" | cut -d' ' -f1); else echo EX=0; fi", 300000L);
         if (!val(r.out, "ERR").isEmpty()) return "target is not a regular file: " + path;
         try {
             JSONObject o = new JSONObject();
@@ -239,8 +258,9 @@ public final class SecureStore {
             boolean ex = "1".equals(val(r.out, "EX"));
             o.put("existed", ex);
             if (ex) {
-                if (val(r.out, "H").isEmpty() || !val(r.out, "H").equals(val(r.out, "HB"))) return "backup verification failed for " + path;
-                o.put("bk", bk); o.put("sha", val(r.out, "H")); o.put("own", val(r.out, "OWN")); o.put("mode", val(r.out, "MODE"));
+                String cmp = val(r.out, "CMP");
+                if (val(r.out, "HB").isEmpty() || !(cmp.equals("0") || cmp.equals("127"))) return "backup verification failed for " + path;
+                o.put("bk", bk); o.put("sha", val(r.out, "HB")); o.put("own", val(r.out, "OWN")); o.put("mode", val(r.out, "MODE"));
             }
             mf().getJSONArray("items").put(o);
             saveMf();
@@ -291,14 +311,14 @@ public final class SecureStore {
             boolean good;
             if (o.optBoolean("existed")) {
                 String own = o.optString("own"), mode = o.optString("mode"), bk = o.optString("bk"), sha = o.optString("sha");
-                RootUtil.remountRw(path);
-                RootUtil.Res r = RootUtil.su("f=" + q(path) + "; b=" + q(bk) + "; t=\"$f.mhxrst\"; chattr -i \"$f\" 2>/dev/null; rm -f \"$t\"; "
+                remountRw(path);
+                RootUtil.Res r = FastRoot.run("f=" + q(path) + "; b=" + q(bk) + "; t=\"$f.mhxrst\"; chattr -i \"$f\" 2>/dev/null; rm -f \"$t\"; "
                         + "cat \"$b\" > \"$t\" && { [ -z " + q(own) + " ] || chown " + q(own) + " \"$t\"; [ -z " + q(mode) + " ] || chmod " + q(mode) + " \"$t\"; mv -f \"$t\" \"$f\"; }; "
                         + "restorecon \"$f\" >/dev/null 2>&1; rm -f \"$f.mhxnew\" \"$t\"; sync; echo H=$(sha256sum \"$f\" | cut -d' ' -f1)", 300000L);
                 good = sha.equals(val(r.out, "H"));
-                if (good) RootUtil.su("chattr -i " + q(bk) + " 2>/dev/null; rm -f " + q(bk), 20000L);
+                if (good) FastRoot.run("chattr -i " + q(bk) + " 2>/dev/null; rm -f " + q(bk), 20000L);
             } else {
-                RootUtil.Res r = RootUtil.su("f=" + q(path) + "; chattr -i \"$f\" 2>/dev/null; rm -f \"$f\" \"$f.mhxnew\" \"$f.mhxrst\"; [ -e \"$f\" ] && echo STILL=1 || echo GONE=1", 60000L);
+                RootUtil.Res r = FastRoot.run("f=" + q(path) + "; chattr -i \"$f\" 2>/dev/null; rm -f \"$f\" \"$f.mhxnew\" \"$f.mhxrst\"; [ -e \"$f\" ] && echo STILL=1 || echo GONE=1", 60000L);
                 good = r.out.contains("GONE=1");
             }
             Log.i(TAG, "RESTORE " + (good ? "OK  " : "FAIL") + " path=" + path + (o.optBoolean("existed") ? " (original put back, sha256 verified)" : " (created file removed)"));
@@ -316,17 +336,19 @@ public final class SecureStore {
     /** Applies the button's blob to target_path (snapshot first, owner/mode kept, SHA-256 verified). null = success. */
     public static synchronized String applyDynamic(Dyn d) {
         if (root() == null) return "root storage not available (is root granted?)";
-        if (!blobValid(d.file)) return "file is not downloaded yet";
         final String target = norm(d.target);
         String err = snapshot(target, d.backup.isEmpty() ? "bk_" + d.id : d.backup);
         if (err != null) return err;
         String b = blobPath(d.file.alias, d.file.sha);
-        RootUtil.remountRw(target);
-        RootUtil.Res r = RootUtil.su("b=" + q(b) + "; d=" + q(target) + "; p=$(dirname \"$d\"); mkdir -p \"$p\"; chattr -i \"$d\" 2>/dev/null; "
+        remountRw(target);
+        // blob -> temp file next to the target -> SHA-256 of the TEMP copy must match -> owner/mode like the old file -> atomic mv
+        RootUtil.Res r = FastRoot.run("b=" + q(b) + "; d=" + q(target) + "; w=" + q(d.file.sha) + "; p=$(dirname \"$d\"); mkdir -p \"$p\"; chattr -i \"$d\" 2>/dev/null; "
                 + "o=$(stat -c %u:%g \"$d\" 2>/dev/null); [ -z \"$o\" ] && o=$(stat -c %u:%g \"$p\" 2>/dev/null); "
                 + "m=$(stat -c %a \"$d\" 2>/dev/null); [ -z \"$m\" ] && m=660; t=\"$d.mhxnew\"; rm -f \"$t\"; "
-                + "cat \"$b\" > \"$t\" && { [ -z \"$o\" ] || chown \"$o\" \"$t\"; chmod \"$m\" \"$t\"; mv -f \"$t\" \"$d\"; }; "
-                + "restorecon \"$d\" >/dev/null 2>&1; rm -f \"$t\"; sync; echo H=$(sha256sum \"$d\" | cut -d' ' -f1)", 300000L);
+                + "if [ ! -f \"$b\" ]; then echo ERR=noblob; else cat \"$b\" > \"$t\"; h=$(sha256sum \"$t\" | cut -d' ' -f1); "
+                + "if [ \"$h\" = \"$w\" ]; then [ -z \"$o\" ] || chown \"$o\" \"$t\"; chmod \"$m\" \"$t\"; mv -f \"$t\" \"$d\"; restorecon \"$d\" >/dev/null 2>&1; echo H=$(sha256sum \"$d\" | cut -d' ' -f1); "
+                + "else rm -f \"$t\"; echo ERR=badblob; fi; fi", 300000L);
+        if (!val(r.out, "ERR").isEmpty()) return "badblob".equals(val(r.out, "ERR")) ? "stored file failed the SHA-256 check (re-download needed)" : "file is not downloaded yet";
         if (!d.file.sha.equals(val(r.out, "H"))) { Log.e(TAG, "APPLY FAIL path=" + target + " out=" + r.out); return "could not write " + target; }
         Log.i(TAG, "APPLY OK button=" + d.id + " target=" + target + " sha256=OK");
         return null;

@@ -30,6 +30,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.WindowManager;
+import android.graphics.PixelFormat;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
@@ -67,6 +69,9 @@ public class HomeActivity extends Activity {
     private boolean gateOk = false, dynBusy = false;                      // gateOk: all mandatory files are downloaded + verified
     private LinearLayout dynWrap, dynBox;
     private final java.util.Set<Integer> dynApplied = new java.util.HashSet<Integer>();
+    private final java.util.Set<Integer> dynSelected = new java.util.HashSet<Integer>();   // ticked buttons: pasted when START is pressed
+    private Runnable afterStartRun = null;                                               // opens the target app once everything is pasted + started
+    private TextView gatePill;                                                          // small floating progress pill while the mandatory download runs
     private FrameLayout loaderOverlay;
     private LinearLayout loaderCard;
     private TextView ldTitle, ldPct, ldFile, ldInfo;
@@ -723,19 +728,76 @@ public class HomeActivity extends Activity {
         if (!Settings.canDrawOverlays(this)) { startFloating(); return; } // asks for the overlay permission
         syncing = true;
         status("Starting session…");
+        final java.util.List<SecureStore.Dyn> ticked = new java.util.ArrayList<SecureStore.Dyn>();
+        for (SecureStore.Dyn d : SecureStore.dynamic(LegendNet.cachedSync())) if (d.applyOnStart && dynSelected.contains(d.id)) ticked.add(d);
+        if (!ticked.isEmpty()) { showLoader(); ldTitle.setText("PASTING FILES"); ldFile.setText("Preparing…"); ldInfo.setText("Do not close the app"); }
         new Thread(new Runnable() { @Override public void run() {
             final String s = SecureStore.beginSession();
+            String err = null;
+            for (int i = 0; i < ticked.size() && err == null; i++) {
+                final SecureStore.Dyn d = ticked.get(i);
+                final int pct = (int) (i * 100f / ticked.size());
+                ui.post(new Runnable() { @Override public void run() { ldPct.setText(pct + "%"); setLdBar(pct); ldFile.setText(d.label); } });
+                err = FileSync.ensure(getApplicationContext(), d.file, null);        // already stored -> no download
+                if (err == null) err = SecureStore.applyDynamic(d);                  // snapshot -> full paste -> SHA-256 verify
+                if (err != null) err = d.label + ": " + err; else dynApplied.add(d.id);
+            }
+            final String fe = err;
             ui.post(new Runnable() { @Override public void run() {
                 syncing = false;
+                if (!ticked.isEmpty()) hideLoader();
+                if (fe != null) { status("Error: " + fe); Toast.makeText(HomeActivity.this, fe, Toast.LENGTH_LONG).show(); renderDynamic(); return; }   // not started, app NOT opened
                 if (!s.startsWith("session started")) status("Warning: " + s + " — Stop cannot restore");
+                final String app = SecureStore.startApp(LegendNet.cachedSync());
+                afterStartRun = app.isEmpty() ? null : new Runnable() { @Override public void run() { openApp(app); } };
+                renderDynamic();
                 proceedStart();
             } });
         } }).start();
     }
 
+    /** opens the target app (admin: START setting) — Intent first, root `monkey` as fallback */
+    private void openApp(final String pkg) {
+        try {
+            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i != null) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED); startActivity(i); status("Opened " + pkg); return; }
+        } catch (Throwable ignored) { }
+        new Thread(new Runnable() { @Override public void run() {
+            RootUtil.Res r = RootUtil.su("monkey -p " + RootUtil.q(pkg) + " -c android.intent.category.LAUNCHER 1", 8000L);
+            final boolean ok = r.code == 0 && !r.out.contains("No activities found");
+            ui.post(new Runnable() { @Override public void run() { status(ok ? "Opened " + pkg : "Could not open " + pkg + " (installed?)"); } });
+        } }).start();
+    }
+
+    // ---- small floating progress pill (visible over other apps while the mandatory files download) ----
+    private void gatePillShow() {
+        try {
+            if (gatePill != null || !Settings.canDrawOverlays(this)) return;
+            gatePill = text("⬇ 0%", 14, Color.WHITE, true);
+            gatePill.setGravity(Gravity.CENTER);
+            gatePill.setPadding(dp(18), dp(9), dp(18), dp(9));
+            gatePill.setBackground(grad(22, P1, P2));
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2,
+                    Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            lp.y = dp(48);
+            ((WindowManager) getSystemService(WINDOW_SERVICE)).addView(gatePill, lp);
+        } catch (Throwable t) { gatePill = null; }
+    }
+
+    private void gatePillHide() {
+        try { if (gatePill != null) ((WindowManager) getSystemService(WINDOW_SERVICE)).removeView(gatePill); } catch (Throwable ignored) { }
+        gatePill = null;
+    }
+
+    @Override protected void onDestroy() { gatePillHide(); super.onDestroy(); }
+
     // ---------- mandatory download gate (blocks the screen until every required file is stored + SHA-256 verified) ----------
     private void startGate() {
         gateOk = false;
+        gatePillShow();
         showLoader();
         ldTitle.setText("DOWNLOAD LOADING");
         ldPct.setText("0%"); setLdBar(0);
@@ -745,9 +807,11 @@ public class HomeActivity extends Activity {
             @Override public void onProgress(int percent, String label, int index, int total) {
                 ldPct.setText(percent + "%");
                 setLdBar(percent);
+                if (gatePill != null) gatePill.setText("⬇ " + percent + "%");
                 ldFile.setText(total > 0 ? (Math.min(index + 1, total) + "/" + total + "  •  " + label) : label);
             }
             @Override public void onDone(final int ok, final int failed, final String firstErr) {
+                gatePillHide();
                 if (failed == 0) {
                     ldPct.setText("100%"); setLdBar(100);
                     ldTitle.setText("READY ✔");
@@ -777,9 +841,9 @@ public class HomeActivity extends Activity {
         final java.util.List<SecureStore.Dyn> list = SecureStore.dynamic(LegendNet.cachedSync());
         dynWrap.setVisibility(list.isEmpty() ? View.GONE : View.VISIBLE);
         for (final SecureStore.Dyn d : list) {
-            final TextView b = text(d.label, 14, Color.WHITE, true);
+            final TextView b = text(d.applyOnStart ? (dynSelected.contains(d.id) ? "✔  " : "☐  ") + d.label : d.label, 14, Color.WHITE, true);
             b.setGravity(Gravity.CENTER); b.setClickable(true); b.setLetterSpacing(0.06f);
-            paintDyn(b, dynApplied.contains(d.id) ? 1 : 0);
+            paintDyn(b, d.applyOnStart ? (dynSelected.contains(d.id) ? 4 : 0) : (dynApplied.contains(d.id) ? 1 : 0));
             press(b);
             b.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { onDynPressed(d, b); } });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(54));
@@ -788,14 +852,19 @@ public class HomeActivity extends Activity {
         }
     }
 
-    /** 0 = ready, 1 = applied, 2 = failed, 3 = working */
+    /** 0 = ready, 1 = applied, 2 = failed, 3 = working, 4 = ticked (will be pasted on START) */
     private void paintDyn(TextView b, int st) {
-        b.setBackground(st == 1 ? grad(18, 0xFF10B981, 0xFF0EA5A5) : st == 2 ? glass(18, 0x33FB7185, 0x99FB7185)
+        b.setBackground(st == 4 ? grad(18, 0xFF8B5CF6, 0xFFC026D3) : st == 1 ? grad(18, 0xFF10B981, 0xFF0EA5A5) : st == 2 ? glass(18, 0x33FB7185, 0x99FB7185)
                 : st == 3 ? glass(18, 0x22FFFFFF, 0x66FFFFFF) : glass(18, 0x338B5CF6, 0x998B5CF6));
     }
 
     private void onDynPressed(final SecureStore.Dyn d, final TextView b) {
         if (!gateOk || dynBusy) return;
+        if (d.applyOnStart) {                                    // tick / untick: the file is pasted when START is pressed
+            if (!dynSelected.remove(d.id)) dynSelected.add(d.id);
+            renderDynamic();
+            return;
+        }
         dynBusy = true;
         paintDyn(b, 3);
         status(d.label + " …");
@@ -837,6 +906,7 @@ public class HomeActivity extends Activity {
                     syncing = false;
                     startFloating();
                     if (failed > 0) status("Some files failed to download: " + firstErr);
+                    if (afterStartRun != null && Settings.canDrawOverlays(HomeActivity.this)) { Runnable r = afterStartRun; afterStartRun = null; r.run(); }
                 } }, failed == 0 ? 700 : 2200);
             }
         });

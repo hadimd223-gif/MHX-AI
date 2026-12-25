@@ -1,18 +1,26 @@
-MHX PANEL - mandatory download + protected root storage + dynamic buttons + Stop restore
-=====================================================================================
-SERVER   server/server.py (admin page is embedded: upload ONLY server.py; server/admin.html is just the editable source -> python server/embed.py)
-  files   : every upload now stores sha256 + opaque alias + required_download. Admin tables have a "Mandatory" checkbox; upload boxes have "Mandatory Download".
-  buttons : admin -> Dynamic Buttons card: label + file (select or direct upload) + target_path + backup_path + on/off.
-  API     : POST /api/panel/sync  (also returned as "sync" inside /api/panel/activate)
-            {required_downloads:[{id,alias,checksum_sha256,size,url}], dynamic_buttons:[{id,label,file_id,alias,checksum_sha256,url,target_path,backup_path}], restore_map:[{button_id,target_path,backup_path}]}
-            GET /api/panel/blob/<alias>  (session token required, serves bytes only - no file name)
-PHONE    panel/ SecureStore.java (new), FileSync.java, LegendNet.java, RootUtil.java, HomeActivity.java, FloatingActivity.java
-  storage : /data/adb/mhxpanel/{store,backup,session,index.json} (fallback /data/local/tmp/.mhxpanel) - root:root, dirs 700, files 600, chattr +i when supported.
-            blobs are store/blob_<24 hex>.bin; the real name is never sent or saved.
-  flow    : login -> Home opens a blocking "DOWNLOAD LOADING" screen -> every required file: download, SHA-256, store, re-verify -> only then the screen unlocks
-            (failure = RETRY / EXIT). Dynamic buttons appear above START. A press = snapshot of the old target -> write target_path (owner/mode kept) -> SHA-256 check.
-            START = open session manifest (pre-Start button changes are adopted; a crashed earlier session is restored first). Every paste/delete by the floating
-            engine and RootUtil.replaceFile/remove is snapshotted before it happens. STOP = restore every tracked path (sha256-verified; files that did not exist are removed).
-  NOTE    root users can still bypass permissions/chattr: add SHA-256 checks (done) and encrypt really sensitive payloads before upload.
-  Not included: the earlier AutoTrigger / redirect auto-ON patch (separate zip). The floating window's own auto-close does not run the restore; only STOP does.
-  Android code could not be compiled here (no SDK): build once. Server side was tested.
+MHX PANEL - full update (server.py + APK source)
+=================================================
+UPLOAD  : only server/server.py (admin page is embedded). server/admin.html = editable source only (python server/embed.py after editing).
+BUILD   : panel/ module -> new APK. After this one build, everything below is controlled from the admin page.
+
+ADMIN (MHX PANEL page)
+  - "GitHub লিংক থেকে ফাইল": paste a github.com blob / raw link -> server imports it (sha256 + opaque alias), optional Mandatory Download tick.
+  - File tables + upload boxes: "Mandatory Download" tick.  Mandatory files are downloaded right after login, once; they are re-downloaded only if you change the file.
+  - "Dynamic Buttons": label + file (select / upload / GitHub link) + target_path (full path of the file to REPLACE) + backup_path + "✔ START-এ পেস্ট" tick.
+  - "START ও RESTORE সেটিং": target app opened after START, RESTORE category (name, switch name, button text, app to leave).
+
+PHONE FLOW
+  login -> blocking DOWNLOAD screen + small floating progress pill (3 files in parallel; skipped when the stored copy still matches SHA-256)
+  Home: dynamic buttons above START.  Normal button = pasted at once (backup first).  Ticked (✔) button = pasted when START is pressed.
+  START : session manifest opens -> every ticked button's file is fully pasted onto its target_path (SHA-256 checked) -> floating menu starts -> target app opens.
+          Switch files of the floating menu are no longer re-downloaded on every START (HEAD check: ETag / Last-Modified / size).
+  STOP  : closes the floating window and restores every file changed since START (original owner/mode, SHA-256 verified; files that did not exist are removed).
+  FLOATING: new category (default "Restore") with ONE centred button (default "OK"): force-stops the configured app and restores all changed files, then keeps recording.
+  ENGINE: one persistent root shell (FastRoot) for snapshot / hash / copy -> no su process start per command; temp copy is hashed before it replaces the target.
+  STORAGE: /data/adb/mhxpanel (fallback /data/local/tmp/.mhxpanel) root:root, dirs 700, files 600, chattr +i, blob_<hash>.bin names. NOT on /sdcard.
+  NOTE   : a rooted user can still bypass permissions/chattr; SHA-256 is re-checked, encrypt very sensitive payloads before upload.
+
+CHECK  (adb logcat -s MHXStore ; su -c 'ls -la /data/adb/mhxpanel/store')
+  login -> "stored blob ... sha256=OK" ; second login -> "check blob ... VALID" (no download)
+  START -> "SESSION started", "APPLY OK button=.. target=.." ; STOP / Restore OK -> "RESTORE OK path=.." + "SESSION stopped: restored N/N"
+The Android code could not be compiled here (no SDK) - build once and report any compile error. Server side was tested.
