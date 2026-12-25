@@ -1,0 +1,54 @@
+MHX Panel — Private ZIP staging update
+=====================================
+
+এই আপডেটে যা যোগ হয়েছে
+-----------------------
+1. Admin Control-এর Home / MODULE সেটিংসে ZIP Download Link, ZIP Password,
+   ZIP-এর internal file name, destination text field, output file name এবং
+   target package identifier-এর configuration field যোগ হয়েছে।
+2. server.py এই মানগুলো panel config-এ সংরক্ষণ করে। Password admin settings-এ
+   plaintext হিসেবে থাকে; তাই server disk ও backup সুরক্ষিত রাখতে হবে।
+3. authenticated /api/legend/home response-এ ZIP configuration ফেরত যায়।
+   এর অর্থ logged-in client এবং ডিভাইসের মালিক password বের করতে পারবেন।
+   Client-এ password পাঠিয়ে সেটিকে গোপন রাখা সম্ভব নয়।
+4. panel module-এ PrivateZipStager.java যোগ হয়েছে। এটি SAF Uri থেকে ZIP পড়ে
+   app-private no-backup storage-এ কপি করে, ZIP password দিয়ে extract করে,
+   path traversal ও অস্বাভাবিক archive size/entry count পরীক্ষা করে, এবং
+   নির্ধারিত internal file-কে output name-এ map করে।
+5. source Uri/Download-এর মূল ফাইল delete বা move করা হয় না।
+
+গুরুত্বপূর্ণ সীমা
+----------------
+- Staging location: Context.getNoBackupFilesDir()/mhx_private_stage/
+  এটি /data/local/tmp নয় এবং app UID-এর private sandbox-এর মধ্যে থাকে।
+- Android sandbox সাধারণ অন্য অ্যাপের read access আটকায়। Root, debugging,
+  compromised OS, বা ডিভাইসের মালিকের বিরুদ্ধে absolute anti-copy guarantee নেই।
+- PrivateZipStager শুধু private staging/extraction/rename করে। এটি অন্য অ্যাপের
+  protected directory overwrite করে না, root shell চালায় না, বা third-party
+  app/game-এর private data বদলায় না।
+- Destination path এবং target package config field রাখা হয়েছে, কিন্তু এই
+  নিরাপদ build-এ arbitrary protected path-এ paste/replace বা force-launch
+  workflow যুক্ত করা হয়নি। Destination-এ ব্যবহারকারীর SAF অনুমতি নিয়ে
+  স্বাভাবিক document copy flow ব্যবহার করতে হবে।
+- UI থেকে ZIP নির্বাচন করে PrivateZipStager.stageAndExtract(...) কল করার
+  integration point নিচে:
+
+  PrivateZipStager.Result result = PrivateZipStager.stageAndExtract(
+      context, selectedDocumentUri, adminPassword.toCharArray(),
+      configuredInternalName, configuredOutputName);
+
+  এটি background executor-এ চালাতে হবে। Password String/char[] log করা যাবে না।
+  কাজ শেষে PrivateZipStager.deleteTree(result.extractionDirectory.getParentFile())
+  এবং archive cleanup করতে হবে, যদি staged result আর দরকার না হয়।
+
+Build dependency
+---------------
+panel/build.gradle-এ Zip4j 2.11.5 যোগ করা হয়েছে।
+
+পরীক্ষা
+------
+- Admin Control-এ নতুন ফিল্ড Save করে config reload করুন।
+- ZIP password ভুল হলে extraction fail হওয়া উচিত।
+- ZIP-এর internal name না মিললে extraction fail হওয়া উচিত।
+- ZIP-এ ../ path থাকলে reject হওয়া উচিত।
+- Downloads source file আগের মতো অক্ষত থাকতে হবে।

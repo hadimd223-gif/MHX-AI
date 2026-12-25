@@ -11,7 +11,7 @@ android {
         minSdk 26
         targetSdk 34
         versionCode 3000000
-        versionName "3"
+        versionName "3.0.0"
     }
     buildTypes {
         // same fixed key as the other MHX apps, so every new APK installs over the old one
@@ -24,4 +24,5 @@ android {
 
 dependencies { implementation 'androidx.core:core-ktx:1.12.0'
     implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'androidx.browser:browser:1.7.0' }
+    implementation 'androidx.browser:browser:1.7.0'
+    implementation 'net.lingala.zip4j:zip4j:2.11.5' }

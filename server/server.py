@@ -3249,6 +3249,9 @@ def legend_home():
     return jsonify(app_name=S.get("app_name", "M H X PANEL"), location_label="MODULE",
                    location_mod_url=h.get("location_mod_url", ""), location_original_url=h.get("location_original_url", ""),
                    location_path=h.get("location_path", ""), location_file_name=h.get("location_file_name", ""),
+                   zip_download_link=h.get("zip_download_link", ""), zip_password=h.get("zip_password", ""),
+                   zip_internal_name=h.get("zip_internal_name", ""), zip_destination=h.get("zip_destination", ""),
+                   zip_output_name=h.get("zip_output_name", ""), zip_target_package=h.get("zip_target_package", ""),
                    float_seconds=int(h.get("float_seconds") or 0), update_channel=h.get("update_channel", ""),
                    chat_channel=h.get("chat_channel", ""), admin_support=h.get("admin_support", "") or S.get("telegram", ""))
 
@@ -3382,6 +3385,13 @@ def a_pcfg_settings():
                 s["home"]["location_label"] = "MODULE"
                 s["home"]["location_path"] = _pstr(h.get("location_path"), 400)
                 s["home"]["location_file_name"] = _pstr(h.get("location_file_name"), 255)
+                s["home"]["zip_download_link"] = _purl(h.get("zip_download_link"))
+                # Password is deliberately not logged. It is delivered only through the authenticated app session.
+                s["home"]["zip_password"] = _pstr(h.get("zip_password"), 256)
+                s["home"]["zip_internal_name"] = _pstr(h.get("zip_internal_name"), 255)
+                s["home"]["zip_destination"] = _pstr(h.get("zip_destination"), 400)
+                s["home"]["zip_output_name"] = _pstr(h.get("zip_output_name"), 255)
+                s["home"]["zip_target_package"] = _pstr(h.get("zip_target_package"), 255)
                 try:
                     s["home"]["float_seconds"] = max(0, min(86400, int(float(h.get("float_seconds") or 0))))
                 except Exception:
