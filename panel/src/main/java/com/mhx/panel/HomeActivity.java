@@ -95,6 +95,14 @@ public class HomeActivity extends Activity {
         launchZipPicker = getIntent().getBooleanExtra("mhx_pick_file", false);
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("mhx_pick_file", false)) {
+            launchZipPicker = true;
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (root == null) return;
