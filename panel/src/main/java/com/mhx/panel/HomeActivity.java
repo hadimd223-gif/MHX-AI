@@ -52,8 +52,8 @@ import org.json.JSONObject;
 
 /** Screen after login: premium dashboard — key countdown, MODULE information, START / STOP and an animated 3-dot menu. */
 public class HomeActivity extends Activity {
-    private static final int P1 = 0xFF7C3AED, P2 = 0xFFC026D3, CY = 0xFF22D3EE, GOLD = 0xFFFBBF24;
-    private static final int TXT = 0xFFF5F3FF, SUB = 0xFFA78BFA, DIM = 0xFF8B7FB8, OK = 0xFF34D399, BAD = 0xFFFB7185;
+    private static final int P1 = 0xFFFFB52E, P2 = 0xFFFF7A18, CY = 0xFF21D4F3, GOLD = 0xFFFFD36A;
+    private static final int TXT = 0xFFF5F8FF, SUB = 0xFFB7C7D9, DIM = 0xFF8297AE, OK = 0xFF39D98A, BAD = 0xFFFF4968;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
@@ -144,7 +144,7 @@ public class HomeActivity extends Activity {
         }
         @Override protected void onDraw(Canvas c) {
             int w = getWidth(), h = getHeight();
-            c.drawColor(0xFF06030E);
+            c.drawColor(0xFF061629);
             blob(c, w * (0.10f + 0.30f * t), h * (0.10f + 0.06f * t), w * 0.95f, 0x777C3AED);
             blob(c, w * (0.98f - 0.32f * t), h * (0.46f + 0.10f * t), w * 0.90f, 0x4DC026D3);
             blob(c, w * (0.15f + 0.25f * t), h * (0.98f - 0.12f * t), w * 1.00f, 0x3322D3EE);
@@ -225,7 +225,7 @@ public class HomeActivity extends Activity {
     /* ───────────────────────── UI ───────────────────────── */
     private void build() {
         root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF06030E);
+        root.setBackgroundColor(0xFF061629);
         aurora = new AuroraView(this);
         root.addView(aurora, new FrameLayout.LayoutParams(-1, -1));
 
@@ -250,7 +250,7 @@ public class HomeActivity extends Activity {
         logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         int rid = getResources().getIdentifier("mhx_logo", "drawable", getPackageName());
         if (rid != 0) logo.setImageResource(rid);
-        logo.setBackground(glass(40, 0xFF120A24, 0));
+        logo.setBackground(glass(40, 0xFF10263B, 0));
         logo.setClipToOutline(true);
         logo.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View v, Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); }
@@ -275,7 +275,7 @@ public class HomeActivity extends Activity {
         dots = new TextView(this);
         dots.setText("⋮"); dots.setTextColor(TXT); dots.setTextSize(24); dots.setGravity(Gravity.CENTER);
         dots.setTypeface(Typeface.DEFAULT_BOLD);
-        dots.setBackground(glass(22, 0x1FFFFFFF, 0x4DA855F7));
+        dots.setBackground(glass(22, 0x1FFFFFFF, 0x66D49A42));
         press(dots);
         dots.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (menuOpen) closeMenu(null); else openMenu(); } });
         head.addView(dots, new LinearLayout.LayoutParams(dp(44), dp(44)));
@@ -286,8 +286,8 @@ public class HomeActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(20), dp(18), dp(20), dp(18));
-        GradientDrawable cbg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x2A7C3AED, 0x14FFFFFF});
-        cbg.setCornerRadius(dp(24)); cbg.setStroke(dp(1), 0x55A855F7);
+        GradientDrawable cbg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xCC18334A, 0xCC0A1C2D});
+        cbg.setCornerRadius(dp(24)); cbg.setStroke(dp(1), 0x99D49A42);
         card.setBackground(cbg);
         lift(card, 10, P1);
         LinearLayout top = new LinearLayout(this);
@@ -330,7 +330,7 @@ public class HomeActivity extends Activity {
         locCard = loc;
         TextView ico = text("📍", 22, Color.WHITE, false);
         ico.setGravity(Gravity.CENTER);
-        ico.setBackground(glass(18, 0x26FFFFFF, 0x33FFFFFF));
+        ico.setBackground(glass(18, 0x263C617A, 0x667B9BB2));
         loc.addView(ico, new LinearLayout.LayoutParams(dp(48), dp(48)));
         LinearLayout lt = new LinearLayout(this);
         lt.setOrientation(LinearLayout.VERTICAL);
@@ -377,7 +377,7 @@ public class HomeActivity extends Activity {
         lift(btnStart, 8, P2);
         btnStop = text("■  STOP", 16, 0xFFFFC2CE, true);
         btnStop.setGravity(Gravity.CENTER); btnStop.setLetterSpacing(0.14f); btnStop.setClickable(true);
-        btnStop.setBackground(glass(22, 0x33FB7185, 0x99FB7185));
+        btnStop.setBackground(glass(22, 0x44FF3558, 0xCCFF526B));
         press(btnStart); press(btnStop);
         LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(60), 1f);
         a.rightMargin = dp(8);
@@ -404,7 +404,7 @@ public class HomeActivity extends Activity {
 
         tvStatus = text("Ready", 13, SUB, false);
         tvStatus.setGravity(Gravity.CENTER);
-        tvStatus.setBackground(glass(18, 0x14FFFFFF, 0x22FFFFFF));
+        tvStatus.setBackground(glass(18, 0x331A344A, 0x665E7F99));
         tvStatus.setPadding(dp(16), dp(10), dp(16), dp(10));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
         sl.topMargin = dp(22); sl.gravity = Gravity.CENTER_HORIZONTAL;
@@ -413,7 +413,7 @@ public class HomeActivity extends Activity {
 
         View spacer = new View(this);
         col.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1f));
-        TextView foot = text("M H X  •  PREMIUM", 10.5f, 0x66A78BFA, true);
+        TextView foot = text("M H X  •  PREMIUM", 10.5f, 0x66D5AD62, true);
         foot.setGravity(Gravity.CENTER); foot.setLetterSpacing(0.3f);
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
         fl.topMargin = dp(26);
@@ -1040,7 +1040,7 @@ public class HomeActivity extends Activity {
 
     /** 0 = ready, 1 = applied, 2 = failed, 3 = working, 4 = ticked (will be pasted on START) */
     private void paintDyn(TextView b, int st) {
-        b.setBackground(st == 4 ? grad(18, 0xFF8B5CF6, 0xFFC026D3) : st == 1 ? grad(18, 0xFF10B981, 0xFF0EA5A5) : st == 2 ? glass(18, 0x33FB7185, 0x99FB7185)
+        b.setBackground(st == 4 ? grad(18, 0xFF8B5CF6, 0xFFFF7A18) : st == 1 ? grad(18, 0xFF10B981, 0xFF0EA5A5) : st == 2 ? glass(18, 0x44FF3558, 0xCCFF526B)
                 : st == 3 ? glass(18, 0x22FFFFFF, 0x66FFFFFF) : glass(18, 0x338B5CF6, 0x998B5CF6));
     }
 

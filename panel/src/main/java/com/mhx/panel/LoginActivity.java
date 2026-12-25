@@ -106,29 +106,29 @@ public class LoginActivity extends AppCompatActivity {
     private String cfgSongUrl = "";
     private String cfgMediaMode = "audio";
     private String backgroundHtml = "";
-    private String cfgCardBg = "#CC0A0714";
-    private String cfgCardBorder = "#4C3A8A";
+    private String cfgCardBg = "#CC10263B";
+    private String cfgCardBorder = "#B68B45";
     private int cfgCardBorderWidth = 1;
     private int cfgCardRadius = 22;
-    private String cfgWelcomeColor = "#B9B3D6";
-    private String cfgTitleColor = "#ECEAF6";
-    private String cfgSubtitleColor = "#A78BFA";
-    private String cfgFooterColor = "#9A94B8";
-    private String cfgBtnGradStart = "#6D28D9";
-    private String cfgBtnGradEnd = "#A855F7";
+    private String cfgWelcomeColor = "#D6C39D";
+    private String cfgTitleColor = "#F4E3BD";
+    private String cfgSubtitleColor = "#D8B76C";
+    private String cfgFooterColor = "#A9BBCB";
+    private String cfgBtnGradStart = "#D58B20";
+    private String cfgBtnGradEnd = "#FFC44D";
     private String cfgBtnTextColor = "#FFFFFF";
     private int cfgBtnRadius = 26;
-    private String cfgInputBg = "#0E0A1A";
-    private String cfgInputBorder = "#4C3A8A";
+    private String cfgInputBg = "#0B1B2C";
+    private String cfgInputBorder = "#B68B45";
     private String cfgInputTextColor = "#FFFFFF";
-    private String cfgInputHintColor = "#8A84A8";
+    private String cfgInputHintColor = "#8298AD";
 
-    // ==================== BACKGROUND (soft purple, light side animations) ====================
+    // ==================== BACKGROUND (navy, cyan and gold theme) ====================
     private static final String BG_HTML = "<!DOCTYPE html><html><head>" +
             "<meta name='viewport' content='width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no'>" +
             "<style>" +
             "*{margin:0;padding:0;box-sizing:border-box;user-select:none}" +
-            "html,body{width:100%;height:100%;overflow:hidden;position:fixed;background:#05030B}" +
+            "html,body{width:100%;height:100%;overflow:hidden;position:fixed;background:#061629}" +
             ".base{position:absolute;top:0;left:0;right:0;bottom:0;background:radial-gradient(ellipse at 50% 28%,#140C26 0%,#080512 55%,#030208 100%)}" +
             ".smoke{position:absolute;border-radius:50%;filter:blur(46px);opacity:.55}" +
             ".s1{width:70vw;height:38vh;left:-26vw;bottom:14vh;background:radial-gradient(ellipse,rgba(109,70,210,.30),transparent 70%);animation:driftA 16s ease-in-out infinite alternate}" +
@@ -160,15 +160,15 @@ public class LoginActivity extends AppCompatActivity {
             "var P=[];for(var i=0;i<26;i++)P.push({x:sideX(),y:Math.random()*h,r:Math.random()*1.3+.5,v:.12+Math.random()*.22,p:Math.random()*6.28,d:(Math.random()-.5)*.2});" +
             "function draw(){requestAnimationFrame(draw);x.clearRect(0,0,w,h);" +
             "for(var i=0;i<P.length;i++){var a=P[i];a.y-=a.v;a.x+=a.d;a.p+=.02;if(a.y<-6){a.y=h+6;a.x=sideX()}" +
-            "var al=.18+Math.sin(a.p)*.12;x.beginPath();x.arc(a.x,a.y,a.r,0,6.283);x.fillStyle='rgba(190,170,255,'+al+')';x.fill()}}" +
+            "var al=.18+Math.sin(a.p)*.12;x.beginPath();x.arc(a.x,a.y,a.r,0,6.283);x.fillStyle='rgba(78,196,225,'+al+')';x.fill()}}" +
             "draw();</script></body></html>";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         try {
-            getWindow().setStatusBarColor(Color.parseColor("#07040F"));
-            getWindow().setNavigationBarColor(Color.parseColor("#07040F"));
+            getWindow().setStatusBarColor(Color.parseColor("#061629"));
+            getWindow().setNavigationBarColor(Color.parseColor("#061629"));
         } catch (Exception ignored) { }
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
 
@@ -178,7 +178,7 @@ public class LoginActivity extends AppCompatActivity {
 
         FrameLayout rootLayout = new FrameLayout(this);
         rootLayout.setLayoutParams(new ViewGroup.LayoutParams(MATCH, MATCH));
-        rootLayout.setBackgroundColor(Color.parseColor("#05030B"));
+        rootLayout.setBackgroundColor(Color.parseColor("#061629"));
 
         buildBackground(rootLayout);
         buildContent(rootLayout);
@@ -416,7 +416,7 @@ public class LoginActivity extends AppCompatActivity {
         ImageView keyIcon = new ImageView(this);
         keyIcon.setLayoutParams(new LinearLayout.LayoutParams(dpToPx(18), dpToPx(18)));
         keyIcon.setImageResource(android.R.drawable.ic_lock_idle_lock);
-        keyIcon.setColorFilter(Color.parseColor("#A78BFA"));
+        keyIcon.setColorFilter(Color.parseColor("#E8B85B"));
         head.addView(keyIcon);
 
         TextView keyLabel = new TextView(this);
@@ -426,7 +426,7 @@ public class LoginActivity extends AppCompatActivity {
         keyLabel.setText("License Key");
         keyLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         keyLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        keyLabel.setTextColor(Color.parseColor("#E8E6F2"));
+        keyLabel.setTextColor(Color.parseColor("#EAF2F8"));
         head.addView(keyLabel);
 
         View hs = new View(this);
@@ -502,7 +502,7 @@ public class LoginActivity extends AppCompatActivity {
         ImageView lock = new ImageView(this);
         lock.setLayoutParams(new LinearLayout.LayoutParams(dpToPx(15), dpToPx(15)));
         lock.setImageResource(android.R.drawable.ic_lock_idle_lock);
-        lock.setColorFilter(Color.parseColor("#A78BFA"));
+        lock.setColorFilter(Color.parseColor("#E8B85B"));
         footerCenter.addView(lock);
         tvFooter = new TextView(this);
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(WRAP, WRAP);
@@ -534,7 +534,7 @@ public class LoginActivity extends AppCompatActivity {
     private View lineView(boolean leftSide) {
         View v = new View(this);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                leftSide ? new int[]{0x00A78BFA, 0x66A78BFA} : new int[]{0x66A78BFA, 0x00A78BFA});
+                leftSide ? new int[]{0x00D6A64E, 0x99D6A64E} : new int[]{0x99D6A64E, 0x00D6A64E});
         v.setBackground(g);
         return v;
     }
@@ -1005,19 +1005,20 @@ public class LoginActivity extends AppCompatActivity {
         return false;
     }
 
-    // Old built-in defaults (crimson / electric blue) are moved to the new soft purple theme.
+    // Old built-in defaults are migrated to the navy, cyan and gold theme.
     // Any custom color the Admin Panel set is left untouched.
     private void upgradeLegacyThemeColors() {
-        if (isOld(cfgCardBg, "#0A0000", "#020817")) cfgCardBg = "#CC0A0714";
-        if (isOld(cfgCardBorder, "#FF0044", "#168BFF")) cfgCardBorder = "#4C3A8A";
-        if (isOld(cfgWelcomeColor, "#FFD34F")) cfgWelcomeColor = "#B9B3D6";
-        if (isOld(cfgSubtitleColor, "#B8D7FF")) cfgSubtitleColor = "#A78BFA";
-        if (isOld(cfgFooterColor, "#AAB9D5")) cfgFooterColor = "#9A94B8";
-        if (isOld(cfgBtnGradStart, "#FF0044", "#006BFF")) cfgBtnGradStart = "#6D28D9";
-        if (isOld(cfgBtnGradEnd, "#FF8800", "#E000D8")) cfgBtnGradEnd = "#A855F7";
-        if (isOld(cfgInputBg, "#0A0000", "#020817")) cfgInputBg = "#0E0A1A";
-        if (isOld(cfgInputBorder, "#FF0044", "#168BFF")) cfgInputBorder = "#4C3A8A";
-        if (isOld(cfgInputHintColor, "#666666", "#8197B7")) cfgInputHintColor = "#8A84A8";
+        if (isOld(cfgCardBg, "#0A0000", "#020817", "#CC0A0714")) cfgCardBg = "#CC10263B";
+        if (isOld(cfgTitleColor, "#ECEAF6")) cfgTitleColor = "#F4E3BD";
+        if (isOld(cfgCardBorder, "#FF0044", "#168BFF", "#4C3A8A")) cfgCardBorder = "#B68B45";
+        if (isOld(cfgWelcomeColor, "#FFD34F", "#B9B3D6")) cfgWelcomeColor = "#D6C39D";
+        if (isOld(cfgSubtitleColor, "#B8D7FF", "#A78BFA", "#E8B85B")) cfgSubtitleColor = "#D8B76C";
+        if (isOld(cfgFooterColor, "#AAB9D5", "#9A94B8")) cfgFooterColor = "#A9BBCB";
+        if (isOld(cfgBtnGradStart, "#FF0044", "#006BFF", "#6D28D9")) cfgBtnGradStart = "#D58B20";
+        if (isOld(cfgBtnGradEnd, "#FF8800", "#E000D8", "#A855F7")) cfgBtnGradEnd = "#FFC44D";
+        if (isOld(cfgInputBg, "#0A0000", "#020817", "#0E0A1A")) cfgInputBg = "#0B1B2C";
+        if (isOld(cfgInputBorder, "#FF0044", "#168BFF", "#4C3A8A")) cfgInputBorder = "#B68B45";
+        if (isOld(cfgInputHintColor, "#666666", "#8197B7", "#8A84A8")) cfgInputHintColor = "#8298AD";
         if (cfgCardRadius == 30) cfgCardRadius = 22;
         if (cfgBtnRadius == 15) cfgBtnRadius = 26;
         if (cfgCardBorderWidth == 2) cfgCardBorderWidth = 1;
@@ -1068,27 +1069,27 @@ public class LoginActivity extends AppCompatActivity {
         // Card
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
-        cardBg.setColor(parse(cfgCardBg, "#CC0A0714"));
+        cardBg.setColor(parse(cfgCardBg, "#CC10263B"));
         cardBg.setCornerRadius(dpToPx(cfgCardRadius));
         cardBg.setStroke(dpToPx(cfgCardBorderWidth), parse(cfgCardBorder, "#4C3A8A"));
         cardContainer.setBackground(cardBg);
 
         // Input
-        int border = parse(cfgInputBorder, "#4C3A8A");
+        int border = parse(cfgInputBorder, "#B68B45");
         int text = parse(cfgInputTextColor, "#FFFFFF");
         GradientDrawable inputBg = new GradientDrawable();
         inputBg.setShape(GradientDrawable.RECTANGLE);
-        inputBg.setColor(parse(cfgInputBg, "#0E0A1A"));
+        inputBg.setColor(parse(cfgInputBg, "#0B1B2C"));
         inputBg.setCornerRadius(dpToPx(14));
         inputBg.setStroke(dpToPx(1), border);
         etAccessKey.setBackground(inputBg);
         etAccessKey.setPadding(dpToPx(14), 0, dpToPx(14), 0);
         etAccessKey.setTextColor(text);
-        etAccessKey.setHintTextColor(parse(cfgInputHintColor, "#8A84A8"));
+        etAccessKey.setHintTextColor(parse(cfgInputHintColor, "#8298AD"));
         typeText(etAccessKey, cfgHintText, 40, 1500, true);
 
         // Paste / Save (small outlined)
-        int soft = parse(cfgSubtitleColor, "#A78BFA");
+        int soft = parse(cfgSubtitleColor, "#E8B85B");
         for (Button b : new Button[]{btnPasteKey, btnSaveKey}) {
             if (b == null) continue;
             GradientDrawable g = new GradientDrawable();
@@ -1100,8 +1101,8 @@ public class LoginActivity extends AppCompatActivity {
         }
 
         // Buttons
-        int startC = parse(cfgBtnGradStart, "#6D28D9");
-        int endC = parse(cfgBtnGradEnd, "#A855F7");
+        int startC = parse(cfgBtnGradStart, "#D58B20");
+        int endC = parse(cfgBtnGradEnd, "#FFC44D");
         GradientDrawable btnBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{startC, endC});
         btnBg.setCornerRadius(dpToPx(cfgBtnRadius));
         btnLogin.setBackground(btnBg);
@@ -1117,7 +1118,7 @@ public class LoginActivity extends AppCompatActivity {
         typeText(btnGetKey, cfgGetKeyBtnText, 45, 2100, false);
 
         // Get Free Key: gold VIP gradient
-        GradientDrawable freeBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{Color.parseColor("#FFB23E"), Color.parseColor("#FF6A3D"), Color.parseColor("#FF2D7A")});
+        GradientDrawable freeBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{Color.parseColor("#A82D38"), Color.parseColor("#E94B35"), Color.parseColor("#FFB02E")});
         freeBg.setCornerRadius(dpToPx(cfgBtnRadius));
         btnFreeKey.setBackground(freeBg);
         btnFreeKey.setTextColor(Color.WHITE);
