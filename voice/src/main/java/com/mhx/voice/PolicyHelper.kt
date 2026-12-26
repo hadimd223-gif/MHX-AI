@@ -148,7 +148,7 @@ object PolicyHelper {
         if (reg != 0) throw IllegalStateException("registerAudioPolicy returned $reg (permission MODIFY_AUDIO_ROUTING missing?)")
         try {
             val track = polCls.getMethod("createAudioTrackSource", mixCls).invoke(policy, mix) as AudioTrack
-            try { track.setBufferSizeInFrames(rate / 25) } catch (_: Throwable) {}   // 40 ms instead of the large default
+            try { track.setBufferSizeInFrames(rate / 10) } catch (_: Throwable) {}   // 100 ms: enough to ride out jitter
             track.play()
             return Built(policy, mix, track, excluded)
         } catch (t: Throwable) {
@@ -288,6 +288,7 @@ object PolicyHelper {
         val buf = ByteArray(rate / 100 * ch * 2)
         val inp = System.`in`
         var werr = false
+        var catching = false
         try {
             while (true) {
                 val tag = inp.read()
@@ -302,8 +303,20 @@ object PolicyHelper {
                         }
                         val b = cur
                         // never queue up old speech: drop frames while a backlog is waiting, and never block on the track
-                        if (b != null && inp.available() < buf.size * 3) {
-                            val w = b.track.write(buf, 0, buf.size, AudioTrack.WRITE_NON_BLOCKING)
+                        // normal jitter is kept (dropping it chops the voice); only a real backlog (> 150 ms) is skipped
+                        val waiting = inp.available()
+                        if (waiting > buf.size * 15) catching = true else if (waiting < buf.size * 4) catching = false
+                        if (b != null && !catching) {
+                            // wait briefly for room instead of throwing the rest of the frame away; never block for good
+                            var w = 0
+                            var done = 0
+                            var waited = 0
+                            while (done < buf.size && waited < 20) {
+                                w = b.track.write(buf, done, buf.size - done, AudioTrack.WRITE_NON_BLOCKING)
+                                if (w < 0) break
+                                done += w
+                                if (done < buf.size) { Thread.sleep(2); waited++ }
+                            }
                             if (w < 0 && !werr) { werr = true; out("LOG track.write error $w") }
                         }
                     }
