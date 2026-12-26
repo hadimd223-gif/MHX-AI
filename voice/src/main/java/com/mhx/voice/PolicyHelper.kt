@@ -148,6 +148,7 @@ object PolicyHelper {
         if (reg != 0) throw IllegalStateException("registerAudioPolicy returned $reg (permission MODIFY_AUDIO_ROUTING missing?)")
         try {
             val track = polCls.getMethod("createAudioTrackSource", mixCls).invoke(policy, mix) as AudioTrack
+            try { track.setBufferSizeInFrames(rate / 25) } catch (_: Throwable) {}   // 40 ms instead of the large default
             track.play()
             return Built(policy, mix, track, excluded)
         } catch (t: Throwable) {
@@ -284,7 +285,7 @@ object PolicyHelper {
         out("READY $rate $ch " + (if (excl) 1 else 0) + " " + (System.currentTimeMillis() - t0))
 
         // stdin protocol, one tag byte each:  0 = a 20 ms PCM frame follows | 1 = activate policy | 2 = deactivate policy
-        val buf = ByteArray(rate / 50 * ch * 2)
+        val buf = ByteArray(rate / 100 * ch * 2)
         val inp = System.`in`
         var werr = false
         try {
@@ -300,8 +301,9 @@ object PolicyHelper {
                             off += n
                         }
                         val b = cur
-                        if (b != null) {
-                            val w = b.track.write(buf, 0, buf.size)
+                        // never queue up old speech: drop frames while a backlog is waiting, and never block on the track
+                        if (b != null && inp.available() < buf.size * 3) {
+                            val w = b.track.write(buf, 0, buf.size, AudioTrack.WRITE_NON_BLOCKING)
                             if (w < 0 && !werr) { werr = true; out("LOG track.write error $w") }
                         }
                     }

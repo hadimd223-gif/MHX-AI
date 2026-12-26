@@ -71,7 +71,7 @@ object PolicyRoute {
         var i = 0
         while (pumping && i++ < 100) Thread.sleep(20)
         val r = rate; val c = ch
-        val frames = r / 50
+        val frames = r / 100
         val rec = try {
             val min = AudioRecord.getMinBufferSize(r, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, r, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, frames * 8))
@@ -210,7 +210,7 @@ object PolicyRoute {
     private fun startPump(ctx: Context, p: Process) {
         val r = rate; val c = ch
         Thread {
-            val frames = r / 50
+            val frames = r / 100
             val mic = ShortArray(frames)
             val bytes = ByteArray(1 + frames * c * 2)       // [0] = tag 0 (PCM frame)
             var rec: AudioRecord? = null
@@ -233,7 +233,7 @@ object PolicyRoute {
                     if (rec != null) n = try { rec.read(mic, 0, frames) } catch (_: Throwable) { -1 }
                     if (n < frames) java.util.Arrays.fill(mic, maxOf(0, n), frames, 0.toShort())
                     if (n <= 0) {            // no real mic data -> keep real-time pace ourselves
-                        next += 20_000_000L
+                        next += 10_000_000L
                         val wait = (next - System.nanoTime()) / 1_000_000L
                         if (wait > 0) Thread.sleep(wait) else next = System.nanoTime()
                     }
