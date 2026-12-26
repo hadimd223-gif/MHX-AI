@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -157,6 +158,7 @@ object PolicyHelper {
 
     // ---------------------------------------------------------------- live voice changer
     private var selfExcluded = false
+    private var audio: AudioManager? = null
     @Volatile private var liveOn = false
     @Volatile private var liveFemale = true
     private var liveThread: Thread? = null
@@ -165,7 +167,11 @@ object PolicyHelper {
         val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val r = AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, rate / 10))
         if (r.state == AudioRecord.STATE_INITIALIZED) {
+            // these sources do not point at the mic by themselves -> pin the built-in mic
+            val builtIn = audio?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+            out("LOG source $source pin mic=" + (builtIn != null && r.setPreferredDevice(builtIn)))
             r.startRecording()
+            out("LOG source $source routed type=" + r.routedDevice?.type)
             if (r.recordingState == AudioRecord.RECORDSTATE_RECORDING) r else { r.release(); null }
         } else { r.release(); null }
     } catch (t: Throwable) { out("LOG mic source $source: " + why(t)); null }
@@ -174,8 +180,9 @@ object PolicyHelper {
         if (liveThread?.isAlive == true) return
         liveOn = true
         liveThread = Thread {
-            // HOTWORD first: Android keeps it running while a game / call app records. The others need the helper excluded.
-            val sources = if (selfExcluded) intArrayOf(1999, 9, 6, 1, 5) else intArrayOf(1999)
+            // Only "virtual" sources (1997 echo reference, 1998 radio tuner): Android never silences them, and they never
+            // silence the other app's recorder. A normal source (MIC, UNPROCESSED ...) makes WhatsApp / Telegram record silence.
+            val sources = intArrayOf(1997, 1998)
             var idx = 0
             var rec: AudioRecord? = null
             while (rec == null && idx < sources.size) rec = openMic(sources[idx++], rate)
@@ -238,6 +245,7 @@ object PolicyHelper {
         val t0 = System.currentTimeMillis()
         val ctx = systemContext()
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audio = am
         out("LOG sdk=" + Build.VERSION.SDK_INT + " device=" + Build.MANUFACTURER + " " + Build.MODEL + " hw=" + Build.HARDWARE + " uid=" + android.os.Process.myUid())
 
         // (rate, channels, input-style mask?)  - tried in this order until one registers; every failure is logged for the diagnostic report
