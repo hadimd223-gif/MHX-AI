@@ -148,7 +148,7 @@ public class FloatingActivity extends Service {
     private TextView info_btn_icon, info_btn_label, info_btn_arrow;
     private ImageView imageview1;
 
-    private static final String COLOR_RED       = "#8B5CF6";
+    private static final String COLOR_RED       = "#C9962E";
     private static final String COLOR_RED_LIGHT = "#FFD36B";
     private static final String COLOR_BG_PANEL  = "#1A1A1A";
 
@@ -423,14 +423,14 @@ public class FloatingActivity extends Service {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        box.setBackground(gradDrawable(0xFF1A1040, 0xFF0E0922, 0xFF3B2A78, 18, 1, false));
+        box.setBackground(gradDrawable(0xFF14284A, 0xFF0B1830, 0xFF6B5320, 18, 1, false));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(168));
         lp.topMargin = dp(7);
         box.setLayoutParams(lp);
         TextView lbl = makeText(cfg.label.toUpperCase(), 14, 0xFFFFD36B, true);
         lbl.setGravity(Gravity.CENTER);
         box.addView(lbl, new LinearLayout.LayoutParams(-2, -2));
-        TextView sub = makeText("Closes the app and restores all changed files", 10, 0xFFA095CF, false);
+        TextView sub = makeText("Closes the app and restores all changed files", 10, 0xFF9FB3CF, false);
         sub.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
         sl.topMargin = dp(4);
@@ -439,7 +439,7 @@ public class FloatingActivity extends Service {
         final TextView ok = makeText(btn, 18, Color.WHITE, true);
         ok.setGravity(Gravity.CENTER);
         ok.setLetterSpacing(0.2f);
-        ok.setBackground(gradDrawable(0xFF7C3AED, 0xFFC026D3, 0xFFFFD36B, 28, 1, false));
+        ok.setBackground(gradDrawable(0xFF1F5C99, 0xFF2F8CD8, 0xFFFFD36B, 28, 1, false));
         LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(dp(150), dp(54));
         ol.topMargin = dp(16);
         box.addView(ok, ol);
@@ -494,7 +494,7 @@ public class FloatingActivity extends Service {
         row.setLayoutParams(rowLp);
 
         View accent = new View(this);
-        accent.setBackground(gradDrawable(0xFFFFD36B, 0xFF8B5CF6, 0, 3, 0, true));
+        accent.setBackground(gradDrawable(0xFFFFD36B, 0xFFC9962E, 0, 3, 0, true));
         LinearLayout.LayoutParams accLp = new LinearLayout.LayoutParams(dp(4), dp(22));
         accLp.leftMargin = dp(1);
         row.addView(accent, accLp);
@@ -718,7 +718,7 @@ public class FloatingActivity extends Service {
     private void styleSwitch(Switch sw) {
         if (sw == null) return;
 
-        GradientDrawable trackOn = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF8B5CF6, 0xFFC026D3});
+        GradientDrawable trackOn = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFC9962E, 0xFF2F8CD8});
         trackOn.setShape(GradientDrawable.RECTANGLE);
         trackOn.setCornerRadius(dp(14));
 
@@ -750,7 +750,8 @@ public class FloatingActivity extends Service {
     private void loadDefaultLogo() {
         try {
             Bitmap bmp = null;
-            if (DEFAULT_LOGO_BASE64.length() > 0) {
+            try { bmp = BitmapFactory.decodeResource(getResources(), R.drawable.emblem); } catch (Throwable ignored) {}   // theme emblem first
+            if (bmp == null && DEFAULT_LOGO_BASE64.length() > 0) {
                 try {
                     byte[] data = Base64.decode(DEFAULT_LOGO_BASE64, Base64.DEFAULT);
                     bmp = BitmapFactory.decodeByteArray(data, 0, data.length);
@@ -1089,7 +1090,7 @@ public class FloatingActivity extends Service {
             float in = dp(3);
             rect.set(in, in, w - in, h - in);
             sweep = new android.graphics.SweepGradient(w / 2f, h / 2f,
-                    new int[]{0xFF8B5CF6, 0x118B5CF6, 0xFFFFD36B, 0x11FFD36B, 0xFFD946EF, 0x11D946EF, 0xFF8B5CF6}, null);
+                    new int[]{0xFFC9962E, 0x11C9962E, 0xFFFFD36B, 0x11FFD36B, 0xFFD946EF, 0x11D946EF, 0xFFC9962E}, null);
             top = new android.graphics.LinearGradient(0, 0, 0, Math.max(1, Math.min(h, dp(80))), 0x30FFFFFF, 0x00FFFFFF,
                     android.graphics.Shader.TileMode.CLAMP);
         }
@@ -1143,7 +1144,7 @@ public class FloatingActivity extends Service {
         HeaderGlyphView(boolean drawEye) {
             super(FloatingActivity.this);
             eye = drawEye;
-            paint.setColor(0xFFC4B5FD);
+            paint.setColor(0xFFC7D2E3);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.8f * getResources().getDisplayMetrics().density);
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -1174,7 +1175,7 @@ public class FloatingActivity extends Service {
         linear1 = new GlowPanel(this);
         linear1.setOrientation(LinearLayout.VERTICAL);
         linear1.setPadding(dp(11), dp(9), dp(9), dp(7));
-        panelBg = gradDrawable(0xFF150C33, 0xFF06030D, 0xFF8B5CF6, 24, 2, true);
+        panelBg = gradDrawable(0xFF12294A, 0xFF050D1B, 0xFFC9962E, 24, 2, true);
         linear1.setBackground(panelBg);
         // Responsive floating panel width: wider for readable titles, but never full-screen.
         int availablePanelWidth = getResources().getDisplayMetrics().widthPixels - dp(28);
@@ -1192,9 +1193,9 @@ public class FloatingActivity extends Service {
         imageview1 = new ImageView(this);
         imageview1.setScaleType(ImageView.ScaleType.CENTER_CROP);
         GradientDrawable headerLogoBg = new GradientDrawable();
-        headerLogoBg.setColor(0xFF07040F);
+        headerLogoBg.setColor(0xFF050D1B);
         headerLogoBg.setCornerRadius(dp(18));
-        headerLogoBg.setStroke(dp(1), 0xFF8B5CF6);
+        headerLogoBg.setStroke(dp(1), 0xFFC9962E);
         imageview1.setBackground(headerLogoBg);
         imageview1.setClipToOutline(true);
         LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(34), dp(34));
@@ -1216,7 +1217,7 @@ public class FloatingActivity extends Service {
             try {
                 float tw = textview1.getWidth() > 0 ? textview1.getWidth() : dp(170);
                 textview1.getPaint().setShader(new android.graphics.LinearGradient(0, 0, tw, 0,
-                        new int[]{0xFFFFFFFF, 0xFFC4B5FD, 0xFFFFD36B}, null, android.graphics.Shader.TileMode.CLAMP));
+                        new int[]{0xFFFFFFFF, 0xFFC7D2E3, 0xFFFFD36B}, null, android.graphics.Shader.TileMode.CLAMP));
                 textview1.invalidate();
             } catch (Throwable ignored) { }
         } });
@@ -1227,7 +1228,7 @@ public class FloatingActivity extends Service {
 
         linear_minimize = new LinearLayout(this);
         linear_minimize.setGravity(Gravity.CENTER);
-        linear_minimize.setBackground(gradDrawable(0x448B5CF6, 0x1AFFD36B, 0xFFA78BFA, 32, 1, false));
+        linear_minimize.setBackground(gradDrawable(0x44C9962E, 0x1AFFD36B, 0xFF9FB3CF, 32, 1, false));
         HeaderGlyphView eyeGlyph = new HeaderGlyphView(true);
         linear_minimize.addView(eyeGlyph, new LinearLayout.LayoutParams(-1, -1));
         LinearLayout.LayoutParams eyeLp = new LinearLayout.LayoutParams(dp(32), dp(32));
@@ -1270,7 +1271,7 @@ public class FloatingActivity extends Service {
         tabs.addView(tabInfo);
 
         FrameLayout contentFrame = new FrameLayout(this);
-        contentFrame.setBackground(gradDrawable(0xFF0F0A24, 0xFF08051A, 0xFF3B2A78, 16, 1, true));
+        contentFrame.setBackground(gradDrawable(0xFF0C1A33, 0xFF07122A, 0xFF6B5320, 16, 1, true));
         LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(-1, dp(185));
         contentLp.topMargin = dp(1);
         bodyWrap.addView(contentFrame, contentLp);
@@ -1307,7 +1308,7 @@ public class FloatingActivity extends Service {
         TextView working = makeText("100% WORKING", 11, 0xFFFFD36B, true);
         working.setGravity(Gravity.CENTER);
         working.setTypeface(Typeface.create("sans-serif", Typeface.BOLD_ITALIC));
-        working.setBackground(panelDrawable(Color.TRANSPARENT, 0xFF3B2A78, 18, 1));
+        working.setBackground(panelDrawable(Color.TRANSPARENT, 0xFF6B5320, 18, 1));
         LinearLayout.LayoutParams workLp = new LinearLayout.LayoutParams(-1, dp(25));
         workLp.setMargins(dp(24), dp(6), dp(24), dp(2));
         bodyWrap.addView(working, workLp);
@@ -1319,10 +1320,10 @@ public class FloatingActivity extends Service {
         footer.addView(footerUser, new LinearLayout.LayoutParams(0, -1, 1f));
 
         icon = new FrameLayout(this);
-        icon.setBackground(panelDrawable(0xFF07040F, 0xFF8B5CF6, 40, 2));
+        icon.setBackground(panelDrawable(0xFF050D1B, 0xFFC9962E, 40, 2));
         ImageView floatingLogo = new ImageView(this);
         floatingLogo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        floatingLogo.setBackground(panelDrawable(0xFF07040F, 0xFF8B5CF6, 40, 2));
+        floatingLogo.setBackground(panelDrawable(0xFF050D1B, 0xFFC9962E, 40, 2));
         floatingLogo.setClipToOutline(true);
         icon.addView(floatingLogo, new FrameLayout.LayoutParams(-1, -1));
         icon.setTag(floatingLogo);
@@ -1354,11 +1355,11 @@ public class FloatingActivity extends Service {
         if (tabInfo == null) return;
         for (Map.Entry<String, LinearLayout> e : catTabs.entrySet()) {
             boolean on = e.getKey().equals(activeCategory) && !infoVisible;
-            e.getValue().setBackground(on ? gradDrawable(0xFF8B5CF6, 0xFFC026D3, 0xFFFFD36B, 14, 1, false)
-                    : gradDrawable(0xFF160E33, 0xFF0D0820, 0xFF3B2A78, 14, 1, false));
+            e.getValue().setBackground(on ? gradDrawable(0xFFC9962E, 0xFF2F8CD8, 0xFFFFD36B, 14, 1, false)
+                    : gradDrawable(0xFF12294A, 0xFF0A1730, 0xFF6B5320, 14, 1, false));
         }
-        tabInfo.setBackground(infoVisible ? gradDrawable(0xFF8B5CF6, 0xFFC026D3, 0xFFFFD36B, 14, 1, false)
-                : gradDrawable(0xFF160E33, 0xFF0D0820, 0xFF3B2A78, 14, 1, false));
+        tabInfo.setBackground(infoVisible ? gradDrawable(0xFFC9962E, 0xFF2F8CD8, 0xFFFFD36B, 14, 1, false)
+                : gradDrawable(0xFF12294A, 0xFF0A1730, 0xFF6B5320, 14, 1, false));
     }
 
     private int dp(int v) {
@@ -1373,7 +1374,7 @@ public class FloatingActivity extends Service {
         gateBox = new LinearLayout(this);
         gateBox.setOrientation(LinearLayout.VERTICAL);
         gateBox.setGravity(Gravity.CENTER);
-        gateBox.setBackground(gradDrawable(0xFF0F0A24, 0xFF08051A, 0xFF3B2A78, 16, 1, true));
+        gateBox.setBackground(gradDrawable(0xFF0C1A33, 0xFF07122A, 0xFF6B5320, 16, 1, true));
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, dp(GATE_H));
         glp.topMargin = dp(1);
         linear1.addView(gateBox, glp);
@@ -1382,7 +1383,7 @@ public class FloatingActivity extends Service {
         gateStart.setGravity(Gravity.CENTER);
         gateStart.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) gateStart.setLetterSpacing(0.12f);
-        gateStart.setBackground(gradDrawable(0xFF7C3AED, 0xFFC026D3, 0xFFFFD36B, 24, 1, false));
+        gateStart.setBackground(gradDrawable(0xFF1F5C99, 0xFF2F8CD8, 0xFFFFD36B, 24, 1, false));
         gateBox.addView(gateStart, new LinearLayout.LayoutParams(dp(150), dp(46)));
         gateStart.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { onGateStartTapped(); }
@@ -1394,16 +1395,16 @@ public class FloatingActivity extends Service {
         gateBox.addView(gateCount, new LinearLayout.LayoutParams(-2, -2));
 
         gateBarTrack = new FrameLayout(this);
-        gateBarTrack.setBackground(panelDrawable(0xFF140C2E, 0xFF3B2A78, 5, 1));
+        gateBarTrack.setBackground(panelDrawable(0xFF10203E, 0xFF6B5320, 5, 1));
         gateBarTrack.setPadding(dp(1), dp(1), dp(1), dp(1));
         gateBarFill = new View(this);
-        gateBarFill.setBackground(gradDrawable(0xFF8B5CF6, 0xFFFFD36B, 0xFFFFD36B, 4, 0, false));
+        gateBarFill.setBackground(gradDrawable(0xFFC9962E, 0xFFFFD36B, 0xFFFFD36B, 4, 0, false));
         gateBarTrack.addView(gateBarFill, new FrameLayout.LayoutParams(0, -1));
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(gateBarW + dp(2), dp(10));
         barLp.topMargin = dp(8);
         gateBox.addView(gateBarTrack, barLp);
 
-        gateHint = makeText("LOADING...", 10, 0xFFA095CF, true);
+        gateHint = makeText("LOADING...", 10, 0xFF9FB3CF, true);
         gateHint.setGravity(Gravity.CENTER);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) gateHint.setLetterSpacing(0.15f);
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-2, -2);
@@ -1514,7 +1515,7 @@ public class FloatingActivity extends Service {
         px.start();
         py.start();
 
-        ValueAnimator flash = ValueAnimator.ofObject(new ArgbEvaluator(), 0xFFE9DEFF, 0xFF8B5CF6);
+        ValueAnimator flash = ValueAnimator.ofObject(new ArgbEvaluator(), 0xFFE3EBF7, 0xFFC9962E);
         flash.setDuration(800);
         flash.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             @Override public void onAnimationUpdate(ValueAnimator a) {
@@ -1588,7 +1589,7 @@ public class FloatingActivity extends Service {
     private void resetPanelLook() {
         try {
             if (linear1 != null) { linear1.setScaleX(1f); linear1.setScaleY(1f); }
-            if (panelBg != null) panelBg.setStroke(dp(2), 0xFF8B5CF6);
+            if (panelBg != null) panelBg.setStroke(dp(2), 0xFFC9962E);
         } catch (Throwable ignored) {}
     }
 
@@ -1673,7 +1674,7 @@ public class FloatingActivity extends Service {
             int bgColor, borderColor; String iconChar;
             if ("error".equals(type)) { bgColor = 0xFF1A0000; borderColor = 0xFFFF1744; iconChar = "X"; }
             else if ("success".equals(type)) { bgColor = 0xFF0A1A0A; borderColor = 0xFF4CAF50; iconChar = "OK"; }
-            else { bgColor = 0xFF140C2E; borderColor = 0xFFC4B5FD; iconChar = "i"; }
+            else { bgColor = 0xFF10203E; borderColor = 0xFFC7D2E3; iconChar = "i"; }
 
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.RECTANGLE);

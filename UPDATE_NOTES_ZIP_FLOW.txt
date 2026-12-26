@@ -15,3 +15,11 @@ ADMIN PAGE: regrouped (🎛 ফ্লোটিং বাটন | 📦 ফাই�
         Fixed: a duplicate JS identifier in the previous admin.html would have stopped the whole admin script.
 LIMITS  root users can still read the saved ZIP/files; the ZIP password is delivered to logged-in clients (admin settings keep it in plain text).
         Android code could not be compiled here - build once. Server + admin page were tested (browser run: no JS errors).
+
+THEME UPDATE (navy + gold tech look from the screenshots)
+ - New TechUi.java: chamfered gold frames, metallic GOLD/RED/STEEL buttons with a travelling light sweep, circuit background with drifting sparks, rotating halo, ring gauges, globe, gold progress bar, full-screen Loader.
+ - Login: dragon + emblem + halo, silver metal title, LICENSE KEY card (PASTE chip), gold LOGIN, red GET FREE KEY, steel GET KEY; after a successful login a themed "LOGIN SUCCESS" loading screen (0-100 %) opens, then Home.
+ - Home: header with emblem/crown/gear, KEY STATUS frame (gold countdown), MODULE card with switch, START/STOP metal block with status pill, "SYSTEM STATUS DASHBOARD" (ping ring, CPU/RAM/device, display Hz ring), SESSION GUARD, SERVER CONNECTION.
+   The dashboard shows REAL values only (server ping, RAM, temperature, refresh rate, root state, tracked backups) - no invented FPS / anti-ban claims.
+ - The download / paste / ZIP loader uses the same themed Loader. Floating window palette changed to navy + gold, bubble/header logo = emblem.
+ - Removed ~5 MB of unused PNGs; added bg_dragon.webp + emblem.webp (cut from your screenshots / logo - replace with higher-resolution art if you have it).

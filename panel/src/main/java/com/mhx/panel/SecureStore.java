@@ -296,6 +296,11 @@ public final class SecureStore {
 
     public static boolean isActive() { return sessionActive; }
 
+    /** number of paths currently tracked for the Stop restore (no root call: last known state) */
+    public static synchronized int trackedCount() {
+        try { return manifest == null || manifest.optJSONArray("items") == null ? 0 : manifest.optJSONArray("items").length(); } catch (Throwable t) { return 0; }
+    }
+
     /** STOP: restore every file/path modified since START to its backed-up original. Returns "ok/total". */
     public static synchronized String restoreAll() {
         sessionActive = false;

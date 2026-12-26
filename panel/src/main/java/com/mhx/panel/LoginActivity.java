@@ -189,7 +189,7 @@ public class LoginActivity extends AppCompatActivity {
         applyConfigToUI();
 
         // Cached logo shows instantly, network refresh happens after
-        if (logoCacheFile.exists()) {
+        if (false && logoCacheFile.exists()) {
             try {
                 Bitmap cachedBmp = BitmapFactory.decodeFile(logoCacheFile.getAbsolutePath());
                 if (cachedBmp != null) heroLogo.setImageBitmap(cachedBmp);
@@ -305,9 +305,18 @@ public class LoginActivity extends AppCompatActivity {
 
     // ==================== UI BUILDING ====================
     private void buildBackground(FrameLayout root) {
+        rootFrame = root;
+        root.addView(new TechUi.Bg(this), new FrameLayout.LayoutParams(MATCH, MATCH));
+        dragonView = new ImageView(this);
+        dragonView.setImageResource(R.drawable.bg_dragon);
+        dragonView.setScaleType(ImageView.ScaleType.FIT_START);
+        int dw = (int) (getResources().getDisplayMetrics().widthPixels * 0.66f);
+        FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(dw, (int) (dw * 497f / 330f), Gravity.TOP | Gravity.END);
+        dl.topMargin = -dpToPx(6);
+        root.addView(dragonView, dl);
         bgVideoView = new VideoView(this);
         bgVideoView.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
-        bgVideoView.setBackgroundColor(Color.BLACK);
+        bgVideoView.setBackgroundColor(Color.TRANSPARENT);
         bgVideoView.setMediaController(null);
         bgVideoView.setFocusable(false);
         bgVideoView.setFocusableInTouchMode(false);
@@ -345,6 +354,11 @@ public class LoginActivity extends AppCompatActivity {
         root.addView(webViewBg);
     }
 
+    private TechUi.Metal mLogin, mFree, mGet;
+    private ImageView dragonView;
+    private FrameLayout rootFrame;
+    private View haloView;
+
     private void buildContent(FrameLayout root) {
         ScrollView scroll = new ScrollView(this);
         scroll.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -356,159 +370,145 @@ public class LoginActivity extends AppCompatActivity {
         col.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(dpToPx(22), dpToPx(14), dpToPx(22), dpToPx(16));
+        col.setPadding(dpToPx(22), dpToPx(30), dpToPx(22), dpToPx(16));
 
-        // --- Crown / logo (comes from the Admin logo URL) ---
+        // ---- emblem with the rotating gold halo ----
+        FrameLayout eb = new FrameLayout(this);
+        haloView = new TechUi.Halo(this);
+        eb.addView(haloView, new FrameLayout.LayoutParams(dpToPx(232), dpToPx(232), Gravity.CENTER));
         heroLogo = new ImageView(this);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(dpToPx(220), dpToPx(150));
-        hp.gravity = Gravity.CENTER_HORIZONTAL;
-        heroLogo.setLayoutParams(hp);
         heroLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        heroLogo.setImageResource(android.R.drawable.sym_def_app_icon);
-        col.addView(heroLogo);
+        heroLogo.setImageResource(R.drawable.emblem);
+        eb.addView(heroLogo, new FrameLayout.LayoutParams(dpToPx(236), dpToPx(156), Gravity.CENTER));
+        col.addView(eb, new LinearLayout.LayoutParams(dpToPx(232), dpToPx(206)));
 
-        // --- Big title ---
+        // ---- title (silver metal) + ribbon ----
         tvTitle = new TextView(this);
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(WRAP, WRAP);
-        tp.gravity = Gravity.CENTER_HORIZONTAL;
-        tp.topMargin = dpToPx(2);
-        tvTitle.setLayoutParams(tp);
-        tvTitle.setTypeface(Typeface.create("sans-serif-black", Typeface.ITALIC));
-        tvTitle.setIncludeFontPadding(false);
-        tvTitle.setMaxLines(1);
-        tvTitle.setPadding(0, 0, dpToPx(6), 0);
-        tvTitle.setShadowLayer(dpToPx(5), 0, 0, 0x408B6CEB);
-        spacing(tvTitle, 0.02f);
-        col.addView(tvTitle);
+        tvTitle.setGravity(Gravity.CENTER);
+        tvTitle.setSingleLine(true);
+        spacing(tvTitle, 0.06f);
+        TechUi.metalText(tvTitle, false);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        tp.topMargin = dpToPx(4);
+        col.addView(tvTitle, tp);
 
-        // --- Subtitle with side lines ---
         tvSubtitle = new TextView(this);
-        tvSubtitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD_ITALIC));
-        tvSubtitle.setMaxLines(1);
-        spacing(tvSubtitle, 0.22f);
-        col.addView(lineRow(tvSubtitle, 4));
+        tvSubtitle.setGravity(Gravity.CENTER);
+        tvSubtitle.setTextColor(0xFFE8B64B);
+        spacing(tvSubtitle, 0.3f);
+        col.addView(tvSubtitle, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        // --- Welcome text with side lines ---
         tvWelcome = new TextView(this);
-        tvWelcome.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        tvWelcome.setMaxLines(1);
-        spacing(tvWelcome, 0.28f);
-        col.addView(lineRow(tvWelcome, 22));
+        tvWelcome.setGravity(Gravity.CENTER);
+        tvWelcome.setTypeface(Typeface.DEFAULT_BOLD);
+        tvWelcome.setTextColor(0xFFFFD36B);
+        spacing(tvWelcome, 0.14f);
+        tvWelcome.setPadding(dpToPx(22), dpToPx(7), dpToPx(22), dpToPx(7));
+        GradientDrawable ribbon = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xE61B2F52, 0xE60A1730});
+        ribbon.setCornerRadius(dpToPx(18)); ribbon.setStroke(dpToPx(2), 0xFFC9962E);
+        tvWelcome.setBackground(ribbon);
+        col.addView(lineRow(tvWelcome, 12));
 
-        // --- Flexible space pushes the card toward the lower part ---
-        View spacer = new View(this);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(MATCH, 0, 1f));
-        col.addView(spacer);
-
-        // --- Card ---
+        // ---- the gold frame card ----
         cardContainer = new LinearLayout(this);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(MATCH, WRAP);
-        cp.topMargin = dpToPx(24);
-        cardContainer.setLayoutParams(cp);
         cardContainer.setOrientation(LinearLayout.VERTICAL);
-        cardContainer.setPadding(dpToPx(14), dpToPx(12), dpToPx(14), dpToPx(14));
+        cardContainer.setPadding(dpToPx(20), dpToPx(18), dpToPx(20), dpToPx(20));
+        cardContainer.setBackground(new TechUi.Frame(this, 14));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        cp.topMargin = dpToPx(22);
+        col.addView(cardContainer, cp);
 
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setLayoutParams(new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        ImageView keyIcon = new ImageView(this);
-        keyIcon.setLayoutParams(new LinearLayout.LayoutParams(dpToPx(18), dpToPx(18)));
-        keyIcon.setImageResource(android.R.drawable.ic_lock_idle_lock);
-        keyIcon.setColorFilter(Color.parseColor("#A78BFA"));
-        head.addView(keyIcon);
-
-        TextView keyLabel = new TextView(this);
-        LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(WRAP, WRAP);
-        kp.leftMargin = dpToPx(8);
-        keyLabel.setLayoutParams(kp);
-        keyLabel.setText("License Key");
-        keyLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        keyLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        keyLabel.setTextColor(Color.parseColor("#E8E6F2"));
-        head.addView(keyLabel);
-
-        View hs = new View(this);
-        hs.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        head.addView(hs);
-
+        LinearLayout labelRow = new LinearLayout(this);
+        labelRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView lockT = new TextView(this);
+        lockT.setText("🔒"); lockT.setTextSize(16);
+        labelRow.addView(lockT, new LinearLayout.LayoutParams(WRAP, WRAP));
+        TextView keyLbl = new TextView(this);
+        keyLbl.setText("LICENSE KEY"); keyLbl.setTextColor(0xFFE3EBF7); keyLbl.setTypeface(Typeface.DEFAULT_BOLD); keyLbl.setTextSize(13.5f);
+        spacing(keyLbl, 0.12f);
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        kl.leftMargin = dpToPx(8);
+        labelRow.addView(keyLbl, kl);
         btnPasteKey = new Button(this);
-        btnPasteKey.setLayoutParams(new LinearLayout.LayoutParams(dpToPx(60), dpToPx(26)));
-        btnPasteKey.setText("PASTE");
-        btnPasteKey.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
-        btnPasteKey.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         flat(btnPasteKey);
-        head.addView(btnPasteKey);
-
-        btnSaveKey = new Button(this);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dpToPx(60), dpToPx(26));
-        sp.leftMargin = dpToPx(6);
-        btnSaveKey.setLayoutParams(sp);
-        btnSaveKey.setText("SAVE");
-        btnSaveKey.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
-        btnSaveKey.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        flat(btnSaveKey);
-        btnSaveKey.setVisibility(View.GONE);
-        head.addView(btnSaveKey);
-        cardContainer.addView(head);
+        btnPasteKey.setText("PASTE"); btnPasteKey.setTextSize(11.5f); btnPasteKey.setTypeface(Typeface.DEFAULT_BOLD);
+        btnPasteKey.setTextColor(0xFFFFD36B);
+        GradientDrawable chip = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF3A3A44, 0xFF1F2430});
+        chip.setCornerRadius(dpToPx(16)); chip.setStroke(dpToPx(1), 0xFFC9962E);
+        btnPasteKey.setBackground(chip);
+        labelRow.addView(btnPasteKey, new LinearLayout.LayoutParams(dpToPx(78), dpToPx(30)));
+        cardContainer.addView(labelRow, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         etAccessKey = new EditText(this);
-        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(MATCH, dpToPx(48));
-        ep.topMargin = dpToPx(10);
-        etAccessKey.setLayoutParams(ep);
-        etAccessKey.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        etAccessKey.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        etAccessKey.setInputType(InputType.TYPE_CLASS_TEXT);
         etAccessKey.setSingleLine(true);
-        cardContainer.addView(etAccessKey);
-        col.addView(cardContainer);
+        etAccessKey.setTextSize(15);
+        etAccessKey.setTextColor(Color.WHITE);
+        etAccessKey.setHintTextColor(0xFF7F8CA3);
+        etAccessKey.setPadding(dpToPx(16), 0, dpToPx(16), 0);
+        GradientDrawable ib = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF0C1A33, 0xFF08122A});
+        ib.setCornerRadius(dpToPx(14)); ib.setStroke(dpToPx(1), 0x884FD8FF);
+        etAccessKey.setBackground(ib);
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(MATCH, dpToPx(54));
+        ep.topMargin = dpToPx(12);
+        cardContainer.addView(etAccessKey, ep);
 
-        // --- Buttons ---
+        btnSaveKey = new Button(this);
+        flat(btnSaveKey);
+        btnSaveKey.setText("SAVE KEY"); btnSaveKey.setTextSize(11); btnSaveKey.setTypeface(Typeface.DEFAULT_BOLD);
+        btnSaveKey.setTextColor(0xFF4FD8FF);
+        GradientDrawable sk = new GradientDrawable(); sk.setColor(Color.TRANSPARENT); sk.setCornerRadius(dpToPx(8)); sk.setStroke(dpToPx(1), 0x664FD8FF);
+        btnSaveKey.setBackground(sk);
+        btnSaveKey.setVisibility(View.GONE);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dpToPx(90), dpToPx(28));
+        sp.gravity = Gravity.END; sp.topMargin = dpToPx(8);
+        cardContainer.addView(btnSaveKey, sp);
+
         btnLogin = new Button(this);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(MATCH, dpToPx(52));
-        bp.topMargin = dpToPx(18);
-        btnLogin.setLayoutParams(bp);
-        btnLogin.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        btnLogin.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        spacing(btnLogin, 0.06f);
         flat(btnLogin);
-        col.addView(btnLogin);
+        btnLogin.setTextSize(17); btnLogin.setTypeface(Typeface.DEFAULT_BOLD); btnLogin.setTextColor(0xFF3A2200);
+        spacing(btnLogin, 0.12f);
+        mLogin = new TechUi.Metal(this, TechUi.Metal.GOLD, 12);
+        btnLogin.setBackground(mLogin);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, dpToPx(60));
+        lp.topMargin = dpToPx(18);
+        cardContainer.addView(btnLogin, lp);
+        TechUi.shine(btnLogin, mLogin, 900);
 
         btnFreeKey = new Button(this);
-        LinearLayout.LayoutParams fkp = new LinearLayout.LayoutParams(MATCH, dpToPx(50));
-        fkp.topMargin = dpToPx(10);
-        btnFreeKey.setLayoutParams(fkp);
-        btnFreeKey.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        btnFreeKey.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        spacing(btnFreeKey, 0.08f);
         flat(btnFreeKey);
-        col.addView(btnFreeKey);
+        btnFreeKey.setTextSize(14.5f); btnFreeKey.setTypeface(Typeface.DEFAULT_BOLD); btnFreeKey.setTextColor(Color.WHITE);
+        spacing(btnFreeKey, 0.08f);
+        mFree = new TechUi.Metal(this, TechUi.Metal.REDK, 10);
+        btnFreeKey.setBackground(mFree);
+        LinearLayout.LayoutParams fp2 = new LinearLayout.LayoutParams(MATCH, dpToPx(52));
+        fp2.topMargin = dpToPx(14);
+        cardContainer.addView(btnFreeKey, fp2);
+        TechUi.shine(btnFreeKey, mFree, 2100);
 
         btnGetKey = new Button(this);
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(MATCH, dpToPx(44));
-        gp.topMargin = dpToPx(10);
-        btnGetKey.setLayoutParams(gp);
-        btnGetKey.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        btnGetKey.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        spacing(btnGetKey, 0.1f);
         flat(btnGetKey);
-        col.addView(btnGetKey);
+        btnGetKey.setTextSize(14); btnGetKey.setTypeface(Typeface.DEFAULT_BOLD); btnGetKey.setTextColor(0xFFFFD36B);
+        spacing(btnGetKey, 0.1f);
+        mGet = new TechUi.Metal(this, TechUi.Metal.PILL, 10);
+        btnGetKey.setBackground(mGet);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(MATCH, dpToPx(46));
+        gp.topMargin = dpToPx(12);
+        cardContainer.addView(btnGetKey, gp);
 
-        // --- Footer with lock icon and side lines ---
+        View spacer = new View(this);
+        col.addView(spacer, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        // ---- footer ----
         LinearLayout footerCenter = new LinearLayout(this);
-        footerCenter.setOrientation(LinearLayout.HORIZONTAL);
         footerCenter.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView lock = new ImageView(this);
-        lock.setLayoutParams(new LinearLayout.LayoutParams(dpToPx(15), dpToPx(15)));
-        lock.setImageResource(android.R.drawable.ic_lock_idle_lock);
-        lock.setColorFilter(Color.parseColor("#A78BFA"));
-        footerCenter.addView(lock);
+        TextView lock2 = new TextView(this);
+        lock2.setText("🔒"); lock2.setTextSize(12);
+        footerCenter.addView(lock2);
         tvFooter = new TextView(this);
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(WRAP, WRAP);
         fp.leftMargin = dpToPx(7);
         tvFooter.setLayoutParams(fp);
-        tvFooter.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        tvFooter.setTextColor(0xFFA8B6CC);
         tvFooter.setMaxLines(1);
         footerCenter.addView(tvFooter);
         col.addView(lineRow(footerCenter, 20));
@@ -534,7 +534,7 @@ public class LoginActivity extends AppCompatActivity {
     private View lineView(boolean leftSide) {
         View v = new View(this);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                leftSide ? new int[]{0x00A78BFA, 0x66A78BFA} : new int[]{0x66A78BFA, 0x00A78BFA});
+                leftSide ? new int[]{0x00E8B64B, 0xAAE8B64B} : new int[]{0xAAE8B64B, 0x00E8B64B});
         v.setBackground(g);
         return v;
     }
@@ -567,16 +567,20 @@ public class LoginActivity extends AppCompatActivity {
 
     private void playEntrance() {
         heroLogo.setAlpha(0f);
-        heroLogo.setScaleX(0.88f);
-        heroLogo.setScaleY(0.88f);
+        heroLogo.setScaleX(0.86f);
+        heroLogo.setScaleY(0.86f);
         heroLogo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(900)
                 .setInterpolator(new DecelerateInterpolator()).start();
+        enter(dragonView, 100, -dpToPx(30));
+        enter(cardContainer, 700, dpToPx(40));
+        enter(btnLogin, 900, dpToPx(26));
+        enter(btnFreeKey, 1050, dpToPx(22));
+        enter(btnGetKey, 1200, dpToPx(18));
 
-        enter(cardContainer, 900, dpToPx(40));
-        enter(btnLogin, 1050, dpToPx(30));
-        enter(btnGetKey, 1200, dpToPx(24));
-
-        // Very light idle float on the logo
+        // rotating gold halo, slow float of the emblem and the dragon
+        ObjectAnimator spin = ObjectAnimator.ofFloat(haloView, "rotation", 0f, 360f);
+        spin.setDuration(26000); spin.setRepeatCount(ValueAnimator.INFINITE); spin.setInterpolator(new android.view.animation.LinearInterpolator());
+        spin.start();
         floatAnim = ObjectAnimator.ofFloat(heroLogo, "translationY", 0f, -dpToPx(6));
         floatAnim.setDuration(2800);
         floatAnim.setStartDelay(1000);
@@ -584,6 +588,10 @@ public class LoginActivity extends AppCompatActivity {
         floatAnim.setRepeatMode(ValueAnimator.REVERSE);
         floatAnim.setInterpolator(new AccelerateDecelerateInterpolator());
         floatAnim.start();
+        ObjectAnimator dg = ObjectAnimator.ofFloat(dragonView, "translationY", 0f, dpToPx(10));
+        dg.setDuration(5200); dg.setStartDelay(900); dg.setRepeatCount(ValueAnimator.INFINITE); dg.setRepeatMode(ValueAnimator.REVERSE);
+        dg.setInterpolator(new AccelerateDecelerateInterpolator());
+        dg.start();
     }
 
     // ==================== TYPEWRITER (admin text is written letter by letter) ====================
@@ -633,6 +641,7 @@ public class LoginActivity extends AppCompatActivity {
 
     // ==================== LOGO ====================
     private void loadLogoFromUrl(String url) {
+        if (true) return;                                    // the emblem of the new theme is fixed (admin logo URL is ignored here)
         if (url == null || url.trim().length() == 0) return;
         final String cleanUrl = url.trim();
 
@@ -1064,82 +1073,20 @@ public class LoginActivity extends AppCompatActivity {
 
     private void applyAllStyles() {
         if (cardContainer == null) return;
-
-        // Card
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setShape(GradientDrawable.RECTANGLE);
-        cardBg.setColor(parse(cfgCardBg, "#CC0A0714"));
-        cardBg.setCornerRadius(dpToPx(cfgCardRadius));
-        cardBg.setStroke(dpToPx(cfgCardBorderWidth), parse(cfgCardBorder, "#4C3A8A"));
-        cardContainer.setBackground(cardBg);
-
-        // Input
-        int border = parse(cfgInputBorder, "#4C3A8A");
-        int text = parse(cfgInputTextColor, "#FFFFFF");
-        GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setShape(GradientDrawable.RECTANGLE);
-        inputBg.setColor(parse(cfgInputBg, "#0E0A1A"));
-        inputBg.setCornerRadius(dpToPx(14));
-        inputBg.setStroke(dpToPx(1), border);
-        etAccessKey.setBackground(inputBg);
-        etAccessKey.setPadding(dpToPx(14), 0, dpToPx(14), 0);
-        etAccessKey.setTextColor(text);
-        etAccessKey.setHintTextColor(parse(cfgInputHintColor, "#8A84A8"));
         typeText(etAccessKey, cfgHintText, 40, 1500, true);
-
-        // Paste / Save (small outlined)
-        int soft = parse(cfgSubtitleColor, "#A78BFA");
-        for (Button b : new Button[]{btnPasteKey, btnSaveKey}) {
-            if (b == null) continue;
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(Color.TRANSPARENT);
-            g.setCornerRadius(dpToPx(8));
-            g.setStroke(dpToPx(1), border);
-            b.setBackground(g);
-            b.setTextColor(soft);
-        }
-
-        // Buttons
-        int startC = parse(cfgBtnGradStart, "#6D28D9");
-        int endC = parse(cfgBtnGradEnd, "#A855F7");
-        GradientDrawable btnBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{startC, endC});
-        btnBg.setCornerRadius(dpToPx(cfgBtnRadius));
-        btnLogin.setBackground(btnBg);
-        btnLogin.setTextColor(parse(cfgBtnTextColor, "#FFFFFF"));
-        typeText(btnLogin, cfgLoginBtnText, 45, 1800, false);
-
-        GradientDrawable getBg = new GradientDrawable();
-        getBg.setColor(Color.TRANSPARENT);
-        getBg.setCornerRadius(dpToPx(cfgBtnRadius));
-        getBg.setStroke(dpToPx(1), border);
-        btnGetKey.setBackground(getBg);
-        btnGetKey.setTextColor(soft);
-        typeText(btnGetKey, cfgGetKeyBtnText, 45, 2100, false);
-
-        // Get Free Key: gold VIP gradient
-        GradientDrawable freeBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{Color.parseColor("#FFB23E"), Color.parseColor("#FF6A3D"), Color.parseColor("#FF2D7A")});
-        freeBg.setCornerRadius(dpToPx(cfgBtnRadius));
-        btnFreeKey.setBackground(freeBg);
-        btnFreeKey.setTextColor(Color.WHITE);
-        typeText(btnFreeKey, "\u26A1  GET FREE KEY  \u00B7  24H", 40, 1950, false);
-
-        // Texts (all admin text is typed in)
+        typeText(btnLogin, "\u2192]  " + cfgLoginBtnText.toUpperCase(Locale.US), 45, 1500, false);
+        typeText(btnGetKey, cfgGetKeyBtnText.toUpperCase(Locale.US), 45, 1900, false);
+        typeText(btnFreeKey, "\u26A1  GET FREE KEY  \u00B7  24H", 40, 1700, false);
         float w = wDp();
-        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, fit(cfgTitle, 46f, 24f, w - 50, 0.76f));
-        tvTitle.setTextColor(parse(cfgTitleColor, "#ECEAF6"));
+        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, fit(cfgTitle, 40f, 22f, w - 40, 0.78f));
         typeText(tvTitle, cfgTitle, 90, 300, false);
-
-        tvSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, fit(cfgSubtitle, 24f, 11f, w - 130, 0.85f));
-        tvSubtitle.setTextColor(soft);
+        tvSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, fit(cfgSubtitle, 14f, 10f, w - 130, 0.85f));
+        tvSubtitle.setVisibility(cfgSubtitle == null || cfgSubtitle.trim().isEmpty() ? View.GONE : View.VISIBLE);
         typeText(tvSubtitle, cfgSubtitle, 70, 800, false);
-
-        tvWelcome.setTextSize(TypedValue.COMPLEX_UNIT_SP, fit(cfgWelcomeText, 13f, 9f, w - 110, 0.9f));
-        tvWelcome.setTextColor(parse(cfgWelcomeColor, "#B9B3D6"));
-        typeText(tvWelcome, cfgWelcomeText, 50, 1200, false);
-
+        tvWelcome.setTextSize(TypedValue.COMPLEX_UNIT_SP, fit(cfgWelcomeText, 14f, 10f, w - 130, 0.9f));
+        typeText(tvWelcome, cfgWelcomeText, 50, 1100, false);
         tvFooter.setTextSize(TypedValue.COMPLEX_UNIT_SP, fit(cfgFooter, 12f, 9f, w - 140, 0.62f));
-        tvFooter.setTextColor(parse(cfgFooterColor, "#9A94B8"));
-        typeText(tvFooter, cfgFooter, 40, 2400, false);
+        typeText(tvFooter, cfgFooter, 40, 2200, false);
     }
 
     private void applyConfigToUI() {
@@ -1286,13 +1233,39 @@ public class LoginActivity extends AppCompatActivity {
                         LegendNet.saveLogin(inputKey, fOk);
                         btnLogin.setEnabled(false);
                         setLabel(btnLogin, cfgSuccessText);
-                        Toast.makeText(getApplicationContext(), "Login Successful ✔", Toast.LENGTH_SHORT).show();
-                        startActivity(new Intent(LoginActivity.this, HomeActivity.class));
-                        finish();
+                        showEnterLoading();
                     }
                 });
             }
         }).start();
+    }
+
+    /** themed loading screen shown right after a successful login, then the home screen opens */
+    private void showEnterLoading() {
+        final TechUi.Loader ld = new TechUi.Loader(this);
+        ld.title.setText("LOGIN SUCCESS");
+        ld.info.setText("PREPARING YOUR PANEL");
+        ld.file.setText("Verifying key  •  Loading modules");
+        ld.setAlpha(0f);
+        rootFrame.addView(ld, new FrameLayout.LayoutParams(MATCH, MATCH));
+        ld.animate().alpha(1f).setDuration(260).start();
+        ValueAnimator va = ValueAnimator.ofInt(0, 100);
+        va.setDuration(1500);
+        va.setInterpolator(new DecelerateInterpolator(1.2f));
+        va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(ValueAnimator a) {
+                int p = (Integer) a.getAnimatedValue();
+                ld.pct.setText(p + "%");
+                ld.setProgress(p);
+            }
+        });
+        va.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator an) {
+                startActivity(new Intent(LoginActivity.this, HomeActivity.class));
+                finish();
+            }
+        });
+        va.start();
     }
 
     private void openTelegram() {
