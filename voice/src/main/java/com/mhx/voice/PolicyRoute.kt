@@ -35,33 +35,49 @@ object PolicyRoute {
     @Volatile private var cutNow = false   // stop pressed -> remove the policy immediately (no 0.5 s tail)
     val log = StringBuffer()
 
-    // ---- live "clone voice": while on, the policy stays registered and the real mic is changed before it is sent
+    // ---- live "clone voice": the privileged helper itself records the mic, changes it and feeds the other apps
     @Volatile var live = false
     @Volatile var female = true
+        set(v) { field = v; if (live) send(3, if (v) 1 else 0) }
+    @Volatile var peakNow = 0
+    @Volatile var sentFrames = 0L
     @Volatile var onLiveEnd: ((String) -> Unit)? = null
+    @Volatile private var liveLatch: CountDownLatch? = null
+    @Volatile private var liveErr = ""
+
+    private fun send(vararg b: Int): Boolean = try {
+        val os = proc!!.outputStream
+        synchronized(sess) { os.write(ByteArray(b.size) { b[it].toByte() }); os.flush() }
+        true
+    } catch (_: Throwable) { false }
 
     fun startLive(ctx: Context, asFemale: Boolean): String? {
         val p = proc
         if (!ready || p == null) return "AudioPolicy route is not active: " + error.take(90)
-        if (ctx.checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED) return "Allow the microphone permission in the app first"
-        if (!uidExcluded) return "This phone cannot keep MHX VOICE out of the mic route, so live voice will not work"
+        if (!uidExcluded) return "This phone cannot keep MHX VOICE out of the mic route"
+        stopVoice()
+        var i = 0
+        while (pumping && i++ < 100) Thread.sleep(20)       // let a soundboard voice finish its tail
         synchronized(sess) {
-            female = asFemale
+            val active = CountDownLatch(1)
+            actErr = ""; actLatch = active
+            if (!send(1)) return "helper pipe closed"
+            if (!active.await(3, TimeUnit.SECONDS)) return "policy activation timeout"
+            if (actErr.isNotEmpty()) return actErr
+            val l = CountDownLatch(1)
+            liveErr = ""; liveLatch = l; sentFrames = 0L; peakNow = 0; female = asFemale
+            if (!send(3, if (asFemale) 1 else 0)) return "helper pipe closed"
+            if (!l.await(5, TimeUnit.SECONDS)) liveErr = "mic start timeout"
+            if (liveErr.isNotEmpty()) { send(4); send(2); return liveErr }
             live = true
-            cutNow = false
-            if (!always && !pumping) {
-                val e = beginSession(ctx, p)
-                if (e != null) { live = false; return e }
-            }
         }
         return null
     }
 
     fun stopLive() {
-        synchronized(sess) {
-            live = false
-            synchronized(vl) { if (voice == null && !always) cutNow = true }
-        }
+        if (!live) return
+        live = false
+        send(4); send(2)
     }
 
     private fun liveFailed(why: String) {
@@ -100,7 +116,15 @@ object PolicyRoute {
         Thread {
             try {
                 p.inputStream.bufferedReader().forEachLine { l ->
+                    if (l.startsWith("METER ")) {
+                        val t = l.split(" ")
+                        peakNow = t.getOrNull(1)?.toIntOrNull() ?: 0
+                        sentFrames = t.getOrNull(2)?.toLongOrNull() ?: 0L
+                        return@forEachLine
+                    }
                     log.append(l).append('\n')
+                    if (l.startsWith("LIVEOK")) liveLatch?.countDown()
+                    else if (l.startsWith("FAILLIVE")) { liveErr = l.removePrefix("FAILLIVE "); liveLatch?.countDown(); liveFailed(liveErr) }
                     if (log.length > 8000) log.delete(0, 3000)
                     if (l.startsWith("READY ")) {
                         val t = l.trim().split(" ")
@@ -116,7 +140,8 @@ object PolicyRoute {
             if (res[0].isEmpty()) res[0] = "helper exited: " + log.toString().trim().lines().lastOrNull().orEmpty().take(100)
             latch.countDown()
             actErr = "helper exited"; actLatch?.countDown()
-            if (proc === p) { ready = false; proc = null; pumping = false }
+            liveErr = "helper exited"; liveLatch?.countDown()
+            if (proc === p) { ready = false; proc = null; pumping = false; liveFailed("Mic helper stopped") }
         }.also { it.isDaemon = true }.start()
         if (!latch.await(9, TimeUnit.SECONDS)) { try { p.destroy() } catch (_: Throwable) {}; return fail("helper timeout") }
         if (res[0] != "OK") { try { p.destroy() } catch (_: Throwable) {}; return fail(res[0]) }
@@ -160,9 +185,6 @@ object PolicyRoute {
             var next = System.nanoTime()
             var lastBusy = System.currentTimeMillis()
             var broken = false
-            var changer: VoiceChanger? = null
-            var changerFemale = female
-            var silent = 0
             try {
                 while (proc === p) {
                     var n = 0
@@ -173,19 +195,6 @@ object PolicyRoute {
                         val wait = (next - System.nanoTime()) / 1_000_000L
                         if (wait > 0) Thread.sleep(wait) else next = System.nanoTime()
                     }
-                    if (live) {
-                        if (rec == null) liveFailed("Could not open the microphone")
-                        else {
-                            var peak = 0
-                            for (i in 0 until frames) peak = maxOf(peak, Math.abs(mic[i].toInt()))
-                            silent = if (peak == 0) silent + 1 else 0
-                            if (silent >= 250) { silent = 0; liveFailed("Android is giving MHX VOICE a silent mic while the other app records") }
-                            var ch2 = changer
-                            if (ch2 == null || changerFemale != female) { changerFemale = female; ch2 = VoiceChanger(r, changerFemale); changer = ch2 }
-                            ch2.process(mic, frames)
-                        }
-                        lastBusy = System.currentTimeMillis()
-                    } else changer = null
                     var v: ShortArray?; var vp: Int
                     synchronized(vl) { v = voice; vp = vpos }
                     val cur = v
@@ -210,10 +219,10 @@ object PolicyRoute {
                     if (done) try { cb?.invoke(null) } catch (_: Throwable) {}
 
                     // AUTO mode: voice finished a moment ago -> remove the policy, the real mic works normally again
-                    if (!always && !live && (cutNow || System.currentTimeMillis() - lastBusy > TAIL_MS)) {
+                    if (!always && (cutNow || System.currentTimeMillis() - lastBusy > TAIL_MS)) {
                         var stop = false
                         synchronized(sess) {
-                            synchronized(vl) { if (voice == null && !live) stop = true }
+                            synchronized(vl) { if (voice == null) stop = true }
                             if (stop) { try { os.write(2); os.flush() } catch (_: Throwable) {}; pumping = false }
                         }
                         if (stop) break
@@ -226,7 +235,6 @@ object PolicyRoute {
                 try { rec?.stop() } catch (_: Throwable) {}
                 try { rec?.release() } catch (_: Throwable) {}
                 micOn = false
-                if (broken) liveFailed("The mic route stopped")
                 if (broken && proc === p) { ready = false; proc = null }
                 if (broken || always) pumping = false
             }
@@ -236,6 +244,7 @@ object PolicyRoute {
     /** Starts mixing the voice into the microphone. Returns an error text or null. onEnd(null) when it finished by itself. */
     fun inject(ctx: Context, v: Voice, onEnd: (String?) -> Unit): String? {
         val p = proc
+        if (live) return "Stop clone voice first"
         if (!ready || p == null) return "AudioPolicy route is not active"
         return try {
             val f = VoiceStore.wav(ctx, v.id)

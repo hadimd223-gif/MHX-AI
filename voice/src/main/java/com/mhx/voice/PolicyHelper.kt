@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
 import android.media.AudioTrack
 import android.os.Build
 import android.os.Looper
@@ -117,6 +118,12 @@ object PolicyHelper {
                 addMix!!.invoke(rb, ruleUid or 0x8000, uid); excluded = true
             } catch (t: Throwable) { out("LOG exclude uid fallback: " + why(t)) }
         }
+        // the helper records the real mic for clone voice, so it must stay outside the mix too
+        try {
+            val ex = rbC.methods.firstOrNull { it.name == "excludeMixRule" && it.parameterTypes.size == 2 }
+            if (ex != null) ex.invoke(rb, ruleUid, android.os.Process.myUid()) else addMix!!.invoke(rb, ruleUid or 0x8000, android.os.Process.myUid())
+            selfExcluded = true
+        } catch (t: Throwable) { out("LOG exclude helper: " + why(t)) }
         val rule = rbC.getMethod("build").invoke(rb)
 
         val mask = if (inMask) (if (ch == 1) AudioFormat.CHANNEL_IN_MONO else AudioFormat.CHANNEL_IN_STEREO)
@@ -146,6 +153,77 @@ object PolicyHelper {
             unregister(am, policy)
             throw t
         }
+    }
+
+    // ---------------------------------------------------------------- live voice changer
+    private var selfExcluded = false
+    @Volatile private var liveOn = false
+    @Volatile private var liveFemale = true
+    private var liveThread: Thread? = null
+
+    private fun openMic(source: Int, rate: Int): AudioRecord? = try {
+        val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val r = AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, rate / 10))
+        if (r.state == AudioRecord.STATE_INITIALIZED) {
+            r.startRecording()
+            if (r.recordingState == AudioRecord.RECORDSTATE_RECORDING) r else { r.release(); null }
+        } else { r.release(); null }
+    } catch (t: Throwable) { out("LOG mic source $source: " + why(t)); null }
+
+    private fun startLive(track: AudioTrack, rate: Int, ch: Int) {
+        if (liveThread?.isAlive == true) return
+        liveOn = true
+        liveThread = Thread {
+            // HOTWORD first: Android keeps it running while a game / call app records. The others need the helper excluded.
+            val sources = if (selfExcluded) intArrayOf(1999, 9, 6, 1, 5) else intArrayOf(1999)
+            var idx = 0
+            var rec: AudioRecord? = null
+            while (rec == null && idx < sources.size) rec = openMic(sources[idx++], rate)
+            if (rec == null) { out("FAILLIVE Root/Shizuku process could not open the microphone"); return@Thread }
+            out("LIVEOK " + sources[idx - 1])
+            val frames = rate / 50
+            val mic = ShortArray(frames)
+            val bytes = ByteArray(frames * ch * 2)
+            var changer: VoiceChanger? = null
+            var female = liveFemale
+            var sent = 0L
+            var silent = 0
+            var peak = 0
+            try {
+                while (liveOn) {
+                    val n = rec!!.read(mic, 0, frames)
+                    if (n <= 0) { out("FAILLIVE microphone read error $n"); break }
+                    var pk = 0
+                    for (i in 0 until n) pk = maxOf(pk, Math.abs(mic[i].toInt()))
+                    peak = maxOf(peak, pk)
+                    silent = if (pk == 0) silent + 1 else 0
+                    if (silent >= 75 && idx < sources.size) {          // 1.5 s of pure silence -> try the next source
+                        val next = openMic(sources[idx++], rate)
+                        if (next != null) { rec!!.release(); rec = next; out("LOG silent, switched to source " + sources[idx - 1]) }
+                        silent = 0
+                        continue
+                    }
+                    var c = changer
+                    if (c == null || female != liveFemale) { female = liveFemale; c = VoiceChanger(rate, female); changer = c }
+                    c.process(mic, n)
+                    for (i in 0 until n) for (k in 0 until ch) {
+                        val o = (i * ch + k) * 2
+                        bytes[o] = mic[i].toInt().toByte(); bytes[o + 1] = (mic[i].toInt() shr 8).toByte()
+                    }
+                    val w = track.write(bytes, 0, n * ch * 2)
+                    if (w < 0) { out("FAILLIVE cannot feed the other app ($w)"); break }
+                    if (++sent % 25 == 0L) { out("METER $peak $sent"); peak = 0 }
+                }
+            } catch (t: Throwable) { out("FAILLIVE " + why(t)) }
+            try { rec?.stop() } catch (_: Throwable) {}
+            try { rec?.release() } catch (_: Throwable) {}
+        }.also { it.start() }
+    }
+
+    private fun stopLive() {
+        liveOn = false
+        try { liveThread?.join(1000) } catch (_: Throwable) {}
+        liveThread = null
     }
 
     private fun unregister(am: AudioManager, policy: Any) {
@@ -185,6 +263,7 @@ object PolicyHelper {
 
         var cur: Built? = built
         fun release() {
+            stopLive()
             val b = cur ?: return
             cur = null
             try { b.track.stop() } catch (_: Throwable) {}
@@ -225,6 +304,12 @@ object PolicyHelper {
                         } else out("ACTIVE")
                     }
                     2 -> { release(); out("IDLE") }
+                    3 -> {
+                        liveFemale = inp.read() == 1
+                        val b = cur
+                        if (b == null) out("FAILLIVE policy is not active") else startLive(b.track, rate, ch)
+                    }
+                    4 -> stopLive()
                 }
             }
         } finally {

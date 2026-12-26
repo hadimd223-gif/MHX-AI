@@ -294,7 +294,7 @@ class OverlayService : Service() {
         listOf("👩 মেয়ের কণ্ঠ", "👨 ছেলের কণ্ঠ").forEachIndexed { i, t ->
             val c = pill(t) {
                 prefs().edit().putBoolean("clonefemale", i == 0).apply()
-                PolicyRoute.female = i == 0      // switches at once, also while running
+                Thread { PolicyRoute.female = i == 0 }.start()      // switches at once, also while running
                 paintClone()
             }
             genders.add(c)
@@ -303,6 +303,9 @@ class OverlayService : Service() {
         cloneBox.addView(genderRow, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         liveBtn = pill("") { toggleLive() }.apply { textSize = 16f; setPadding(dp(10), dp(15), dp(10), dp(15)) }
         cloneBox.addView(liveBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        val rep = pill("📋 রিপোর্ট কপি করুন") { copyReport() }
+        paintPill(rep, false)
+        cloneBox.addView(rep, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         p.addView(cloneBox, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         PolicyRoute.onLiveEnd = { why -> ui.post { paintClone(); say("⚠ $why", BAD) } }
 
@@ -353,8 +356,37 @@ class OverlayService : Service() {
         liveBtn.background = if (on) grad(BAD, Color.parseColor("#FFB02A55"), 16) else grad(OK, Color.parseColor("#FF19B88C"), 16)
     }
 
+    private val meter = object : Runnable {
+        override fun run() {
+            if (!PolicyRoute.live) return
+            val lvl = minOf(100, PolicyRoute.peakNow * 100 / 8000)
+            say("● লাইভ · মাইক $lvl% · পাঠানো ${PolicyRoute.sentFrames / 50} সেকেন্ড", if (lvl > 0) OK else BAD)
+            ui.postDelayed(this, 500)
+        }
+    }
+
+    private fun copyReport() {
+        say("রিপোর্ট বানানো হচ্ছে…", MUTED)
+        // taken now, so keep Start on and the other app's call open while pressing this
+        val head = "live=${PolicyRoute.live} ready=${PolicyRoute.ready} micOn=${PolicyRoute.micOn} peak=${PolicyRoute.peakNow} sent=${PolicyRoute.sentFrames} mode=${Inject.mode} error=${PolicyRoute.error}"
+        Thread {
+            val dump = try {
+                if (Inject.mode.isEmpty()) "not connected" else Priv.run(
+                    "getprop ro.product.model; getprop ro.build.version.release; appops get $packageName RECORD_AUDIO; " +
+                    "dumpsys audio | grep -iE 'rec(ord|ording)|silenced|AudioPolicy|mix' | tail -n 60; " +
+                    "dumpsys media.audio_policy | grep -iE -A3 'input|mix|silenced' | head -n 120", Inject.mode, 15000).second
+            } catch (t: Throwable) { t.message ?: "error" }
+            val text = head + "\n" + PolicyRoute.log.toString().takeLast(3000) + "\n" + dump.take(12000)
+            ui.post {
+                (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("mhx report", text))
+                say("রিপোর্ট কপি হয়েছে — চ্যাটে পেস্ট করুন", OK)
+            }
+        }.start()
+    }
+
     private fun toggleLive() {
-        if (PolicyRoute.live) { PolicyRoute.stopLive(); paintClone(); say("ক্লোন ভয়েস বন্ধ", MUTED); return }
+        if (PolicyRoute.live) { Thread { PolicyRoute.stopLive(); ui.post { paintClone(); say("ক্লোন ভয়েস বন্ধ", MUTED) } }.start(); return }
         if (!sessionOk()) { stopSelf(); return }
         goForeground()      // adds the microphone service type if the permission was granted after the window opened
         cloneBusy = true; paintClone()
@@ -365,6 +397,9 @@ class OverlayService : Service() {
                 if (!Inject.connected) connectedNow = Inject.connect(this).startsWith("OK:")
                 if (!Inject.connected) "Shizuku বা Root permission দিন"
                 else {
+                    // lets the mic keep working while a game / call app is in front
+                    if (Inject.mode == "root") Priv.run("appops set $packageName RECORD_AUDIO allow", Inject.mode, 5000)
+                    if (PolicyRoute.always) { PolicyRoute.disarm(); PolicyRoute.always = false }
                     if (!PolicyRoute.ready) PolicyRoute.arm(this, Inject.mode, true)
                     if (running) PolicyRoute.startLive(this, fem) else null
                 }
@@ -374,7 +409,7 @@ class OverlayService : Service() {
                 if (!running) { PolicyRoute.disarm(); return@post }
                 if (connectedNow) paintConnected("OK:" + Inject.mode)
                 paintClone()
-                if (err != null) say("⚠ $err", BAD) else say("● লাইভ চলছে — এখন কথা বলুন", OK)
+                if (err != null) say("⚠ $err", BAD) else { ui.removeCallbacks(meter); ui.post(meter) }
             }
         }.start()
     }
@@ -525,6 +560,7 @@ class OverlayService : Service() {
 
     private fun toggle(v: Voice) {
         if (!sessionOk()) { stopSelf(); return }
+        if (PolicyRoute.live) { say("আগে ক্লোন ভয়েস Stop করুন", BAD); return }
         if (Inject.connected) { Engine.toggle(this, v, true, soundOn); return }
         // not connected yet -> connect automatically, then play
         say("Connecting…", MUTED)
