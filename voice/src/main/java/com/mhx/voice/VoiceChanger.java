@@ -31,7 +31,7 @@ public final class VoiceChanger {
         written += n;
         detect();
         // always an audible change: female = higher pitch and smaller throat, male = lower pitch and bigger throat
-        double want = female ? clamp(215 / avgF0, 1.12, 1.9) : clamp(108 / avgF0, 0.6, 0.9);
+        double want = female ? clamp(270 / avgF0, 1.2, 2.1) : clamp(108 / avgF0, 0.6, 0.9);
         ratio += (want - ratio) * 0.15;                      // glide, no jumps
         double formant = female ? 1.18 : 0.84;
         long end = written - delay;
@@ -67,7 +67,7 @@ public final class VoiceChanger {
                 emitted = p + 1;
             }
             low += 0.1f * (v - low);                         // tone: brighter female, warmer male
-            v = female ? v - 0.3f * low : v + 0.35f * low;
+            v = female ? v - 0.15f * low : v + 0.35f * low;
             v = (float) (31000 * Math.tanh(v / 31000));      // soft limit, no crackle
             buf[i] = (short) Math.round(v);
         }
