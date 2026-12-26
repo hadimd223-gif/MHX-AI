@@ -95,6 +95,9 @@ import java.util.zip.ZipInputStream;
  */
 public class FloatingActivity extends Service {
 
+    /** Current service instance, used by HomeActivity to avoid overlapping popups. */
+    public static volatile FloatingActivity INSTANCE;
+
     private static final String FB_GLOBAL   = "FIXAMODS_CONFIG/global";
     private static final String FB_SWITCHES = "FIXAMODS_CONFIG/switches";
 
@@ -249,6 +252,7 @@ public class FloatingActivity extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        INSTANCE = this;
         clearRedirectStates();
 
         try { startAsForeground(); } catch (Throwable t) { t.printStackTrace(); }
@@ -3543,6 +3547,7 @@ public class FloatingActivity extends Service {
 
     @Override
     public void onDestroy() {
+        if (INSTANCE == this) INSTANCE = null;
         super.onDestroy();
         svcDestroyed = true;
         sessionRunning = false;

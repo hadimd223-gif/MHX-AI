@@ -1011,7 +1011,7 @@ public class HomeActivity extends Activity {
         } }).start();
     }
 
-    private TextView pill(String t, int size, int color, boolean bold) {
+    private TextView pill(String t, float size, int color, boolean bold) {
         TextView v = text(t, size, color, bold);
         v.setGravity(Gravity.CENTER);
         return v;
