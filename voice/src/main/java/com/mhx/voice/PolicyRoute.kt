@@ -35,6 +35,41 @@ object PolicyRoute {
     @Volatile private var cutNow = false   // stop pressed -> remove the policy immediately (no 0.5 s tail)
     val log = StringBuffer()
 
+    // ---- live "clone voice": while on, the policy stays registered and the real mic is changed before it is sent
+    @Volatile var live = false
+    @Volatile var female = true
+    @Volatile var onLiveEnd: ((String) -> Unit)? = null
+
+    fun startLive(ctx: Context, asFemale: Boolean): String? {
+        val p = proc
+        if (!ready || p == null) return "AudioPolicy route is not active: " + error.take(90)
+        if (ctx.checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED) return "Allow the microphone permission in the app first"
+        if (!uidExcluded) return "This phone cannot keep MHX VOICE out of the mic route, so live voice will not work"
+        synchronized(sess) {
+            female = asFemale
+            live = true
+            cutNow = false
+            if (!always && !pumping) {
+                val e = beginSession(ctx, p)
+                if (e != null) { live = false; return e }
+            }
+        }
+        return null
+    }
+
+    fun stopLive() {
+        synchronized(sess) {
+            live = false
+            synchronized(vl) { if (voice == null && !always) cutNow = true }
+        }
+    }
+
+    private fun liveFailed(why: String) {
+        if (!live) return
+        live = false
+        onLiveEnd?.invoke(why)
+    }
+
     private const val TAIL_MS = 500L
     private val lock = Any()
     private val sess = Any()
@@ -125,6 +160,9 @@ object PolicyRoute {
             var next = System.nanoTime()
             var lastBusy = System.currentTimeMillis()
             var broken = false
+            var changer: VoiceChanger? = null
+            var changerFemale = female
+            var silent = 0
             try {
                 while (proc === p) {
                     var n = 0
@@ -135,6 +173,19 @@ object PolicyRoute {
                         val wait = (next - System.nanoTime()) / 1_000_000L
                         if (wait > 0) Thread.sleep(wait) else next = System.nanoTime()
                     }
+                    if (live) {
+                        if (rec == null) liveFailed("Could not open the microphone")
+                        else {
+                            var peak = 0
+                            for (i in 0 until frames) peak = maxOf(peak, Math.abs(mic[i].toInt()))
+                            silent = if (peak == 0) silent + 1 else 0
+                            if (silent >= 250) { silent = 0; liveFailed("Android is giving MHX VOICE a silent mic while the other app records") }
+                            var ch2 = changer
+                            if (ch2 == null || changerFemale != female) { changerFemale = female; ch2 = VoiceChanger(r, changerFemale); changer = ch2 }
+                            ch2.process(mic, frames)
+                        }
+                        lastBusy = System.currentTimeMillis()
+                    } else changer = null
                     var v: ShortArray?; var vp: Int
                     synchronized(vl) { v = voice; vp = vpos }
                     val cur = v
@@ -159,10 +210,10 @@ object PolicyRoute {
                     if (done) try { cb?.invoke(null) } catch (_: Throwable) {}
 
                     // AUTO mode: voice finished a moment ago -> remove the policy, the real mic works normally again
-                    if (!always && (cutNow || System.currentTimeMillis() - lastBusy > TAIL_MS)) {
+                    if (!always && !live && (cutNow || System.currentTimeMillis() - lastBusy > TAIL_MS)) {
                         var stop = false
                         synchronized(sess) {
-                            synchronized(vl) { if (voice == null) stop = true }
+                            synchronized(vl) { if (voice == null && !live) stop = true }
                             if (stop) { try { os.write(2); os.flush() } catch (_: Throwable) {}; pumping = false }
                         }
                         if (stop) break
@@ -175,6 +226,7 @@ object PolicyRoute {
                 try { rec?.stop() } catch (_: Throwable) {}
                 try { rec?.release() } catch (_: Throwable) {}
                 micOn = false
+                if (broken) liveFailed("The mic route stopped")
                 if (broken && proc === p) { ready = false; proc = null }
                 if (broken || always) pumping = false
             }
@@ -207,10 +259,11 @@ object PolicyRoute {
     fun stopVoice() {
         stopGen++
         synchronized(vl) { voice = null; vEnd = null; vpos = 0 }
-        if (!always) cutNow = true
+        if (!always && !live) cutNow = true
     }
 
     fun disarm() {
+        liveFailed("Mic route closed")
         stopVoice()
         val p = proc
         proc = null; ready = false; pumping = false

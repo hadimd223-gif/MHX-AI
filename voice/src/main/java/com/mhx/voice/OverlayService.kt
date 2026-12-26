@@ -74,6 +74,12 @@ class OverlayService : Service() {
     private val rings = HashMap<String, View>()
     private var voices: List<Voice> = emptyList()
     private var soundOn = false
+    private var cloneTab = false
+    private var cloneBusy = false
+    private val tabs = ArrayList<TextView>()
+    private val genders = ArrayList<TextView>()
+    private lateinit var cloneBox: LinearLayout
+    private lateinit var liveBtn: TextView
     private val listener: (String) -> Unit = { id ->
         ui.post {
             refreshPlaying(id)
@@ -130,6 +136,7 @@ class OverlayService : Service() {
         ui.removeCallbacksAndMessages(null)
         Engine.listeners.remove(listener)
         try { Engine.stopAll(this) } catch (_: Throwable) {}
+        PolicyRoute.onLiveEnd = null
         try { Inject.disarm() } catch (_: Throwable) {}
         try { panel?.let { wm.removeView(it) } } catch (_: Throwable) {}
         try { bubble?.let { wm.removeView(it) } } catch (_: Throwable) {}
@@ -249,6 +256,16 @@ class OverlayService : Service() {
         p.addView(status, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         say("Tap a voice to play · tap again to stop", MUTED)
 
+        // ---- category tabs
+        val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tabs.clear()
+        listOf("🎙 ভয়েস", "🧬 ক্লোন ভয়েস").forEachIndexed { i, t ->
+            val c = pill(t) { showTab(i == 1) }
+            tabs.add(c)
+            tabRow.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i == 1) leftMargin = dp(6) })
+        }
+        p.addView(tabRow, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+
         // ---- window size: Small / Medium / Large
         val sizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         sizeRow.addView(TextView(this).apply { text = "Size"; setTextColor(MUTED); textSize = 11f }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -271,12 +288,31 @@ class OverlayService : Service() {
         scroll = sv
         p.addView(sv, LinearLayout.LayoutParams(-1, scrollH()))
 
+        cloneBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val genderRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        genders.clear()
+        listOf("👩 মেয়ের কণ্ঠ", "👨 ছেলের কণ্ঠ").forEachIndexed { i, t ->
+            val c = pill(t) {
+                prefs().edit().putBoolean("clonefemale", i == 0).apply()
+                PolicyRoute.female = i == 0      // switches at once, also while running
+                paintClone()
+            }
+            genders.add(c)
+            genderRow.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i == 1) leftMargin = dp(8) })
+        }
+        cloneBox.addView(genderRow, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        liveBtn = pill("") { toggleLive() }.apply { textSize = 16f; setPadding(dp(10), dp(15), dp(10), dp(15)) }
+        cloneBox.addView(liveBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        p.addView(cloneBox, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        PolicyRoute.onLiveEnd = { why -> ui.post { paintClone(); say("⚠ $why", BAD) } }
+
         panel = p
         panelLp = lp(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply { x = ox; y = oy }
         drag(head, { panelLp!! }, { panel })
         wm.addView(p, panelLp)
         setSound(soundOn)
         fill()
+        showTab(cloneTab)
 
         // ---- minimized bubble
         val b = ImageView(this).apply {
@@ -287,6 +323,60 @@ class OverlayService : Service() {
         bubbleLp = lp(dp(58), dp(58)).apply { x = ox; y = oy }
         drag(b, { bubbleLp!! }, { bubble }) { expand() }
         wm.addView(b, bubbleLp)
+    }
+
+    private fun pill(t: String, click: () -> Unit) = TextView(this).apply {
+        text = t; textSize = 12f; gravity = Gravity.CENTER; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        setPadding(dp(8), dp(9), dp(8), dp(9)); setOnClickListener { click() }
+    }
+
+    private fun paintPill(c: TextView, on: Boolean) {
+        c.setTextColor(if (on) Color.parseColor("#FF1A1204") else MUTED)
+        c.background = if (on) grad(CYAN, BLUE, 12) else shape(Color.parseColor("#26FFFFFF"), 12, LINE)
+    }
+
+    private fun showTab(clone: Boolean) {
+        cloneTab = clone
+        tabs.forEachIndexed { i, c -> paintPill(c, (i == 1) == clone) }
+        scroll?.visibility = if (clone) View.GONE else View.VISIBLE
+        cloneBox.visibility = if (clone) View.VISIBLE else View.GONE
+        paintClone()
+    }
+
+    private fun paintClone() {
+        val fem = prefs().getBoolean("clonefemale", true)
+        genders.forEachIndexed { i, c -> paintPill(c, (i == 0) == fem) }
+        val on = PolicyRoute.live
+        liveBtn.text = if (cloneBusy) "চালু হচ্ছে…" else if (on) "■  Stop" else "▶  Start"
+        liveBtn.isEnabled = !cloneBusy
+        liveBtn.setTextColor(if (on) Color.WHITE else Color.parseColor("#FF04140E"))
+        liveBtn.background = if (on) grad(BAD, Color.parseColor("#FFB02A55"), 16) else grad(OK, Color.parseColor("#FF19B88C"), 16)
+    }
+
+    private fun toggleLive() {
+        if (PolicyRoute.live) { PolicyRoute.stopLive(); paintClone(); say("ক্লোন ভয়েস বন্ধ", MUTED); return }
+        if (!sessionOk()) { stopSelf(); return }
+        goForeground()      // adds the microphone service type if the permission was granted after the window opened
+        cloneBusy = true; paintClone()
+        val fem = prefs().getBoolean("clonefemale", true)
+        Thread {
+            var connectedNow = false
+            val err = try {
+                if (!Inject.connected) connectedNow = Inject.connect(this).startsWith("OK:")
+                if (!Inject.connected) "Shizuku বা Root permission দিন"
+                else {
+                    if (!PolicyRoute.ready) PolicyRoute.arm(this, Inject.mode, true)
+                    if (running) PolicyRoute.startLive(this, fem) else null
+                }
+            } catch (t: Throwable) { t.message ?: "error" }
+            ui.post {
+                cloneBusy = false
+                if (!running) { PolicyRoute.disarm(); return@post }
+                if (connectedNow) paintConnected("OK:" + Inject.mode)
+                paintClone()
+                if (err != null) say("⚠ $err", BAD) else say("● লাইভ চলছে — এখন কথা বলুন", OK)
+            }
+        }.start()
     }
 
     private fun panelW(): Int {
