@@ -38,7 +38,7 @@ object PolicyRoute {
     // ---- live "clone voice": the privileged helper itself records the mic, changes it and feeds the other apps
     @Volatile var live = false
     @Volatile var female = true
-        set(v) { field = v; if (live) send(3, if (v) 1 else 0) }
+    @Volatile private var liveThread: Thread? = null
     @Volatile var peakNow = 0
     @Volatile var sentFrames = 0L
     @Volatile var onLiveEnd: ((String) -> Unit)? = null
@@ -51,33 +51,75 @@ object PolicyRoute {
         true
     } catch (_: Throwable) { false }
 
+    private fun enableMicService(ctx: Context, mode: String): Boolean {
+        if (MicService.on) return true
+        val me = ctx.packageName + "/com.mhx.voice.MicService"
+        Priv.run("c=$(settings get secure enabled_accessibility_services); case \"${'$'}c\" in *$me*) ;; null|'') settings put secure enabled_accessibility_services $me ;; " +
+            "*) settings put secure enabled_accessibility_services \"${'$'}c:$me\" ;; esac; settings put secure accessibility_enabled 1", mode, 8000)
+        var i = 0
+        while (!MicService.on && i++ < 40) Thread.sleep(100)
+        return MicService.on
+    }
+
     fun startLive(ctx: Context, asFemale: Boolean): String? {
         val p = proc
         if (!ready || p == null) return "AudioPolicy route is not active: " + error.take(90)
         if (!uidExcluded) return "This phone cannot keep MHX VOICE out of the mic route"
+        if (ctx.checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED) return "Allow the microphone permission in the app first"
+        if (!enableMicService(ctx, Inject.mode)) return "Settings > Accessibility > M H X VOICE চালু করুন, তারপর আবার Start চাপুন"
         stopVoice()
         var i = 0
-        while (pumping && i++ < 100) Thread.sleep(20)       // let a soundboard voice finish its tail
+        while (pumping && i++ < 100) Thread.sleep(20)
+        val r = rate; val c = ch
+        val frames = r / 50
+        val rec = try {
+            val min = AudioRecord.getMinBufferSize(r, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, r, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, frames * 8))
+        } catch (t: Throwable) { return "Could not open the microphone: " + t.message }
+        if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return "Could not open the microphone" }
         synchronized(sess) {
             val active = CountDownLatch(1)
             actErr = ""; actLatch = active
-            if (!send(1)) return "helper pipe closed"
-            if (!active.await(3, TimeUnit.SECONDS)) return "policy activation timeout"
-            if (actErr.isNotEmpty()) return actErr
-            val l = CountDownLatch(1)
-            liveErr = ""; liveLatch = l; sentFrames = 0L; peakNow = 0; female = asFemale
-            if (!send(3, if (asFemale) 1 else 0)) return "helper pipe closed"
-            if (!l.await(5, TimeUnit.SECONDS)) liveErr = "mic start timeout"
-            if (liveErr.isNotEmpty()) { send(4); send(2); return liveErr }
-            live = true
+            if (!send(1)) { rec.release(); return "helper pipe closed" }
+            if (!active.await(3, TimeUnit.SECONDS) || actErr.isNotEmpty()) { rec.release(); return "policy activation failed $actErr" }
         }
+        female = asFemale; sentFrames = 0L; peakNow = 0; live = true
+        liveThread = Thread {
+            val mic = ShortArray(frames)
+            val bytes = ByteArray(1 + frames * c * 2)
+            var changer: VoiceChanger? = null
+            var fem = female
+            try {
+                rec.startRecording()
+                while (live && proc === p) {
+                    val n = rec.read(mic, 0, frames)
+                    if (n <= 0) { liveFailed("Microphone read error $n"); break }
+                    if (n < frames) java.util.Arrays.fill(mic, n, frames, 0.toShort())
+                    var peak = 0
+                    for (s in mic) peak = maxOf(peak, Math.abs(s.toInt()))
+                    peakNow = peak
+                    var v = changer
+                    if (v == null || fem != female) { fem = female; v = VoiceChanger(r, fem); changer = v }
+                    v.process(mic, frames)
+                    for (k in 0 until frames) for (j in 0 until c) {
+                        val o = 1 + (k * c + j) * 2
+                        bytes[o] = mic[k].toInt().toByte(); bytes[o + 1] = (mic[k].toInt() shr 8).toByte()
+                    }
+                    synchronized(sess) { p.outputStream.write(bytes); p.outputStream.flush() }
+                    sentFrames++
+                }
+            } catch (t: Throwable) { liveFailed("Live voice stopped: " + t.javaClass.simpleName) }
+            try { rec.stop() } catch (_: Throwable) {}
+            rec.release()
+        }.also { it.isDaemon = true; it.start() }
         return null
     }
 
     fun stopLive() {
-        if (!live) return
         live = false
-        send(4); send(2)
+        try { liveThread?.join(1000) } catch (_: Throwable) {}
+        liveThread = null
+        send(2)
     }
 
     private fun liveFailed(why: String) {

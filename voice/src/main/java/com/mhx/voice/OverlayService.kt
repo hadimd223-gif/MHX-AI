@@ -397,7 +397,6 @@ class OverlayService : Service() {
                 if (!Inject.connected) connectedNow = Inject.connect(this).startsWith("OK:")
                 if (!Inject.connected) "Shizuku বা Root permission দিন"
                 else {
-                    // lets the mic keep working while a game / call app is in front
                     if (Inject.mode == "root") Priv.run("appops set $packageName RECORD_AUDIO allow", Inject.mode, 5000)
                     if (PolicyRoute.always) { PolicyRoute.disarm(); PolicyRoute.always = false }
                     if (!PolicyRoute.ready) PolicyRoute.arm(this, Inject.mode, true)
