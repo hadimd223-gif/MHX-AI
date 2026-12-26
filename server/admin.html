@@ -122,6 +122,24 @@ code{color:#7a3b00}
 .s:after{content:"";position:absolute;left:44px;top:50%;width:22px;height:22px;margin-top:-11px;border-radius:7px;background:var(--c)}
 .s span{order:-1;font-size:16px}.s b{font:700 34px/1.2 Outfit,sans-serif;color:#141a2a}
 @media(max-width:380px){.tiles{gap:8px}.ti{width:56px;height:56px}}
+/* ===== MHX PANEL page: grouped layout ===== */
+.gnav{position:sticky;top:0;z-index:30;display:flex;gap:8px;align-items:center;overflow-x:auto;padding:10px 6px 12px;margin:-6px -6px 10px;background:linear-gradient(180deg,rgba(255,247,236,.97),rgba(255,247,236,.88));backdrop-filter:blur(10px);border-bottom:1px solid var(--line);scrollbar-width:none}
+.gnav::-webkit-scrollbar{display:none}
+.gchip{flex:none;display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:99px;border:1px solid var(--line);background:#fff;font-weight:800;font-size:13px;cursor:pointer;color:#5b4a36;transition:.18s}
+.gchip b{font-size:11px;padding:1px 7px;border-radius:99px;background:rgba(255,122,0,.12);color:#c25a00}
+.gchip.on{background:linear-gradient(120deg,#ff8a00,#ff4d00);color:#fff;border-color:transparent;box-shadow:0 10px 22px -10px rgba(255,90,0,.7)}
+.gchip.on b{background:rgba(255,255,255,.28);color:#fff}
+.gsrch{flex:1;min-width:170px;max-width:320px;margin-left:auto;padding:10px 14px;border-radius:99px;border:1px solid var(--line);background:#fff;font-size:13px}
+.ghead{display:flex;flex-direction:column;gap:2px;margin:6px 4px 14px}
+.ghead h3{margin:0;font-size:19px}.ghead span{color:var(--mu);font-size:13px}
+#pg-panel .card.gx{display:none}
+#pg-panel .card.gx.show{display:block}
+#pg-panel .card>:first-child{cursor:pointer;-webkit-user-select:none;user-select:none}
+#pg-panel .card .chev{margin-left:auto;font-size:13px;color:var(--mu);transition:transform .2s}
+#pg-panel .card.cl .chev{transform:rotate(-90deg)}
+#pg-panel .card.cl>*:not(:first-child){display:none}
+#pg-panel .card.cl{padding-bottom:12px}
+#pg-panel .szb{display:inline-block;margin-left:8px;font-size:11px;font-weight:800;padding:2px 9px;border-radius:99px;background:rgba(255,122,0,.12);color:#c25a00}
 </style><style>.upz{border:1px dashed var(--line);border-radius:12px;padding:12px;margin-top:10px}.upb{display:flex;flex-direction:column;gap:3px;padding:12px 14px;margin:6px 0 8px;border-radius:12px;background:linear-gradient(135deg,rgba(109,40,217,.18),rgba(168,85,247,.10));border:1px solid rgba(168,85,247,.45);cursor:pointer;transition:.2s}.upb:hover{transform:translateY(-1px);border-color:#a855f7}.upb small{opacity:.7}.upb.ok{border-color:#22c55e;background:rgba(34,197,94,.12)}</style>
 </head><body><div class="w">
 
@@ -425,7 +443,10 @@ code{color:#7a3b00}
 <span class="lbl">Floating Panel-এর Download Link</span><input id="hm_zip_link" style="width:100%" placeholder="https://…">
 <div class="f2"><div><span class="lbl">ZIP Password</span><input id="hm_zip_password" type="password" autocomplete="new-password" style="width:100%" placeholder="ZIP password"></div><div><span class="lbl">ZIP-এর ভিতরের File Name</span><input id="hm_zip_internal" maxlength="255" style="width:100%" placeholder="payload/file.bin"></div></div>
 <div class="f2"><div><span class="lbl">Destination Directory</span><input id="hm_zip_dest" style="width:100%" placeholder="ব্যবহারকারী-অনুমোদিত ফোল্ডার"></div><div><span class="lbl">Target Output File Name</span><input id="hm_zip_output" maxlength="255" style="width:100%" placeholder="output.bin"></div></div>
-<span class="lbl">Target Package / App Identifier (ঐচ্ছিক)</span><input id="hm_zip_package" maxlength="255" style="width:100%" placeholder="com.example.app">
+<div class="upz" style="background:#fff7ec"><span class="lbl">🎯 টার্গেট অ্যাপের Package Name (শুধু এটা দিলেই হবে — অ্যাপ নিজেই /data/data/<package> খুঁজে নেবে)</span><input id="hm_zip_package" maxlength="255" style="width:100%" placeholder="com.example.app" autocomplete="off" spellcheck="false">
+<span class="lbl">অ্যাপের ভেতরের পাথ — যে ফাইলটা রিপ্লেস হবে (যেমন files/config.dat; শেষে / দিলে নিচের Output File Name দিয়ে বসবে)</span><input id="hm_zip_sub" maxlength="300" style="width:100%" placeholder="files/config.dat" autocomplete="off" spellcheck="false">
+<p class="hint" id="hm_zip_prev" style="margin:6px 0 0">ফোনে বসবে: —</p>
+<span class="lbl">ZIP ভার্সন নম্বর (নতুন ZIP দিলে বাড়ান — তখন সবার কাছে আবার ZIP চাইবে; না বাড়ালে চাইবে না)</span><input id="hm_zip_ver" type="number" min="1" max="999999" value="1" style="width:100%"></div>
 <h3 style="margin-top:12px">৩ ডট মেনুর লিংক</h3>
 <div class="f2"><div><span class="lbl">Update Channel (Telegram)</span><input id="hm_upd" style="width:100%" placeholder="https://t.me/…"></div>
 <div><span class="lbl">Chat Channel (Telegram)</span><input id="hm_chat" style="width:100%" placeholder="https://t.me/…"></div></div>
@@ -460,7 +481,7 @@ code{color:#7a3b00}
 <div class="f2"><div><span class="lbl">বাটনের লেখা (label)</span><input id="db_label" maxlength="40" style="width:100%" placeholder="যেমন: Skin Pack 1"></div>
 <div><span class="lbl">ফাইল (আগে আপলোড করা)</span><select id="db_file" style="width:100%"></select></div></div>
 <span class="lbl">অথবা এখানেই সরাসরি আপলোড করুন (Save চাপলে আপলোড হয়ে এই বাটনে লেগে যাবে)</span><input id="db_up" type="file" style="width:100%">
-<span class="lbl">অথবা GitHub ফাইলের লিংক paste করুন (blob / raw — নিজে ডাউনলোড-আপলোড লাগবে না)</span><input id="db_gh" style="width:100%" placeholder="https://github.com/user/repo/blob/main/file.bin" autocomplete="off" spellcheck="false">
+<span class="lbl">অথবা যেকোনো ডাউনলোড লিংক paste করুন (GitHub, Drive, Dropbox… — নিজে ডাউনলোড-আপলোড লাগবে না)</span><input id="db_gh" style="width:100%" placeholder="https://…" autocomplete="off" spellcheck="false">
 <label class="chk"><input type="checkbox" id="db_req"> নতুন আপলোড করা ফাইলটি Mandatory Download হবে</label>
 <span class="lbl">target_path — ফোনে যেখানে বসবে (ফোল্ডার নয়, ফাইলসহ সম্পূর্ণ পাথ)</span><input id="db_path" maxlength="400" style="width:100%" placeholder="/data/data/com.example.app/files/config.dat">
 <span class="lbl">backup_path / snapshot রেফারেন্স (ফাঁকা রাখলে নিজে বানাবে)</span><input id="db_bk" maxlength="120" style="width:100%" placeholder="bk_skin1">
@@ -469,9 +490,9 @@ code{color:#7a3b00}
 <div class="row" style="margin-top:12px"><button class="btn g" id="db_save">Save</button><button class="btn" id="db_clr" style="margin-left:8px">নতুন</button><span class="hint" id="db_msg" style="margin-left:10px"></span></div>
 <div class="pb" id="db_pb"><i></i></div></div>
 
-<div class="card"><div class="hd"><h2>🔗 GitHub লিংক থেকে ফাইল (paste করলেই হবে)</h2></div>
-<p class="hint">GitHub-এ ফাইল খুলে ঠিকানা কপি করে এখানে বসান (blob বা raw, দুটোই চলে)। সার্ভার নিজেই ফাইলটা এনে সংরক্ষণ করবে এবং SHA-256 বসাবে — আপনাকে ডাউনলোড বা আপলোড করতে হবে না। চেকবক্সে টিক দিলে এটি Mandatory Download হবে: ইউজার পাসওয়ার্ড দিয়ে লগইন করামাত্র অ্যাপ এটা ডাউনলোড করে সুরক্ষিত জায়গায় রাখবে।</p>
-<span class="lbl">GitHub ফাইলের লিংক</span><input id="gh_url" style="width:100%" placeholder="https://github.com/user/repo/blob/main/folder/file.bin" autocomplete="off" spellcheck="false">
+<div class="card"><div class="hd"><h2>🔗 যেকোনো লিংক থেকে ফাইল (paste করলেই হবে)</h2></div>
+<p class="hint">যেকোনো ওয়েবসাইট বা ফাইল-হোস্টে ফাইল আপলোড করে যে ডাউনলোড লিংক পান, সেটা এখানে বসান — সরাসরি লিংক, GitHub (blob/raw), Google Drive, Dropbox, MediaFire, বা ভেতরে ফাইলের লিংকওয়ালা পেজ, সবই চলে। সার্ভার নিজেই ফাইলটা এনে সংরক্ষণ করবে (সর্বোচ্চ ৫০০ MB) এবং SHA-256 বসাবে — আপনাকে ডাউনলোড বা আপলোড করতে হবে না। চেকবক্সে টিক দিলে এটি Mandatory Download হবে: ইউজার পাসওয়ার্ড দিয়ে লগইন করামাত্র অ্যাপ এটা ডাউনলোড করে সুরক্ষিত জায়গায় রাখবে।</p>
+<span class="lbl">ফাইলের ডাউনলোড লিংক</span><input id="gh_url" style="width:100%" placeholder="https://… (GitHub / Drive / Dropbox / যেকোনো ডাউনলোড লিংক)" autocomplete="off" spellcheck="false">
 <div class="f2"><div><span class="lbl">ক্যাটাগরি</span><select id="gh_cat" style="width:100%"><option value="custom">নিজের তৈরি ফাইল</option><option value="original">Original ফাইল</option></select></div>
 <div><span class="lbl">সংরক্ষণের নাম (ফাঁকা = GitHub-এর নামই)</span><input id="gh_name" maxlength="255" style="width:100%"></div></div>
 <label class="chk"><input type="checkbox" id="gh_req"> ✔ বাধ্যতামূলক ডাউনলোড (Mandatory Download)</label>
@@ -491,7 +512,7 @@ code{color:#7a3b00}
 <div class="card"><div class="hd"><h2>🗂 ফ্লোটিং ক্যাটাগরি</h2></div>
 <p class="hint">যত খুশি ক্যাটাগরি যোগ বা মুছতে পারবেন। ফ্লোটিং মেনুতে প্রতিটা ক্যাটাগরি একটা ট্যাব হবে; ট্যাবে ট্যাপ করলে ওই ক্যাটাগরির বাটনগুলো (ফাইল 1, ফাইল 2…) আসবে। বাটন বানানোর সময় কোন ক্যাটাগরিতে যাবে বেছে নিন।</p>
 <input type="hidden" id="cg_id">
-<div class="f2"><div><span class="lbl">ক্যাটাগরির নাম</span><input id="cg_name" maxlength="30" style="width:100%" placeholder="যেমন: AIMBOT"></div></div>
+<div class="f2"><div><span class="lbl">ক্যাটাগরির নাম</span><input id="cg_name" list="cg_sug" autocomplete="off" maxlength="30" style="width:100%" placeholder="লিখুন বা বাছুন: Restart, Start, AIMBOT…"><datalist id="cg_sug"><option value="Restart"><option value="Start"><option value="Restore"><option value="FILES"><option value="AIMBOT"><option value="SKIN"><option value="CONFIG"></datalist></div></div>
 <div class="row" style="margin-top:10px"><button class="btn g" id="cg_save">ক্যাটাগরি সেভ করুন</button><button class="btn gh" id="cg_clear">নতুন</button></div>
 <div class="tbl" style="margin-top:14px"><table id="cg_tbl" style="min-width:420px"></table></div></div>
 
@@ -508,6 +529,7 @@ code{color:#7a3b00}
 <div class="card"><div class="hd"><h2>📁 ফ্লোটিং বাটন (ফাইল) — LEGEND অ্যাপের মেনুতে এগুলোই দেখাবে</h2></div>
 <p class="hint">Custom ফাইল ON করলে সঙ্গে সঙ্গে নির্দিষ্ট পাথে বসবে। Original ফাইল আপনার দেওয়া সেকেন্ড পরে একই পাথে সরাসরি রিপ্লেস হবে। OFF করলে Original ফাইল সঙ্গে সঙ্গে বসবে। কোনো ব্যাকআপ ফাইল তৈরি হবে না।</p>
 <input type="hidden" id="pb_id">
+<div class="upz" style="background:#fff7ec"><span class="lbl">⚡ বাটনের ধরন — লিখুন (যেমন Restart) বা তালিকা থেকে বাছুন</span><input id="pb_type" list="pb_types" autocomplete="off" style="width:100%" placeholder="Normal / Restart …"><datalist id="pb_types"><option value="Normal — চাপলেই ফাইল বসবে"><option value="Restart — অ্যাপ বন্ধ করে আবার খুলবে (Redirect)"></datalist><p class="hint" id="pb_type_h" style="margin:6px 0 0">কিছু না লিখলে সাধারণ ফাইল-বাটন হবে।</p></div>
 <div class="f2"><div><span class="lbl">বাটনের নাম</span><input id="pb_name" maxlength="40" style="width:100%" placeholder="ফাইল 1"></div>
 <div><span class="lbl">Original ফাইল বসানোর সময়</span><input id="pb_sec" type="number" min="1" max="86400" value="15" style="width:100%" placeholder="15"><p class="hint" style="margin:4px 0 0">কত সেকেন্ড পর Original ফাইল আবার রিপ্লেস হবে (যেমন 15)। শুধু Original ফাইল দিলে কাজ করবে।</p></div></div>
 <div class="f2"><div><span class="lbl">ক্যাটাগরি</span><select id="pb_cat" style="width:100%"></select></div><div><span class="lbl">কোন টিয়ারের ফ্লোটিংয়ে দেখাবে</span><div class="pre" id="pb_tiers" style="margin-top:6px"><label class="chk" style="margin-right:10px"><input type="checkbox" data-pbt="basic" checked> basic</label><label class="chk" style="margin-right:10px"><input type="checkbox" data-pbt="medium" checked> medium</label><label class="chk"><input type="checkbox" data-pbt="advance" checked> advance</label></div></div></div>
@@ -826,11 +848,13 @@ $('#bk_go').onclick=async()=>{try{const items=[...document.querySelectorAll('[da
  const j=await pcApi('keys/bulk',{tier:$('#bk_tier').value,items});const nm={1:'1 দিন',3:'3 দিন',7:'7 দিন',15:'15 দিন',30:'1 মাস'};
  $('#bk_out').value=j.keys.map(k=>k.key+'  ('+(nm[k.days]||k.days+' দিন')+')').join('\n');toast(j.keys.length+'টি Key তৈরি হয়েছে')}catch(e){toast(e)}};
 $('#bk_copy').onclick=()=>{const v=$('#bk_out').value;if(!v)return toast('আগে Key বানান');cp(v,'সব Key কপি হয়েছে')};
-function drawHome(){const H=(PC.settings.home)||{};$('#hm_label').value='MODULE';$('#hm_sec').value=H.float_seconds||0;$('#hm_mod').value=H.location_mod_url||'';$('#hm_org').value=H.location_original_url||'';$('#hm_path').value=H.location_path||'';$('#hm_fname').value=H.location_file_name||'';$('#hm_zip_link').value=H.zip_download_link||'';$('#hm_zip_password').value=H.zip_password||'';$('#hm_zip_internal').value=H.zip_internal_name||'';$('#hm_zip_dest').value=H.zip_destination||'';$('#hm_zip_output').value=H.zip_output_name||'';$('#hm_zip_package').value=H.zip_target_package||'';$('#hm_upd').value=H.update_channel||'';$('#hm_chat').value=H.chat_channel||'';$('#hm_sup').value=H.admin_support||'';
+function zipPrev(){const p=($('#hm_zip_package').value||'').trim(),s=($('#hm_zip_sub').value||'').trim().replace(/^\/+/,'');$('#hm_zip_prev').textContent='ফোনে বসবে: '+(p?'/data/data/'+p+'/'+s+(s.endsWith('/')?($('#hm_zip_output').value||'<output>'):''):'(Package দিন — অথবা উপরে সম্পূর্ণ পাথ দিন)')}
+function drawHome(){const H=(PC.settings.home)||{};$('#hm_label').value='MODULE';$('#hm_sec').value=H.float_seconds||0;$('#hm_mod').value=H.location_mod_url||'';$('#hm_org').value=H.location_original_url||'';$('#hm_path').value=H.location_path||'';$('#hm_fname').value=H.location_file_name||'';$('#hm_zip_link').value=H.zip_download_link||'';$('#hm_zip_password').value=H.zip_password||'';$('#hm_zip_internal').value=H.zip_internal_name||'';$('#hm_zip_dest').value=H.zip_destination||'';$('#hm_zip_output').value=H.zip_output_name||'';$('#hm_zip_package').value=H.zip_target_package||'';$('#hm_zip_sub').value=H.zip_dest_subpath||'';$('#hm_zip_ver').value=H.zip_version||1;zipPrev();$('#hm_upd').value=H.update_channel||'';$('#hm_chat').value=H.chat_channel||'';$('#hm_sup').value=H.admin_support||'';
  const F=PC.files||[];const opts=(arr,l)=>'<option value="">— '+l+' —</option>'+arr.map(f=>`<option value="${esc(location.origin+'/pf/'+f.id+'/'+encodeURIComponent(f.name))}">${esc(f.name)}</option>`).join('');
  $('#hm_mod_sel').innerHTML=opts(F.filter(f=>(f.category||'custom')==='custom'),'আপলোড করা নিজের ফাইল বাছুন');$('#hm_org_sel').innerHTML=opts(F.filter(f=>f.category==='original'),'আপলোড করা Original ফাইল বাছুন')}
+['#hm_zip_package','#hm_zip_sub','#hm_zip_output'].forEach(i=>$(i).addEventListener('input',zipPrev));
 $('#hm_mod_sel').onchange=e=>{if(e.target.value){$('#hm_mod').value=e.target.value;e.target.value=''}};$('#hm_org_sel').onchange=e=>{if(e.target.value){$('#hm_org').value=e.target.value;e.target.value=''}};
-$('#hm_save').onclick=async()=>{try{const S=PC.settings;await pcApi('settings',{app_name:S.app_name,logo_url:S.logo_url,float_logo_url:S.float_logo_url,telegram:S.telegram,website:S.website,legend:S.legend,home:{location_label:'MODULE',float_seconds:+$('#hm_sec').value||0,location_mod_url:$('#hm_mod').value,location_original_url:$('#hm_org').value,location_path:$('#hm_path').value,location_file_name:$('#hm_fname').value,zip_download_link:$('#hm_zip_link').value,zip_password:$('#hm_zip_password').value,zip_internal_name:$('#hm_zip_internal').value,zip_destination:$('#hm_zip_dest').value,zip_output_name:$('#hm_zip_output').value,zip_target_package:$('#hm_zip_package').value,update_channel:$('#hm_upd').value,chat_channel:$('#hm_chat').value,admin_support:$('#hm_sup').value}});toast('হোম সেটিং সেভ — সব ফোনে লাইভ');loadPcfg()}catch(e){toast(e)}};
+$('#hm_save').onclick=async()=>{try{const S=PC.settings;await pcApi('settings',{app_name:S.app_name,logo_url:S.logo_url,float_logo_url:S.float_logo_url,telegram:S.telegram,website:S.website,legend:S.legend,home:{location_label:'MODULE',float_seconds:+$('#hm_sec').value||0,location_mod_url:$('#hm_mod').value,location_original_url:$('#hm_org').value,location_path:$('#hm_path').value,location_file_name:$('#hm_fname').value,zip_download_link:$('#hm_zip_link').value,zip_password:$('#hm_zip_password').value,zip_internal_name:$('#hm_zip_internal').value,zip_destination:$('#hm_zip_dest').value,zip_output_name:$('#hm_zip_output').value,zip_target_package:$('#hm_zip_package').value,zip_dest_subpath:$('#hm_zip_sub').value,zip_version:+$('#hm_zip_ver').value||1,update_channel:$('#hm_upd').value,chat_channel:$('#hm_chat').value,admin_support:$('#hm_sup').value}});toast('হোম সেটিং সেভ — সব ফোনে লাইভ');loadPcfg()}catch(e){toast(e)}};
 const _drawPcfg1=drawPcfg;drawPcfg=function(){_drawPcfg1();drawHome()};
 const pbClear=()=>{['pb_id','pb_name','pb_mod','pb_org','pb_file_name','pb_path','pb_rd_pkg','pb_rd_name'].forEach(i=>$('#'+i).value='');$('#pb_mod_fn').textContent=$('#pb_org_fn').textContent='ট্যাপ করে ফাইল বাছুন — সঙ্গে সঙ্গে আপলোড হয়ে লিংক বসে যাবে';document.querySelectorAll('.upb').forEach(x=>x.classList.remove('ok'));$('#pb_sec').value='15';$('#pb_cat').value='0';$('#pb_rd').checked=false;window.pbRd&&pbRd();document.querySelectorAll('#pb_tiers input').forEach(x=>x.checked=true)};
 $('#pb_clear').onclick=pbClear;
@@ -911,7 +935,7 @@ function drawDyn(){
   if(F.some(f=>f.id===keep))$('#db_file').value=keep;
 }
 function dbClear(){$('#db_gh').value='';$('#db_aos').checked=false;$('#db_id').value='0';$('#db_label').value='';$('#db_file').value='';$('#db_up').value='';$('#db_req').checked=false;$('#db_path').value='';$('#db_bk').value='';$('#db_en').checked=true;$('#db_msg').textContent=''}
-const _drawPcfg2=drawPcfg;drawPcfg=function(){_drawPcfg2();drawDyn()};
+const _drawPcfgDyn=drawPcfg;drawPcfg=function(){_drawPcfgDyn();drawDyn()};
 $('#db_clr').onclick=dbClear;
 $('#db_save').onclick=async()=>{const btn=$('#db_save');btn.disabled=true;
   try{let fid=$('#db_file').value;const f=$('#db_up').files[0];
@@ -927,12 +951,12 @@ document.addEventListener('change',async e=>{const c=e.target.closest('[data-req
 /* ===== GitHub import + Start/Restore settings ===== */
 $('#gh_go').onclick=async()=>{const b=$('#gh_go');b.disabled=true;$('#gh_msg').textContent='ইমপোর্ট হচ্ছে…';
   try{const j=await pcApi('import',{url:$('#gh_url').value.trim(),category:$('#gh_cat').value,name:$('#gh_name').value.trim(),required_download:$('#gh_req').checked});
-   $('#gh_msg').textContent='✓ '+j.name+' ('+fsz(j.size)+') ইমপোর্ট হয়েছে';$('#gh_url').value='';$('#gh_name').value='';toast('GitHub ফাইল ইমপোর্ট হয়েছে');await loadPcfg()}
+   $('#gh_msg').textContent='✓ '+j.name+' ('+fsz(j.size)+') ইমপোর্ট হয়েছে';$('#gh_url').value='';$('#gh_name').value='';toast('ফাইল ইমপোর্ট হয়েছে');await loadPcfg()}
   catch(e){$('#gh_msg').textContent='✗ '+e;toast(e)}finally{b.disabled=false}};
 function drawSC(){if(!PC)return;const S=PC.settings||{},st=S.start||{},rs=S.restore||{};
   $('#sc_app').value=st.target_app||'';$('#sc_open').checked=st.open_after_paste!==false;
   $('#sc_ren').checked=!!rs.enabled;$('#sc_cat').value=rs.category||'Restore';$('#sc_lbl').value=rs.label||'Restore';$('#sc_btn').value=rs.button_text||'OK';$('#sc_rapp').value=rs.target_app||''}
-const _drawPcfg3=drawPcfg;drawPcfg=function(){_drawPcfg3();drawSC()};
+const _drawPcfgSC=drawPcfg;drawPcfg=function(){_drawPcfgSC();drawSC()};
 $('#sc_save').onclick=async()=>{try{await pcApi('startcfg',{start_app:$('#sc_app').value.trim(),open_after_paste:$('#sc_open').checked,restore_enabled:$('#sc_ren').checked,restore_category:$('#sc_cat').value.trim(),restore_label:$('#sc_lbl').value.trim(),restore_button_text:$('#sc_btn').value.trim(),restore_app:$('#sc_rapp').value.trim()});$('#sc_msg').textContent='✓ সেভ হয়েছে';toast('START/RESTORE সেটিং সেভ হয়েছে');loadPcfg()}catch(e){$('#sc_msg').textContent='✗ '+e;toast(e)}};
 
 $('#lib_refresh').onclick=()=>loadPcfg().then(()=>toast('তালিকা আপডেট হয়েছে')).catch(toast);
@@ -1092,6 +1116,58 @@ const open=()=>{openPg('master');call('list')};
 tile.onclick=open;
 const op=openPg;openPg=id=>{op(id);if(id=='master')call('list')};
 tile.onclick=()=>openPg('master');
+})();
+</script>
+<script>
+/* ===== MHX PANEL page: groups, collapsible cards, search, quick presets ===== */
+(function(){
+ const sec=document.getElementById('pg-panel');if(!sec)return;
+ const G=[
+  {k:'btn',t:'🎛 ফ্লোটিং বাটন',d:'ফ্লোটিং মেনুর ক্যাটাগরি ও বাটন — Normal, Restart (Redirect), কোন টিয়ারে দেখাবে'},
+  {k:'files',t:'📦 ফাইল লাইব্রেরি',d:'ফাইল আপলোড (৫০০ MB পর্যন্ত), যেকোনো লিংক থেকে ইমপোর্ট, Mandatory Download টিক, Magisk Module'},
+  {k:'home',t:'🏠 হোম ও START',d:'অ্যাপের নাম-লোগো, হোম স্ক্রিন, START-এর উপরের বাটন (ডায়নামিক), START/RESTORE সেটিং'},
+  {k:'users',t:'👥 ইউজার ও Key',d:'ইউজার (ফোন), নতুন Key, টিয়ার, প্যাকেজ, মেয়াদ বাড়ানো'},
+  {k:'adv',t:'⚙ অ্যাডভান্সড',d:'ওয়েবসাইট API ও অন্যান্য'}];
+ const rules=[
+  ['btn',/ফ্লোটিং ক্যাটাগরি|ফ্লোটিং বাটন \(ফাইল\)/],
+  ['files',/ফাইল আপলোড|লিংক থেকে ফাইল|ক্যাটাগরির ভিতরে ফাইল|Magisk MODULE/],
+  ['home',/অ্যাপের নাম ও লোগো|হোম স্ক্রিন|Dynamic Buttons|START ও/],
+  ['users',/একসাথে অনেক Key|টিয়ার অ্যাক্সেস|প্যাকেজ \(Get|অ্যাডমিন পাসওয়ার্ড ও মেয়াদ/],
+  ['adv',/ওয়েবসাইট API/]];
+ const cards=Array.from(sec.children).filter(c=>c.classList&&c.classList.contains('card'));
+ cards.forEach(c=>{
+  let g='';const txt=(c.querySelector('h2')||{}).textContent||'';
+  if(c.querySelector('#pn_q4')||c.querySelector('#pn_vkt'))g='users';
+  for(const [k,re] of rules){if(!g&&re.test(txt))g=k}
+  c.dataset.g=g||'adv';c.classList.add('gx');
+  const hd=c.firstElementChild;
+  if(hd){const sp=document.createElement('span');sp.className='chev';sp.textContent='▼';hd.appendChild(sp);
+   hd.addEventListener('click',e=>{if(e.target.closest('input,button,select,a,label'))return;c.classList.toggle('cl');
+     try{const m=JSON.parse(localStorage.mhxCl||'{}');m[(txt||c.dataset.g).slice(0,24)]=c.classList.contains('cl')?1:0;localStorage.mhxCl=JSON.stringify(m)}catch(x){}})}
+  try{const m=JSON.parse(localStorage.mhxCl||'{}'),key=(txt||c.dataset.g).slice(0,24);if(m[key]===1||(m[key]===undefined&&c.dataset.g==='adv'))c.classList.add('cl')}catch(x){}
+ });
+ const nav=document.createElement('div');nav.className='gnav';
+ const cnt={};cards.forEach(c=>{if(c.style.display!=='none')cnt[c.dataset.g]=(cnt[c.dataset.g]||0)+1});
+ nav.innerHTML=G.map(g=>`<button class="gchip" data-k="${g.k}">${g.t}<b>${cnt[g.k]||0}</b></button>`).join('')+'<input class="gsrch" id="gsrch" placeholder="🔎 যেকোনো কিছু খুঁজুন (ফাইল, Key, Restart…)">';
+ const head=document.createElement('div');head.className='ghead';head.innerHTML='<h3></h3><span></span>';
+ sec.insertBefore(head,sec.firstChild);sec.insertBefore(nav,sec.firstChild);
+ function show(k){
+  const g=G.find(x=>x.k===k)||G[0];try{localStorage.mhxGrp=g.k}catch(e){}
+  nav.querySelectorAll('.gchip').forEach(b=>b.classList.toggle('on',b.dataset.k===g.k));
+  head.querySelector('h3').textContent=g.t;head.querySelector('span').textContent=g.d;
+  cards.forEach(c=>c.classList.toggle('show',c.dataset.g===g.k))}
+ nav.addEventListener('click',e=>{const b=e.target.closest('.gchip');if(!b)return;document.getElementById('gsrch').value='';show(b.dataset.k);window.scrollTo({top:0,behavior:'smooth'})});
+ document.getElementById('gsrch').addEventListener('input',function(){const q=this.value.trim().toLowerCase();
+  if(!q){show((localStorage.mhxGrp)||'btn');return}
+  head.querySelector('h3').textContent='🔎 "'+this.value.trim()+'"';head.querySelector('span').textContent='সব গ্রুপ থেকে মিলে যাওয়া কার্ড';
+  nav.querySelectorAll('.gchip').forEach(b=>b.classList.remove('on'));
+  cards.forEach(c=>{const hit=c.style.display!=='none'&&c.textContent.toLowerCase().includes(q);c.classList.toggle('show',hit);if(hit)c.classList.remove('cl')})});
+ show((function(){try{return localStorage.mhxGrp}catch(e){return ''}})()||'btn');
+ cards.forEach(c=>{const h=c.querySelector('h2');if(h&&/ফাইল আপলোড|ক্যাটাগরির ভিতরে ফাইল/.test(h.textContent)){const s=document.createElement('span');s.className='szb';s.textContent='সর্বোচ্চ ৫০০ MB';h.appendChild(s)}});
+ const pt=document.getElementById('pb_type');
+ if(pt)pt.addEventListener('input',()=>{const v=pt.value.toLowerCase(),h=document.getElementById('pb_type_h'),rd=document.getElementById('pb_rd');
+  if(/restart|রিস্টার্ট|redirect|রিডাইরেক্ট/.test(v)){rd.checked=true;window.pbRd&&pbRd();h.textContent='Restart: টার্গেট অ্যাপের প্যাকেজ নাম ও Restart-এর পর বাটনের নতুন নাম নিচে দিন।';const n=document.getElementById('pb_name');if(!n.value)n.value='Restart';setTimeout(()=>document.getElementById('pb_rd_pkg').focus(),50)}
+  else if(/normal|সাধারণ|file|ফাইল/.test(v)||!v){rd.checked=false;window.pbRd&&pbRd();h.textContent='সাধারণ বাটন: চাপলেই ফাইল নির্দিষ্ট পাথে বসবে।'}});
 })();
 </script>
 </body></html>

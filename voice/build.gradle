@@ -10,8 +10,8 @@ android {
         applicationId "com.mhx.voice"
         minSdk 24
         targetSdk 34
-        versionCode 3000001
-        versionName "3.0.1"
+        versionCode 3000005
+        versionName "3.0.5"
     }
     buildTypes {
         // same fixed key as the other MHX apps, so every new APK installs over the old one

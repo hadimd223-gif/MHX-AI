@@ -1,0 +1,17 @@
+MHX PANEL - ZIP flow + admin cleanup
+====================================
+UPLOAD  server/server.py (admin page embedded)   BUILD  panel/ -> new APK
+
+ZIP FLOW (phone)
+ 1. After login + mandatory download, the ZIP popup shows ONLY if no ZIP of the current admin "ZIP ভার্সন" is saved. Steps, link (COPY / OPEN), "ZIP বাছুন", progress, checks that the ZIP
+    really contains the admin's internal file name, then OK saves it to /data/adb/mhxpanel/zip/admin.zip (root:root 600, immutable, SHA-256 verified; temp copy deleted).
+ 2. START: ticked buttons -> ZIP: exported to an app-private temp -> unzipped with the admin password (path-traversal / size checks) -> file replaces
+    /data/data/<package>/<path> (owner/mode of the old file kept, restorecon, SHA-256 verified, old file backed up -> STOP restores it) -> floating window -> target app opens.
+ 3. The popup no longer comes back after START (it was re-triggered by the home refresh). It is only shown again if the admin raises the ZIP version, or START finds no saved ZIP.
+ADMIN (MHX PANEL -> 🏠 হোম ও START): package name + path inside the app (files/config.dat; ends with / -> Output File Name is used) + live preview "ফোনে বসবে", ZIP version.
+        Target app opened after START = "START ও RESTORE" setting, otherwise the ZIP package.
+ADMIN PAGE: regrouped (🎛 ফ্লোটিং বাটন | 📦 ফাইল লাইব্রেরি | 🏠 হোম ও START | 👥 ইউজার ও Key | ⚙ অ্যাডভান্সড), search box, collapsible cards, quick button type (Restart),
+        category name suggestions, files up to 500 MB, links from ANY site (GitHub/Drive/Dropbox/MediaFire/direct/page with file link; private-network addresses refused).
+        Fixed: a duplicate JS identifier in the previous admin.html would have stopped the whole admin script.
+LIMITS  root users can still read the saved ZIP/files; the ZIP password is delivered to logged-in clients (admin settings keep it in plain text).
+        Android code could not be compiled here - build once. Server + admin page were tested (browser run: no JS errors).

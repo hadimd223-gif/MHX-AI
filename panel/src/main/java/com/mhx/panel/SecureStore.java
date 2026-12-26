@@ -332,6 +332,74 @@ public final class SecureStore {
         return ok + "/" + total;
     }
 
+    /* ───────────── admin ZIP (saved once in the root store, used on every START) ───────────── */
+    private static String zipDir() { return root() + "/zip"; }
+
+    /** true when a ZIP of this admin version is already saved in the root store. */
+    public static boolean zipStaged(int version) {
+        if (root() == null) return false;
+        RootUtil.Res r = FastRoot.run("z=" + q(zipDir() + "/admin.zip") + "; [ -f \"$z\" ] && echo EX=1; cat " + q(zipDir() + "/meta.json") + " 2>/dev/null", 20000L);
+        if (!"1".equals(val(r.out, "EX"))) return false;
+        try { return new JSONObject(r.out.substring(r.out.indexOf('{'))).optInt("ver", -1) == version; } catch (Throwable t) { return false; }
+    }
+
+    /** the picked ZIP (app cache copy) -> /data/adb/mhxpanel/zip/admin.zip : root:root 600, immutable, SHA-256 verified. null = ok */
+    public static synchronized String storeZip(File src, int version) {
+        if (root() == null) return "root storage not available (is root granted?)";
+        String sha = sha256(src);
+        if (sha.isEmpty()) return "ZIP could not be read";
+        String z = zipDir() + "/admin.zip";
+        RootUtil.Res r = FastRoot.run("D=" + q(zipDir()) + "; mkdir -p \"$D\" && chown 0:0 \"$D\" && chmod 700 \"$D\"; z=" + q(z) + "; chattr -i \"$z\" 2>/dev/null; rm -f \"$z.tmp\"; "
+                + "cat " + q(src.getAbsolutePath()) + " > \"$z.tmp\" && chown 0:0 \"$z.tmp\" && chmod 600 \"$z.tmp\" && mv -f \"$z.tmp\" \"$z\"; "
+                + "chattr +i \"$z\" 2>/dev/null; sync; echo H=$(sha256sum \"$z\" | cut -d' ' -f1); echo M=$(stat -c %a:%u:%g \"$z\")", 600000L);
+        if (!sha.equals(val(r.out, "H"))) return "saved copy failed the SHA-256 check";
+        try {
+            JSONObject m = new JSONObject();
+            m.put("ver", version); m.put("sha256", sha); m.put("size", src.length()); m.put("t", System.currentTimeMillis());
+            if (!writeRoot(zipDir() + "/meta.json", m.toString())) return "ZIP info could not be written";
+        } catch (Throwable t) { return "ZIP info error: " + t; }
+        Log.i(TAG, "admin ZIP saved perms=" + val(r.out, "M") + " sha256=OK");
+        return null;
+    }
+
+    /** root store -> an app-private file (for extraction). The SHA-256 is checked against the one saved at store time. null = ok */
+    public static synchronized String exportZip(File dst) {
+        if (root() == null) return "root storage not available";
+        String want = "";
+        try { String s = readRoot(zipDir() + "/meta.json"); want = new JSONObject(s.substring(s.indexOf('{'))).optString("sha256", ""); } catch (Throwable ignored) {}
+        if (want.isEmpty()) return "saved ZIP not found — choose the ZIP again";
+        RootUtil.Res r = FastRoot.run("d=" + q(dst.getAbsolutePath()) + "; rm -f \"$d\"; cat " + q(zipDir() + "/admin.zip") + " > \"$d\" && chown " + android.os.Process.myUid() + ":" + android.os.Process.myUid()
+                + " \"$d\" && chmod 600 \"$d\"; echo H=$(sha256sum \"$d\" | cut -d' ' -f1)", 600000L);
+        if (!want.equals(val(r.out, "H"))) { dst.delete(); return "saved ZIP is damaged — choose the ZIP again"; }
+        return null;
+    }
+
+    /** /data/data/<pkg> (or /data/user/0/<pkg>) as root sees it; null when the app is not installed */
+    public static String appDataDir(String pkg) {
+        if (pkg == null || !pkg.matches("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")) return null;
+        RootUtil.Res r = FastRoot.run("for d in /data/data/" + pkg + " /data/user/0/" + pkg + "; do [ -d \"$d\" ] && { echo DIR=$d; break; }; done", 20000L);
+        String d = val(r.out, "DIR");
+        return d.isEmpty() ? null : d;
+    }
+
+    /** Replaces `target` with the content of `src` (an app-private file): snapshot first (Stop restores it), owner/mode of the old file kept, SHA-256 verified. null = ok */
+    public static synchronized String putFile(File src, String target, String ref) {
+        if (root() == null) return "root storage not available (is root granted?)";
+        final String t = norm(target);
+        String sha = sha256(src);
+        if (sha.isEmpty()) return "extracted file could not be read";
+        String err = snapshot(t, ref);
+        if (err != null) return err;
+        remountRw(t);
+        RootUtil.Res r = FastRoot.run("s=" + q(src.getAbsolutePath()) + "; d=" + q(t) + "; p=$(dirname \"$d\"); [ -d \"$p\" ] || mkdir -p \"$p\"; chattr -i \"$d\" 2>/dev/null; "
+                + "o=$(stat -c %u:%g \"$d\" 2>/dev/null); [ -z \"$o\" ] && o=$(stat -c %u:%g \"$p\" 2>/dev/null); m=$(stat -c %a \"$d\" 2>/dev/null); [ -z \"$m\" ] && m=660; "
+                + "n=\"$d.mhxnew\"; rm -f \"$n\"; cat \"$s\" > \"$n\" && { [ -z \"$o\" ] || chown \"$o\" \"$n\"; chmod \"$m\" \"$n\"; mv -f \"$n\" \"$d\"; }; "
+                + "restorecon \"$d\" >/dev/null 2>&1; rm -f \"$n\"; sync; echo H=$(sha256sum \"$d\" | cut -d' ' -f1)", 600000L);
+        if (!sha.equals(val(r.out, "H"))) { Log.e(TAG, "PUT FAIL path=" + t + " out=" + r.out); return "could not replace " + t; }
+        Log.i(TAG, "PUT OK ref=" + ref + " target=" + t + " sha256=OK");
+        return null;
+    }
+
     /* ───────────── dynamic button ───────────── */
     /** Applies the button's blob to target_path (snapshot first, owner/mode kept, SHA-256 verified). null = success. */
     public static synchronized String applyDynamic(Dyn d) {

@@ -4,6 +4,8 @@ import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.view.Window;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
@@ -52,8 +54,8 @@ import org.json.JSONObject;
 
 /** Screen after login: premium dashboard — key countdown, MODULE information, START / STOP and an animated 3-dot menu. */
 public class HomeActivity extends Activity {
-    private static final int P1 = 0xFFFFB52E, P2 = 0xFFFF7A18, CY = 0xFF21D4F3, GOLD = 0xFFFFD36A;
-    private static final int TXT = 0xFFF5F8FF, SUB = 0xFFB7C7D9, DIM = 0xFF8297AE, OK = 0xFF39D98A, BAD = 0xFFFF4968;
+    private static final int P1 = 0xFF7C3AED, P2 = 0xFFC026D3, CY = 0xFF22D3EE, GOLD = 0xFFFBBF24;
+    private static final int TXT = 0xFFF5F3FF, SUB = 0xFFA78BFA, DIM = 0xFF8B7FB8, OK = 0xFF34D399, BAD = 0xFFFB7185;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
@@ -66,10 +68,6 @@ public class HomeActivity extends Activity {
     private LinearLayout menuCard;
     private JSONObject home = new JSONObject();
     private static final int REQ_ZIP_PICK = 7341;
-    private Uri adminZipUri = null;
-    private volatile boolean zipCopiedToTemp = false;
-    private AlertDialog zipManagerDialog = null;
-    private TextView zipStatusView = null;
     private boolean busy = false, menuOpen = false, syncing = false;
     private boolean gateOk = false, dynBusy = false;                      // gateOk: all mandatory files are downloaded + verified
     private LinearLayout dynWrap, dynBox;
@@ -144,7 +142,7 @@ public class HomeActivity extends Activity {
         }
         @Override protected void onDraw(Canvas c) {
             int w = getWidth(), h = getHeight();
-            c.drawColor(0xFF061629);
+            c.drawColor(0xFF06030E);
             blob(c, w * (0.10f + 0.30f * t), h * (0.10f + 0.06f * t), w * 0.95f, 0x777C3AED);
             blob(c, w * (0.98f - 0.32f * t), h * (0.46f + 0.10f * t), w * 0.90f, 0x4DC026D3);
             blob(c, w * (0.15f + 0.25f * t), h * (0.98f - 0.12f * t), w * 1.00f, 0x3322D3EE);
@@ -225,7 +223,7 @@ public class HomeActivity extends Activity {
     /* ───────────────────────── UI ───────────────────────── */
     private void build() {
         root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF061629);
+        root.setBackgroundColor(0xFF06030E);
         aurora = new AuroraView(this);
         root.addView(aurora, new FrameLayout.LayoutParams(-1, -1));
 
@@ -250,7 +248,7 @@ public class HomeActivity extends Activity {
         logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         int rid = getResources().getIdentifier("mhx_logo", "drawable", getPackageName());
         if (rid != 0) logo.setImageResource(rid);
-        logo.setBackground(glass(40, 0xFF10263B, 0));
+        logo.setBackground(glass(40, 0xFF120A24, 0));
         logo.setClipToOutline(true);
         logo.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View v, Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); }
@@ -275,7 +273,7 @@ public class HomeActivity extends Activity {
         dots = new TextView(this);
         dots.setText("⋮"); dots.setTextColor(TXT); dots.setTextSize(24); dots.setGravity(Gravity.CENTER);
         dots.setTypeface(Typeface.DEFAULT_BOLD);
-        dots.setBackground(glass(22, 0x1FFFFFFF, 0x66D49A42));
+        dots.setBackground(glass(22, 0x1FFFFFFF, 0x4DA855F7));
         press(dots);
         dots.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (menuOpen) closeMenu(null); else openMenu(); } });
         head.addView(dots, new LinearLayout.LayoutParams(dp(44), dp(44)));
@@ -286,8 +284,8 @@ public class HomeActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(20), dp(18), dp(20), dp(18));
-        GradientDrawable cbg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xCC18334A, 0xCC0A1C2D});
-        cbg.setCornerRadius(dp(24)); cbg.setStroke(dp(1), 0x99D49A42);
+        GradientDrawable cbg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x2A7C3AED, 0x14FFFFFF});
+        cbg.setCornerRadius(dp(24)); cbg.setStroke(dp(1), 0x55A855F7);
         card.setBackground(cbg);
         lift(card, 10, P1);
         LinearLayout top = new LinearLayout(this);
@@ -330,7 +328,7 @@ public class HomeActivity extends Activity {
         locCard = loc;
         TextView ico = text("📍", 22, Color.WHITE, false);
         ico.setGravity(Gravity.CENTER);
-        ico.setBackground(glass(18, 0x263C617A, 0x667B9BB2));
+        ico.setBackground(glass(18, 0x26FFFFFF, 0x33FFFFFF));
         loc.addView(ico, new LinearLayout.LayoutParams(dp(48), dp(48)));
         LinearLayout lt = new LinearLayout(this);
         lt.setOrientation(LinearLayout.VERTICAL);
@@ -377,7 +375,7 @@ public class HomeActivity extends Activity {
         lift(btnStart, 8, P2);
         btnStop = text("■  STOP", 16, 0xFFFFC2CE, true);
         btnStop.setGravity(Gravity.CENTER); btnStop.setLetterSpacing(0.14f); btnStop.setClickable(true);
-        btnStop.setBackground(glass(22, 0x44FF3558, 0xCCFF526B));
+        btnStop.setBackground(glass(22, 0x33FB7185, 0x99FB7185));
         press(btnStart); press(btnStop);
         LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, dp(60), 1f);
         a.rightMargin = dp(8);
@@ -404,7 +402,7 @@ public class HomeActivity extends Activity {
 
         tvStatus = text("Ready", 13, SUB, false);
         tvStatus.setGravity(Gravity.CENTER);
-        tvStatus.setBackground(glass(18, 0x331A344A, 0x665E7F99));
+        tvStatus.setBackground(glass(18, 0x14FFFFFF, 0x22FFFFFF));
         tvStatus.setPadding(dp(16), dp(10), dp(16), dp(10));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
         sl.topMargin = dp(22); sl.gravity = Gravity.CENTER_HORIZONTAL;
@@ -413,7 +411,7 @@ public class HomeActivity extends Activity {
 
         View spacer = new View(this);
         col.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1f));
-        TextView foot = text("M H X  •  PREMIUM", 10.5f, 0x66D5AD62, true);
+        TextView foot = text("M H X  •  PREMIUM", 10.5f, 0x66A78BFA, true);
         foot.setGravity(Gravity.CENTER); foot.setLetterSpacing(0.3f);
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
         fl.topMargin = dp(26);
@@ -532,7 +530,8 @@ public class HomeActivity extends Activity {
                     home = j;
                     if (tvTitle != null) { tvTitle.setText(j.optString("app_name", getString(R.string.app_name))); gradientText(tvTitle); }
                     paintLoc(false);
-                    if (gateOk) showZipManagerPopup();
+                    homeLoaded = true;
+                    maybeShowZipPopup();                       // guarded: once per screen, only while no ZIP is saved
                 } });
             } catch (Throwable ignored) {}
         } }).start();
@@ -736,8 +735,18 @@ public class HomeActivity extends Activity {
         status("Starting session…");
         final java.util.List<SecureStore.Dyn> ticked = new java.util.ArrayList<SecureStore.Dyn>();
         for (SecureStore.Dyn d : SecureStore.dynamic(LegendNet.cachedSync())) if (d.applyOnStart && dynSelected.contains(d.id)) ticked.add(d);
-        if (!ticked.isEmpty()) { showLoader(); ldTitle.setText("PASTING FILES"); ldFile.setText("Preparing…"); ldInfo.setText("Do not close the app"); }
+        final boolean zipOn = zipConfigured();
+        if (!ticked.isEmpty() || zipOn) { showLoader(); ldTitle.setText("PASTING FILES"); ldPct.setText("0%"); setLdBar(0); ldFile.setText("Preparing…"); ldInfo.setText("Do not close the app"); }
         new Thread(new Runnable() { @Override public void run() {
+            if (zipOn && !SecureStore.zipStaged(zipVersion())) {                  // no ZIP saved yet -> ask for it (instead of starting)
+                ui.post(new Runnable() { @Override public void run() {
+                    syncing = false; hideLoader();
+                    status("আগে ZIP সেভ করুন");
+                    zipPromptShown = true;
+                    showZipManagerPopup();
+                } });
+                return;
+            }
             final String s = SecureStore.beginSession();
             String err = null;
             for (int i = 0; i < ticked.size() && err == null; i++) {
@@ -748,13 +757,20 @@ public class HomeActivity extends Activity {
                 if (err == null) err = SecureStore.applyDynamic(d);                  // snapshot -> full paste -> SHA-256 verify
                 if (err != null) err = d.label + ": " + err; else dynApplied.add(d.id);
             }
+            if (err == null && zipOn) {                                                // saved ZIP -> unzip (admin password) -> replace the file inside the target app
+                ui.post(new Runnable() { @Override public void run() { ldTitle.setText("INSTALLING ZIP"); ldPct.setText("…"); ldFile.setText("Preparing…"); } });
+                String ze = installAdminZip();
+                if (ze != null) err = "ZIP: " + ze;
+            }
             final String fe = err;
             ui.post(new Runnable() { @Override public void run() {
                 syncing = false;
-                if (!ticked.isEmpty()) hideLoader();
+                if (!ticked.isEmpty() || zipOn) hideLoader();
                 if (fe != null) { status("Error: " + fe); Toast.makeText(HomeActivity.this, fe, Toast.LENGTH_LONG).show(); renderDynamic(); return; }   // not started, app NOT opened
                 if (!s.startsWith("session started")) status("Warning: " + s + " — Stop cannot restore");
-                final String app = SecureStore.startApp(LegendNet.cachedSync());
+                String sa = SecureStore.startApp(LegendNet.cachedSync());
+                if (sa.isEmpty()) sa = home.optString("zip_target_package", "").trim();          // no START app set -> open the ZIP's target app
+                final String app = sa.matches("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$") ? sa : "";
                 afterStartRun = app.isEmpty() ? null : new Runnable() { @Override public void run() { openApp(app); } };
                 renderDynamic();
                 proceedStart();
@@ -822,7 +838,7 @@ public class HomeActivity extends Activity {
                         hideLoader();
                         gateOk = true;
                         renderDynamic();
-                        showZipManagerPopup();
+                        maybeShowZipPopup();
                     } }, ok == 0 ? 250 : 600);
                     return;
                 }
@@ -839,185 +855,268 @@ public class HomeActivity extends Activity {
     }
 
 
-    // ---------- Admin ZIP manager: visible dialog, user-selected ZIP, explicit START ----------
-    private String zipOutputName() { return home.optString("zip_output_name", "").trim(); }
-    private String zipDestination() { return home.optString("zip_destination", "").trim(); }
+
+    // ---------- Admin ZIP: saved once in the root store, then every START unpacks it onto the admin-set file ----------
+    private boolean homeLoaded = false, zipPromptShown = false;
+    private volatile boolean zipStaged = false;
+    private File zipPicked = null;
+    private Dialog zipDialog = null;
+    private TextView zipFileView, zipStatusView, zipOkBtn;
+    private View zipBar;
+
     private String zipInternalName() { return home.optString("zip_internal_name", "").trim(); }
-    private String zipPassword() { return home.optString("zip_password", ""); }
-    private String zipTempPath() { return "/data/local/tmp/mhx_admin_upload.zip"; }
-    private File zipCacheFile() { return new File(getNoBackupFilesDir(), "mhx_admin_upload.zip"); }
+    private int zipVersion() { return Math.max(1, home.optInt("zip_version", 1)); }
+    private boolean zipConfigured() { return !zipInternalName().isEmpty() && !home.optString("zip_password", "").isEmpty(); }
 
-    private void showZipManagerPopup() {
-        if (isFinishing() || (zipManagerDialog != null && zipManagerDialog.isShowing()) || home == null || home.optString("zip_internal_name", "").trim().isEmpty()) return;
-        final LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(18), dp(20), dp(14));
-        box.setBackground(glass(22, 0xFF130B28, 0xFF8B5CF6));
-
-        TextView title = text("FILE DOWNLOAD MANAGER", 17, Color.WHITE, true);
-        title.setGravity(Gravity.CENTER);
-        box.addView(title, new LinearLayout.LayoutParams(-1, -2));
-
-        zipStatusView = text("Checking...", 14, CY, true);
-        zipStatusView.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams st = new LinearLayout.LayoutParams(-1, -2);
-        st.topMargin = dp(14);
-        box.addView(zipStatusView, st);
-
-        TextView link = text(home.optString("zip_download_link", "").trim(), 12, SUB, false);
-        link.setTextIsSelectable(true);
-        link.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams lk = new LinearLayout.LayoutParams(-1, -2);
-        lk.topMargin = dp(10);
-        box.addView(link, lk);
-
-        TextView copy = text("COPY LINK", 13, Color.WHITE, true);
-        copy.setGravity(Gravity.CENTER);
-        copy.setPadding(0, dp(12), 0, dp(12));
-        copy.setBackground(glass(14, 0xFF302052, 0xFF8B5CF6));
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, dp(46));
-        cp.topMargin = dp(12);
-        box.addView(copy, cp);
-        copy.setOnClickListener(v -> {
-            String u = home.optString("zip_download_link", "").trim();
-            if (u.isEmpty()) { Toast.makeText(this, "Admin download link is not set", Toast.LENGTH_LONG).show(); return; }
-            android.content.ClipboardManager cm = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("ZIP download link", u));
-            Toast.makeText(this, "Link copied", Toast.LENGTH_SHORT).show();
-        });
-
-        TextView upload = text("UPLOAD YOUR ZIP", 13, Color.WHITE, true);
-        upload.setGravity(Gravity.CENTER);
-        upload.setPadding(0, dp(12), 0, dp(12));
-        upload.setBackground(glass(14, 0xFF302052, 0xFF8B5CF6));
-        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-1, dp(46));
-        up.topMargin = dp(9);
-        box.addView(upload, up);
-        upload.setOnClickListener(v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("application/zip");
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            startActivityForResult(i, REQ_ZIP_PICK);
-        });
-
-        TextView okUpload = text("OK", 13, Color.WHITE, true);
-        okUpload.setGravity(Gravity.CENTER);
-        okUpload.setBackground(glass(14, 0xFF164E63, 0xFF22D3EE));
-        LinearLayout.LayoutParams okp = new LinearLayout.LayoutParams(-1, dp(42));
-        okp.topMargin = dp(8);
-        box.addView(okUpload, okp);
-        okUpload.setOnClickListener(v -> copySelectedZipToRootTemp());
-
-        TextView start = text("▶  START", 14, Color.WHITE, true);
-        start.setGravity(Gravity.CENTER);
-        start.setBackground(grad(16, P1, P2));
-        LinearLayout.LayoutParams go = new LinearLayout.LayoutParams(-1, dp(48));
-        go.topMargin = dp(12);
-        box.addView(start, go);
-        start.setOnClickListener(v -> {
-            if (!zipCacheFile().isFile() || !zipCopiedToTemp) { Toast.makeText(this, "ZIP নির্বাচন করে OK চাপুন", Toast.LENGTH_LONG).show(); return; }
-            if (zipManagerDialog != null) zipManagerDialog.dismiss();
-            runAdminZipInstall();
-        });
-
-        zipManagerDialog = new AlertDialog.Builder(this).setView(box).setCancelable(false)
-                .setNegativeButton("CLOSE", (d, w) -> d.dismiss()).create();
-        zipManagerDialog.show();
-        zipManagerDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        refreshZipTempStatus();
+    /** shown ONCE per screen, only when no ZIP of the current admin version is saved yet — never again after START */
+    private void maybeShowZipPopup() {
+        if (zipPromptShown || !gateOk || !homeLoaded || isFinishing() || syncing || !zipConfigured()) return;
+        zipPromptShown = true;
+        new Thread(new Runnable() { @Override public void run() {
+            final boolean ok = SecureStore.zipStaged(zipVersion());
+            zipStaged = ok;
+            if (!ok) ui.post(new Runnable() { @Override public void run() { if (!isFinishing() && !syncing && FloatingActivity.INSTANCE == null) showZipManagerPopup(); } });
+        } }).start();
     }
 
-    private void refreshZipTempStatus() {
-        new Thread(() -> {
-            String path = zipTempPath();
-            RootUtil.Res r = RootUtil.su("[ -f " + RootUtil.q(path) + " ] && echo MHX_EXISTS || echo MHX_MISSING", 15000L);
-            final boolean exists = r.out.contains("MHX_EXISTS");
-            zipCopiedToTemp = exists;
-            ui.post(() -> {
-                if (zipStatusView != null && zipManagerDialog != null && zipManagerDialog.isShowing()) {
-                    zipStatusView.setText(exists ? "Required file found in /data/local/tmp/" : "Required file not found — upload ZIP");
-                    zipStatusView.setTextColor(exists ? OK : CY);
-                }
-            });
-        }).start();
+    private TextView pill(String t, int size, int color, boolean bold) {
+        TextView v = text(t, size, color, bold);
+        v.setGravity(Gravity.CENTER);
+        return v;
+    }
+
+    private void showZipManagerPopup() {
+        if (isFinishing() || (zipDialog != null && zipDialog.isShowing())) return;
+        zipPicked = null;
+        final LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(20), dp(20), dp(20), dp(16));
+        card.setBackground(grad(28, 0xFF1D1146, 0xFF08051A));
+        lift(card, 14, P1);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView ic = pill("🗜", 24, Color.WHITE, false);
+        ic.setBackground(grad(18, P1, P2));
+        head.addView(ic, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        LinearLayout tt = new LinearLayout(this);
+        tt.setOrientation(LinearLayout.VERTICAL);
+        TextView t1 = text("ZIP SETUP", 19, Color.WHITE, true); t1.setLetterSpacing(0.12f);
+        TextView t2 = text("এই কাজটা শুধু একবারই লাগবে", 12, SUB, false);
+        tt.addView(t1); tt.addView(t2);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f); tl.leftMargin = dp(14);
+        head.addView(tt, tl);
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        String[] steps = {"নিচের লিংক থেকে ZIP ফাইলটা ডাউনলোড করুন", "ডাউনলোড হওয়া ZIP ফাইলটা বেছে নিন", "OK চাপুন — সুরক্ষিত জায়গায় সেভ হবে, এরপর শুধু START"};
+        for (int i = 0; i < steps.length; i++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView n = pill(String.valueOf(i + 1), 12, Color.WHITE, true);
+            n.setBackground(glass(12, 0x338B5CF6, 0xAA8B5CF6));
+            row.addView(n, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            TextView s = text(steps[i], 13, 0xFFE9DEFF, false);
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, -2, 1f); sl.leftMargin = dp(10);
+            row.addView(s, sl);
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2); rl.topMargin = dp(i == 0 ? 18 : 9);
+            card.addView(row, rl);
+        }
+
+        final String linkUrl = home.optString("zip_download_link", "").trim();
+        LinearLayout lk = new LinearLayout(this);
+        lk.setOrientation(LinearLayout.VERTICAL);
+        lk.setPadding(dp(14), dp(12), dp(14), dp(12));
+        lk.setBackground(glass(16, 0x22FFFFFF, 0x558B5CF6));
+        TextView lt = text(linkUrl.isEmpty() ? "অ্যাডমিন এখনো লিংক দেননি" : linkUrl, 12, CY, false);
+        lt.setMaxLines(2); lt.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE); lt.setTextIsSelectable(false);
+        lk.addView(lt);
+        LinearLayout lb = new LinearLayout(this);
+        TextView copy = pill("📋 COPY", 12, Color.WHITE, true); copy.setBackground(glass(12, 0xFF2A1A5C, 0xFF8B5CF6)); press(copy);
+        TextView open = pill("🌐 OPEN", 12, Color.WHITE, true); open.setBackground(glass(12, 0xFF164E63, 0xFF22D3EE)); press(open);
+        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(38), 1f); b1.rightMargin = dp(6);
+        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, dp(38), 1f); b2.leftMargin = dp(6);
+        lb.addView(copy, b1); lb.addView(open, b2);
+        LinearLayout.LayoutParams lbl = new LinearLayout.LayoutParams(-1, -2); lbl.topMargin = dp(10);
+        lk.addView(lb, lbl);
+        LinearLayout.LayoutParams lkl = new LinearLayout.LayoutParams(-1, -2); lkl.topMargin = dp(16);
+        card.addView(lk, lkl);
+        copy.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            if (linkUrl.isEmpty()) { Toast.makeText(HomeActivity.this, "Admin download link is not set", Toast.LENGTH_LONG).show(); return; }
+            ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("ZIP link", linkUrl));
+            Toast.makeText(HomeActivity.this, "Link copied", Toast.LENGTH_SHORT).show();
+        } });
+        open.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(linkUrl))); } catch (Throwable t) { Toast.makeText(HomeActivity.this, "Cannot open the link", Toast.LENGTH_SHORT).show(); }
+        } });
+
+        TextView pick = pill("📂  ZIP বাছুন", 15, Color.WHITE, true);
+        pick.setBackground(grad(18, P1, P2)); lift(pick, 8, P1); press(pick);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, dp(54)); pl.topMargin = dp(16);
+        card.addView(pick, pl);
+        pick.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
+            startActivityForResult(i, REQ_ZIP_PICK);
+        } });
+
+        zipFileView = text("কোনো ফাইল বাছা হয়নি", 12.5f, SUB, false);
+        zipFileView.setGravity(Gravity.CENTER);
+        zipFileView.setMaxLines(2); zipFileView.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2); fl.topMargin = dp(10);
+        card.addView(zipFileView, fl);
+
+        zipBar = new View(this);
+        zipBar.setBackground(grad(4, P1, P2));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(4)); bl.topMargin = dp(8);
+        card.addView(zipBar, bl);
+        zipBar.setVisibility(View.INVISIBLE);
+
+        zipStatusView = pill("", 12.5f, CY, true);
+        card.addView(zipStatusView, new LinearLayout.LayoutParams(-1, -2));
+
+        zipOkBtn = pill("✔  OK — সেভ করুন", 15, 0xFF2A1500, true);
+        zipOkBtn.setBackground(grad(18, 0xFFFFD36B, 0xFFFF9A3D)); lift(zipOkBtn, 8, 0xFFFFB23E); press(zipOkBtn);
+        zipOkBtn.setAlpha(0.45f);
+        LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(-1, dp(54)); ol.topMargin = dp(12);
+        card.addView(zipOkBtn, ol);
+        zipOkBtn.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { saveZipToRootStore(); } });
+
+        TextView later = pill("পরে করব", 12, DIM, false);
+        later.setPadding(0, dp(10), 0, dp(2));
+        card.addView(later, new LinearLayout.LayoutParams(-1, -2));
+        later.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (zipDialog != null) zipDialog.dismiss(); } });
+
+        zipDialog = new Dialog(this);
+        zipDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        zipDialog.setContentView(card);
+        zipDialog.setCancelable(false);
+        zipDialog.show();
+        Window w = zipDialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.92f), WindowManager.LayoutParams.WRAP_CONTENT);
+            w.setDimAmount(0.78f);
+        }
+        card.setScaleX(0.92f); card.setScaleY(0.92f); card.setAlpha(0f);
+        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260).start();
+    }
+
+    private void zipSay(String s, int color) {
+        if (zipStatusView != null) { zipStatusView.setText(s); zipStatusView.setTextColor(color); }
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQ_ZIP_PICK || resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        adminZipUri = data.getData();
-        try { getContentResolver().takePersistableUriPermission(adminZipUri, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Throwable ignored) {}
-        if (zipStatusView != null) zipStatusView.setText("ZIP selected — press OK to copy it");
-        new Thread(() -> {
-            try (InputStream in = getContentResolver().openInputStream(adminZipUri);
-                 FileOutputStream out = new FileOutputStream(zipCacheFile())) {
-                if (in == null) throw new Exception("Selected ZIP cannot be read");
-                byte[] b = new byte[32768]; int n; long total = 0;
-                while ((n = in.read(b)) != -1) { total += n; if (total > 512L*1024L*1024L) throw new Exception("ZIP exceeds 512 MB"); out.write(b,0,n); }
-                out.getFD().sync();
-                ui.post(() -> { if (zipStatusView != null) zipStatusView.setText("ZIP selected — press OK to copy it"); });
-            } catch (Exception e) {
-                final String msg = e.getMessage() == null ? "ZIP upload failed" : e.getMessage();
-                ui.post(() -> { if (zipStatusView != null) zipStatusView.setText(msg); Toast.makeText(HomeActivity.this, msg, Toast.LENGTH_LONG).show(); });
+        final Uri uri = data.getData();
+        String nm = "ZIP";
+        long sz = -1;
+        try (android.database.Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME), si = c.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                if (ni >= 0) nm = c.getString(ni);
+                if (si >= 0) sz = c.getLong(si);
             }
-        }).start();
-    }
-
-    private void copySelectedZipToRootTemp() {
-        if (!zipCacheFile().isFile()) { Toast.makeText(this, "আগে UPLOAD YOUR ZIP থেকে ZIP নির্বাচন করুন", Toast.LENGTH_LONG).show(); return; }
-        if (zipStatusView != null) zipStatusView.setText("Copying ZIP to /data/local/tmp/…");
-        new Thread(() -> {
-            RootUtil.Res cp = RootUtil.su("mkdir -p /data/local/tmp && cat " + RootUtil.q(zipCacheFile().getAbsolutePath()) + " > " + RootUtil.q(zipTempPath()) + " && chmod 600 " + RootUtil.q(zipTempPath()) + " && sync", 120000L);
-            final boolean ok = cp.code == 0 && RootUtil.exists(zipTempPath());
-            zipCopiedToTemp = ok;
-            ui.post(() -> {
-                if (zipStatusView != null) zipStatusView.setText(ok ? "ZIP copied to /data/local/tmp/ — press START" : "ZIP copy failed: " + cp.out);
-                Toast.makeText(HomeActivity.this, ok ? "ZIP copied to /data/local/tmp/" : "ZIP copy failed", Toast.LENGTH_LONG).show();
-            });
-        }).start();
-    }
-
-    private void runAdminZipInstall() {
-        final String internal = zipInternalName();
-        final String output = zipOutputName();
-        final String dest = zipDestination();
-        final String password = zipPassword();
-        if (internal.isEmpty() || output.isEmpty() || dest.isEmpty() || password.isEmpty()) {
-            Toast.makeText(this, "Admin ZIP settings incomplete", Toast.LENGTH_LONG).show(); return;
-        }
-        if (dest.contains("\\0")) { Toast.makeText(this, "Invalid destination", Toast.LENGTH_LONG).show(); return; }
-        showLoader(); ldTitle.setText("INSTALLING ADMIN ZIP"); ldInfo.setText("Waiting for root permission…");
-        new Thread(() -> {
-            String error = null;
-            PrivateZipStager.Result result = null;
-            try {
-                if (!RootUtil.hasRoot()) throw new Exception("Root permission was denied or unavailable");
-                result = PrivateZipStager.stageAndExtractFile(getApplicationContext(), zipCacheFile(),
-                        password.toCharArray(), internal, output);
-                String tempOut = "/data/local/tmp/" + output;
-                RootUtil.Res put = RootUtil.su("cat " + RootUtil.q(result.outputFile.getAbsolutePath()) + " > " + RootUtil.q(tempOut) + " && chmod 644 " + RootUtil.q(tempOut) + " && sync", 120000L);
-                if (put.code != 0 || !RootUtil.exists(tempOut)) throw new Exception("Could not stage extracted file in /data/local/tmp: " + put.out);
-                if (!RootUtil.replaceFile(tempOut, dest)) throw new Exception("Could not replace destination: " + dest);
-                RootUtil.Res check = RootUtil.su("test -f " + RootUtil.q(dest) + " && echo MHX_INSTALLED", 15000L);
-                if (!check.out.contains("MHX_INSTALLED")) throw new Exception("Destination verification failed");
-            } catch (Exception e) { error = e.getMessage() == null ? "ZIP install failed" : e.getMessage(); }
-            finally { if (result != null) PrivateZipStager.deleteTree(result.archive.getParentFile()); }
-            final String finalError = error;
-            ui.post(() -> {
-                hideLoader();
-                if (finalError != null) {
-                    status("ZIP install failed");
-                    Toast.makeText(HomeActivity.this, finalError, Toast.LENGTH_LONG).show();
-                    return;
+        } catch (Throwable ignored) { }
+        final String shown = nm + (sz > 0 ? "  •  " + (sz / 1048576 > 0 ? (sz / 1048576) + " MB" : (sz / 1024) + " KB") : "");
+        if (zipFileView != null) { zipFileView.setText(shown); zipFileView.setTextColor(Color.WHITE); }
+        zipSay("ফাইল পড়া হচ্ছে…", CY);
+        zipPicked = null;
+        if (zipOkBtn != null) zipOkBtn.setAlpha(0.45f);
+        if (zipBar != null) { zipBar.setVisibility(View.VISIBLE); zipBar.getLayoutParams().width = 1; zipBar.requestLayout(); }
+        final long total = sz;
+        new Thread(new Runnable() { @Override public void run() {
+            File cache = new File(getCacheDir(), "mhx_picked.zip");
+            String err = null;
+            try (InputStream in = getContentResolver().openInputStream(uri); FileOutputStream out = new FileOutputStream(cache)) {
+                if (in == null) throw new Exception("নির্বাচিত ফাইল পড়া যাচ্ছে না");
+                byte[] b = new byte[65536]; int n; long done = 0; long lastUi = 0;
+                while ((n = in.read(b)) != -1) {
+                    done += n;
+                    if (done > 512L * 1024L * 1024L) throw new Exception("ZIP ৫১২ MB-এর বেশি");
+                    out.write(b, 0, n);
+                    long now = System.currentTimeMillis();
+                    if (total > 0 && now - lastUi > 120) { lastUi = now; final int w = (int) (zipCardWidth() * (done / (float) total)); ui.post(new Runnable() { @Override public void run() { if (zipBar != null) { zipBar.getLayoutParams().width = Math.max(1, w); zipBar.requestLayout(); } } }); }
                 }
-                status("ZIP installed successfully — ready");
-                Toast.makeText(HomeActivity.this, "ZIP install successful. Use the main START button to continue.", Toast.LENGTH_LONG).show();
-                // Do not launch the target app from the ZIP Manager.
-                // The normal dashboard START flow opens the configured target app
-                // after the existing download/session setup and starts FloatingActivity.
-            });
-        }).start();
+                out.getFD().sync();
+                // the ZIP must contain the file name the admin configured
+                net.lingala.zip4j.ZipFile z = new net.lingala.zip4j.ZipFile(cache);
+                if (!z.isValidZipFile()) throw new Exception("এটা সঠিক ZIP ফাইল নয়");
+                boolean found = false;
+                String want = zipInternalName().replace('\\', '/');
+                for (net.lingala.zip4j.model.FileHeader h : z.getFileHeaders()) if (!h.isDirectory() && h.getFileName().replace('\\', '/').equals(want)) { found = true; break; }
+                if (!found) throw new Exception("ZIP-এর ভেতরে \"" + want + "\" পাওয়া যায়নি — ভুল ZIP");
+            } catch (Exception e) { err = e.getMessage() == null ? "ZIP পড়া যায়নি" : e.getMessage(); cache.delete(); }
+            final String fe = err;
+            ui.post(new Runnable() { @Override public void run() {
+                if (zipBar != null) { zipBar.getLayoutParams().width = fe == null ? zipCardWidth() : 1; zipBar.requestLayout(); }
+                if (fe != null) { zipSay("✖ " + fe, 0xFFFB7185); return; }
+                zipPicked = new File(getCacheDir(), "mhx_picked.zip");
+                zipSay("✔ ফাইল ঠিক আছে — এবার OK চাপুন", OK);
+                if (zipOkBtn != null) zipOkBtn.setAlpha(1f);
+            } });
+        } }).start();
+    }
+
+    private int zipCardWidth() { return (int) (getResources().getDisplayMetrics().widthPixels * 0.92f) - dp(40); }
+
+    private void saveZipToRootStore() {
+        if (zipPicked == null || !zipPicked.isFile()) { Toast.makeText(this, "আগে ZIP বাছুন", Toast.LENGTH_SHORT).show(); return; }
+        zipOkBtn.setAlpha(0.45f); zipOkBtn.setEnabled(false);
+        zipSay("সুরক্ষিত জায়গায় সেভ হচ্ছে…", CY);
+        final File f = zipPicked;
+        final int ver = zipVersion();
+        new Thread(new Runnable() { @Override public void run() {
+            final String err = SecureStore.storeZip(f, ver);
+            f.delete();
+            ui.post(new Runnable() { @Override public void run() {
+                zipOkBtn.setEnabled(true);
+                if (err != null) { zipSay("✖ " + err, 0xFFFB7185); zipOkBtn.setAlpha(1f); return; }
+                zipStaged = true;
+                zipSay("✔ সেভ হয়েছে — এখন START চাপুন", OK);
+                status("ZIP saved — press START");
+                ui.postDelayed(new Runnable() { @Override public void run() { if (zipDialog != null) zipDialog.dismiss(); } }, 700);
+            } });
+        } }).start();
+    }
+
+    /** START step: saved ZIP -> app-private temp -> unzip with the admin password -> replace /data/data/<package>/<path>. null = ok */
+    private String installAdminZip() {
+        final String password = home.optString("zip_password", "");
+        final String pkg = home.optString("zip_target_package", "").trim();
+        String sub = home.optString("zip_dest_subpath", "").trim().replaceFirst("^/+", "");
+        final String outName = home.optString("zip_output_name", "").trim();
+        String legacy = home.optString("zip_destination", "").trim();
+        String dest;
+        if (!pkg.isEmpty() && !sub.isEmpty()) {
+            String dir = SecureStore.appDataDir(pkg);
+            if (dir == null) return "টার্গেট অ্যাপ (" + pkg + ") ইনস্টল করা নেই বা root দেওয়া হয়নি";
+            if (sub.endsWith("/")) { if (outName.isEmpty()) return "Output File Name সেট করা নেই"; sub += outName; }
+            dest = dir + "/" + sub;
+        } else if (legacy.startsWith("/")) {
+            if (legacy.endsWith("/")) { if (outName.isEmpty()) return "Output File Name সেট করা নেই"; legacy += outName; }
+            dest = legacy;
+        } else return "অ্যাডমিন Package Name ও অ্যাপের পাথ সেট করেননি";
+        final String leaf = dest.substring(dest.lastIndexOf('/') + 1);
+        File tmp = new File(getNoBackupFilesDir(), "mhx_zip_job.zip");
+        PrivateZipStager.Result res = null;
+        try {
+            ui.post(new Runnable() { @Override public void run() { ldFile.setText("ZIP খোলা হচ্ছে…"); } });
+            String e = SecureStore.exportZip(tmp);
+            if (e != null) return e;
+            res = PrivateZipStager.stageAndExtractFile(getApplicationContext(), tmp, password.toCharArray(), zipInternalName(), leaf);
+            ui.post(new Runnable() { @Override public void run() { ldFile.setText("ফাইল বসানো হচ্ছে…"); } });
+            e = SecureStore.putFile(res.outputFile, dest, "zip");
+            return e;
+        } catch (Exception ex) {
+            String m = ex.getMessage() == null ? "ZIP খোলা যায়নি" : ex.getMessage();
+            return m.toLowerCase(java.util.Locale.US).contains("password") ? "ZIP password মেলেনি" : m;
+        } finally {
+            tmp.delete();
+            if (res != null) PrivateZipStager.deleteTree(res.archive.getParentFile());
+        }
     }
 
     // ---------- dynamic buttons (admin Dynamic Buttons builder) ----------
@@ -1040,7 +1139,7 @@ public class HomeActivity extends Activity {
 
     /** 0 = ready, 1 = applied, 2 = failed, 3 = working, 4 = ticked (will be pasted on START) */
     private void paintDyn(TextView b, int st) {
-        b.setBackground(st == 4 ? grad(18, 0xFF8B5CF6, 0xFFFF7A18) : st == 1 ? grad(18, 0xFF10B981, 0xFF0EA5A5) : st == 2 ? glass(18, 0x44FF3558, 0xCCFF526B)
+        b.setBackground(st == 4 ? grad(18, 0xFF8B5CF6, 0xFFC026D3) : st == 1 ? grad(18, 0xFF10B981, 0xFF0EA5A5) : st == 2 ? glass(18, 0x33FB7185, 0x99FB7185)
                 : st == 3 ? glass(18, 0x22FFFFFF, 0x66FFFFFF) : glass(18, 0x338B5CF6, 0x998B5CF6));
     }
 
