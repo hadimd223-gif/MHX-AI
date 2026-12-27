@@ -271,6 +271,8 @@ object PolicyHelper {
         if (built == null) { out("FAIL no AudioPolicy configuration worked on this phone"); return }
 
         var cur: Built? = built
+        val queue = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+        val trackLock = Any()
         // Player: keeps a small cushion (40 ms) so that late frames do not become audible gaps
         Thread {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
@@ -319,8 +321,6 @@ object PolicyHelper {
         // stdin protocol, one tag byte each:  0 = a 20 ms PCM frame follows | 1 = activate policy | 2 = deactivate policy
         val buf = ByteArray(rate / 100 * ch * 2)
         val inp = System.`in`
-        val queue = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
-        val trackLock = Any()
         try {
             while (true) {
                 val tag = inp.read()
