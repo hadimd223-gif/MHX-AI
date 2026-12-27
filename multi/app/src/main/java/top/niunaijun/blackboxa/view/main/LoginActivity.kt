@@ -60,15 +60,16 @@ class LoginActivity : Activity() {
         status.text = "Checking..."
         Thread {
             val message = try {
-                val c = URL("$SERVER/api/multi/login").openConnection() as HttpURLConnection
+                val c = URL("$SERVER/api/multi/activate").openConnection() as HttpURLConnection
                 c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 15000
                 c.setRequestProperty("Content-Type", "application/json")
-                val body = JSONObject().put("key", key).put("device", device).put("name", Build.MODEL)
+                val body = JSONObject().put("key", key).put("cid", device)
+                    .put("dev", JSONObject().put("model", Build.MODEL).put("android", Build.VERSION.RELEASE).put("app", "1.0"))
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
                 val ok = c.responseCode == 200
                 val j = JSONObject((if (ok) c.inputStream else c.errorStream).bufferedReader().readText())
                 if (ok) {
-                    val exp = j.optDouble("expires", 0.0).toLong() * 1000
+                    val exp = j.optDouble("until", 0.0).toLong() * 1000
                     prefs.edit().putString("key", key).putLong("until", if (exp == 0L) Long.MAX_VALUE else exp).apply()
                     null
                 } else {
