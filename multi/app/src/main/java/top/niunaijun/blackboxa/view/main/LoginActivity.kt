@@ -88,7 +88,8 @@ class LoginActivity : Activity() {
         ObjectAnimator.ofFloat(logo, "translationY", 0f, -px(8).toFloat()).apply {
             duration = 1800; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start()
         }
-        prefs.getString("key", null)?.let { login(it) }
+        (intent?.data?.getQueryParameter("k") ?: prefs.getString("key", null))?.let { login(it) }
+        Updater.check(this)
     }
 
     private fun colors(vararg c: String) = c.map { Color.parseColor(it) }.toIntArray()
@@ -114,7 +115,7 @@ class LoginActivity : Activity() {
                 c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15000; c.readTimeout = 15000
                 c.setRequestProperty("Content-Type", "application/json")
                 val body = JSONObject().put("key", key).put("cid", device)
-                    .put("dev", JSONObject().put("model", Build.MODEL).put("android", Build.VERSION.RELEASE).put("app", "1.0"))
+                    .put("dev", JSONObject().put("model", Build.MODEL).put("android", Build.VERSION.RELEASE).put("app", packageManager.getPackageInfo(packageName, 0).versionName))
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
                 val ok = c.responseCode == 200
                 val j = JSONObject((if (ok) c.inputStream else c.errorStream).bufferedReader().readText())

@@ -1,55 +1,17 @@
-// Top-level build file where you can add configuration options common to all sub-projects/modules.
-buildscript {
-    ext.kotlin_version = '1.7.10'
-    ext.ktx_version = '1.8.0'
-//    ext.kotlin_version = "1.4.31"
-    repositories {
-        jcenter()
-        maven { url 'https://maven.aliyun.com/repository/jcenter' }
-        maven { url 'https://maven.aliyun.com/repository/public' }
-        mavenCentral()
-        google()
-        maven { url 'https://jitpack.io' }
-//        maven { url 'https://dl.bintray.com/umsdk/release' }
-    }
-    dependencies {
-        classpath 'com.android.tools.build:gradle:7.2.0'
-        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
-    }
-}
 
-allprojects {
-    repositories {
-        jcenter()
-        maven { url 'https://maven.aliyun.com/repository/jcenter' }
-        maven { url 'https://maven.aliyun.com/repository/public' }
-        mavenCentral()
-        google()
-        maven { url 'https://jitpack.io' }
-//        maven { url 'https://dl.bintray.com/umsdk/release' }
-    }
+plugins {
+alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.jetbrains.kotlin.android) apply false
+    alias(libs.plugins.android.library) apply false
 }
-
-task clean(type: Delete) {
-    delete rootProject.buildDir
-}
-
 
 ext {
-    minSdkVersion = 21
-    compileSdkVersion = 30
-    buildToolsVersion = "30.0.3"
-    targetSdkVersion = 30
-    abiFilters = "armeabi-v7a,arm64-v8a"
+    compileSdkVersion = 35
+    targetSdkVersion = 28 
 
-    ndkVersion = "23.1.7779620"
-    cmakeVersion = "3.18.1"
-
-    versionName = '1.0'
-    versionCode = 1
-    useASAN = false
-
+    minSdk = 21
+    versionCode = 400
+    versionName = "4.0.0"
     xVersion = '1.1.0'
-    blackReflection = '1.1.2'
-
+    hiddenApiBypass = '4.3'
 }

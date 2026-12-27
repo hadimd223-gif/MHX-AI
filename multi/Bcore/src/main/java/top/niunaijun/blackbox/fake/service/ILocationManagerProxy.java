@@ -1,9 +1,7 @@
 package top.niunaijun.blackbox.fake.service;
 
 import android.content.Context;
-import android.location.ILocationListener;
 import android.location.LocationManager;
-import android.os.Build;
 import android.os.IInterface;
 import android.util.Log;
 
@@ -11,26 +9,20 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Objects;
 
+import black.android.location.BRILocationListener;
 import black.android.location.BRILocationManagerStub;
 import black.android.location.provider.BRProviderProperties;
+import black.android.location.provider.ProviderProperties;
 import black.android.os.BRServiceManager;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.entity.location.BLocation;
 import top.niunaijun.blackbox.fake.frameworks.BLocationManager;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
-import top.niunaijun.blackbox.fake.service.context.LocationListenerStub;
 import top.niunaijun.blackbox.utils.MethodParameterUtils;
-import top.niunaijun.blackbox.utils.Reflector;
 
-/**
- * Created by Milk on 4/8/21.
- * * ∧＿∧
- * (`･ω･∥
- * 丶　つ０
- * しーＪ
- * 此处无Bug
- */
+
 public class ILocationManagerProxy extends BinderInvocationStub {
     public static final String TAG = "ILocationManagerProxy";
 
@@ -55,8 +47,21 @@ public class ILocationManagerProxy extends BinderInvocationStub {
 
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-        Log.d(TAG, "call: " + method.getName());
+
         MethodParameterUtils.replaceFirstAppPkg(args);
+        
+        
+        String packageName = BActivityThread.getAppPackageName();
+        if (packageName != null && packageName.equals("com.google.android.gms")) {
+            
+            if (method.getName().equals("getLastLocation") || 
+                method.getName().equals("getLastKnownLocation") ||
+                method.getName().equals("requestLocationUpdates")) {
+                Log.w(TAG, "Blocking location request from Google Play Services to prevent crash");
+                return null;
+            }
+        }
+        
         return super.invoke(proxy, method, args);
     }
 
@@ -65,48 +70,30 @@ public class ILocationManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            if (BLocationManager.isFakeLocationEnable()) {
-                // todo
-//                Object transport = MethodParameterUtils.getFirstParam(args, GnssStatusListenerTransport.class);
-//                if (transport != null) {
-//                }
-                return true;
-            }
-            return method.invoke(who, args);
+            
+            return true;
         }
     }
-
-    @ProxyMethod("registerLocationListener")
-    public static class RegisterLocationListener extends MethodHook {
-
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            if (BLocationManager.isFakeLocationEnable()) {
-                Object listener = MethodParameterUtils.getFirstParamByInstance(args, ILocationListener.Stub.class);
-                if (listener != null) {
-                    try {
-                        Reflector handler = Reflector.with(listener).field("mListener");
-                        handler.set(new LocationListenerStub().wrapper(handler.get()));
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
-                }
-            }
-            return method.invoke(who, args);
-        }
-    }
-
 
     @ProxyMethod("getLastLocation")
     public static class GetLastLocation extends MethodHook {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            Log.d(TAG, "GetLastLocation");
             if (BLocationManager.isFakeLocationEnable()) {
                 return BLocationManager.get().getLocation(BActivityThread.getUserId(), BActivityThread.getAppPackageName()).convert2SystemLocation();
             }
-            return method.invoke(who, args);
+            
+            
+            try {
+                return method.invoke(who, args);
+            } catch (Exception e) {
+                if (e.getCause() instanceof SecurityException) {
+                    Log.w(TAG, "Location permission denied, returning null for getLastLocation");
+                    return null;
+                }
+                throw e;
+            }
         }
     }
 
@@ -115,25 +102,20 @@ public class ILocationManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-
-            Log.d(TAG, "GetLastKnownLocation");
             if (BLocationManager.isFakeLocationEnable()) {
                 return BLocationManager.get().getLocation(BActivityThread.getUserId(), BActivityThread.getAppPackageName()).convert2SystemLocation();
             }
-            return method.invoke(who, args);
-        }
-    }
-
-    @ProxyMethod("getCurrentLocation")
-    public static class  GetCurrentLocation extends MethodHook {
-
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            Log.d(TAG, "GetCurrentLocation");
-            if (BLocationManager.isFakeLocationEnable()) {
-                return BLocationManager.get().getLocation(BActivityThread.getUserId(), BActivityThread.getAppPackageName()).convert2SystemLocation();
+            
+            
+            try {
+                return method.invoke(who, args);
+            } catch (Exception e) {
+                if (e.getCause() instanceof SecurityException) {
+                    Log.w(TAG, "Location permission denied, returning null for getLastKnownLocation");
+                    return null;
+                }
+                throw e;
             }
-            return method.invoke(who, args);
         }
     }
 
@@ -142,16 +124,24 @@ public class ILocationManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-//            Log.d(TAG, "RequestLocationUpdates");
             if (BLocationManager.isFakeLocationEnable()) {
-                Log.d(TAG, "isFakeLocationEnable RequestLocationUpdates");
                 if (args[1] instanceof IInterface) {
                     IInterface listener = (IInterface) args[1];
                     BLocationManager.get().requestLocationUpdates(listener.asBinder());
                     return 0;
                 }
             }
-            return method.invoke(who, args);
+            
+            
+            try {
+                return method.invoke(who, args);
+            } catch (Exception e) {
+                if (e.getCause() instanceof SecurityException) {
+                    Log.w(TAG, "Location permission denied for requestLocationUpdates, returning 0");
+                    return 0;
+                }
+                throw e;
+            }
         }
     }
 
@@ -181,7 +171,7 @@ public class ILocationManagerProxy extends BinderInvocationStub {
                     BRProviderProperties.get(providerProperties)._set_mHasCellRequirement(false);
                 }
             }
-            return providerProperties;
+            return method.invoke(who, args);
         }
     }
 
@@ -190,7 +180,7 @@ public class ILocationManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            // todo
+            
             return 0;
         }
     }

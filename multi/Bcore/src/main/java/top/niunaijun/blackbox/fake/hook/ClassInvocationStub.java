@@ -1,7 +1,7 @@
 package top.niunaijun.blackbox.fake.hook;
 
-import android.os.Build;
 import android.text.TextUtils;
+import android.util.Log;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -10,16 +10,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import top.niunaijun.blackbox.utils.MethodParameterUtils;
-import top.niunaijun.blackbox.utils.Slog;
 
-/**
- * Created by Milk on 3/30/21.
- * * ∧＿∧
- * (`･ω･∥
- * 丶　つ０
- * しーＪ
- * 此处无Bug
- */
+
 public abstract class ClassInvocationStub implements InvocationHandler, IInjectHook {
     public static final String TAG = ClassInvocationStub.class.getSimpleName();
 
@@ -44,13 +36,17 @@ public abstract class ClassInvocationStub implements InvocationHandler, IInjectH
         return mBase;
     }
 
-    protected void onlyProxy(boolean onlyStatus) {
-        onlyProxy = onlyStatus;
+    protected void onlyProxy(boolean o) {
+        onlyProxy = o;
     }
 
     @Override
     public void injectHook() {
         mBase = getWho();
+        
+        if (mBase == null) {
+            return;
+        }
         mProxyInvocation = Proxy.newProxyInstance(mBase.getClass().getClassLoader(), MethodParameterUtils.getAllInterface(mBase.getClass()), this);
         if (!onlyProxy) {
             inject(mBase, mProxyInvocation);
@@ -72,16 +68,8 @@ public abstract class ClassInvocationStub implements InvocationHandler, IInjectH
     }
 
     protected void initAnnotation(Class<?> clazz) {
-        // get proxy method annotation
         ProxyMethod proxyMethod = clazz.getAnnotation(ProxyMethod.class);
         if (proxyMethod != null) {
-//            ProxyVersion proxyVersion = clazz.getAnnotation(ProxyVersion.class);
-////            Slog.d(TAG + " Build.VERSION.SDK_INT ", String.valueOf(Build.VERSION.SDK_INT));
-//            if (proxyVersion != null) {
-//                if (Build.VERSION.SDK_INT < proxyVersion.lower() && Build.VERSION.SDK_INT > proxyVersion.upper()) {
-//                    return;
-//                }
-//            }
             final String name = proxyMethod.value();
             if (!TextUtils.isEmpty(name)) {
                 try {
@@ -114,6 +102,17 @@ public abstract class ClassInvocationStub implements InvocationHandler, IInjectH
 
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+
+
+
+
+
+
+
+
+
+
+
         MethodHook methodHook = mMethodHookMap.get(method.getName());
         if (methodHook == null || !methodHook.isEnable()) {
             try {

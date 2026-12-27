@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Process;
 import android.os.RemoteException;
+import android.util.Log;
 
 import java.io.File;
 import java.io.IOException;
@@ -32,14 +33,7 @@ import top.niunaijun.blackbox.utils.compat.ApplicationThreadCompat;
 import top.niunaijun.blackbox.utils.compat.BundleCompat;
 import top.niunaijun.blackbox.utils.provider.ProviderCall;
 
-/**
- * Created by Milk on 4/2/21.
- * * ∧＿∧
- * (`･ω･∥
- * 丶　つ０
- * しーＪ
- * 此处无Bug
- */
+
 public class BProcessManagerService implements ISystemService {
     public static final String TAG = "BProcessManager";
 
@@ -93,40 +87,16 @@ public class BProcessManagerService implements ISystemService {
             synchronized (mProcessMap) {
                 mProcessMap.put(buid, bProcess);
             }
-
             if (!initAppProcessL(app)) {
-                //init process fail
+                
                 bProcess.remove(processName);
                 mPidsSelfLocked.remove(app);
                 app = null;
             } else {
                 app.pid = getPid(BlackBoxCore.getContext(), ProxyManifest.getProcessName(app.bpid));
-
-                Slog.d(TAG, "init pid = " + app.pid);
             }
         }
         return app;
-    }
-
-    private void killProcess(final ProcessRecord app){
-        // make sure process be killed
-        if(app.pid > 0 ){
-            Process.killProcess(app.pid);
-        }else{
-            try {
-                ActivityManager manager = (ActivityManager) BlackBoxCore.getContext().getSystemService(Context.ACTIVITY_SERVICE);
-                List<ActivityManager.RunningAppProcessInfo> runningAppProcesses = manager.getRunningAppProcesses();
-                for (ActivityManager.RunningAppProcessInfo runningAppProcess : runningAppProcesses) {
-                    int bpid = parseBPid(runningAppProcess.processName);
-                    if(bpid != -1 && app.bpid == bpid){
-                        Slog.d(TAG, "force kill process: "+app.processName+", pid: "+runningAppProcess.pid+", bpid: "+bpid);
-                        Process.killProcess(runningAppProcess.pid);
-                    }
-                }
-            } catch (Throwable e) {
-                e.printStackTrace();
-            }
-        }
     }
 
     private int getUsingBPidL() {
@@ -148,14 +118,14 @@ public class BProcessManagerService implements ISystemService {
 
     public void restartAppProcess(String packageName, String processName, int userId) {
         synchronized (mProcessLock) {
+            int callingUid = Binder.getCallingUid();
             int callingPid = Binder.getCallingPid();
-            ProcessRecord app = findProcessByPid(callingPid);
-            if (app != null) {
-                killProcess(app);
+            ProcessRecord app = findProcessByPid(callingPid);;
+            if (app == null) {
+                String stubProcessName = getProcessName(BlackBoxCore.getContext(), callingPid);
+                int bpid = parseBPid(stubProcessName);
+                startProcessLocked(packageName, processName, userId, bpid, callingPid);
             }
-            String stubProcessName = getProcessName(BlackBoxCore.getContext(), callingPid);
-            int bpid = parseBPid(stubProcessName);
-            startProcessLocked(packageName, processName, userId, bpid, callingPid);
         }
     }
 
@@ -170,14 +140,14 @@ public class BProcessManagerService implements ISystemService {
             try {
                 return Integer.parseInt(stubProcessName.substring(prefix.length()));
             } catch (NumberFormatException e) {
-                // ignore
+                
             }
         }
         return -1;
     }
 
     private boolean initAppProcessL(ProcessRecord record) {
-        Slog.d(TAG, "initProcess: " + record.processName);
+        Log.d(TAG, "initProcess: " + record.processName);
         AppConfig appConfig = record.getClientConfig();
         Bundle bundle = new Bundle();
         bundle.putParcelable(AppConfig.KEY, appConfig);
@@ -195,14 +165,14 @@ public class BProcessManagerService implements ISystemService {
     private void attachClientL(final ProcessRecord app, final IBinder appThread) {
         IBActivityThread activityThread = IBActivityThread.Stub.asInterface(appThread);
         if (activityThread == null) {
-            killProcess(app);
+            app.kill();
             return;
         }
         try {
             appThread.linkToDeath(new IBinder.DeathRecipient() {
                 @Override
                 public void binderDied() {
-                    Slog.d(TAG, "App Died: " + app.processName);
+                    Log.d(TAG, "App Died: " + app.processName);
                     appThread.unlinkToDeath(this, 0);
                     onProcessDie(app);
                 }
@@ -221,7 +191,7 @@ public class BProcessManagerService implements ISystemService {
 
     public void onProcessDie(ProcessRecord record) {
         synchronized (mProcessLock) {
-            killProcess(record);
+            record.kill();
             Map<String, ProcessRecord> process = mProcessMap.get(record.buid);
             if (process != null) {
                 process.remove(record.processName);
@@ -256,8 +226,8 @@ public class BProcessManagerService implements ISystemService {
                     int appId1 = BUserHandle.getAppId(processRecord.buid);
                     if (appId == appId1) {
                         mProcessMap.remove(processRecord.buid);
-                        killProcess(processRecord);
                         tmp.remove(processRecord);
+                        processRecord.kill();
                     }
                 }
                 mPidsSelfLocked.clear();
@@ -273,7 +243,7 @@ public class BProcessManagerService implements ISystemService {
             if (process == null)
                 return;
             for (ProcessRecord value : process.values()) {
-                killProcess(value);
+                value.kill();
                 mPidsSelfLocked.remove(value);
             }
             mProcessMap.remove(buid);

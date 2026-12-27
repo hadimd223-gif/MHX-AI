@@ -11,14 +11,7 @@ import java.util.zip.ZipFile;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 
-/**
- * Created by Milk on 3/2/21.
- * * ∧＿∧
- * (`･ω･∥
- * 丶　つ０
- * しーＪ
- * 此处无Bug
- */
+
 public class AbiUtils {
     private final Set<String> mLibs = new HashSet<>();
     private static final Map<File, AbiUtils> sAbiUtilsMap = new HashMap<>();
@@ -38,20 +31,6 @@ public class AbiUtils {
         } else {
             return abiUtils.is32Bit();
         }
-    }
-
-    /** Split apps keep their libraries in config.*.apk, so check every APK together. */
-    public static boolean isSupport(File base, String[] splits) {
-        AbiUtils all = new AbiUtils(base);
-        if (splits != null) {
-            for (String split : splits) {
-                all.mLibs.addAll(new AbiUtils(new File(split)).mLibs);
-            }
-        }
-        if (all.isEmptyAib()) {
-            return true;
-        }
-        return BlackBoxCore.is64Bit() ? all.is64Bit() : all.is32Bit();
     }
 
     public AbiUtils(File apkFile) {

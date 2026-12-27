@@ -1,10 +1,31 @@
-include ':Bcore'
-include ':app'
-include ':Bcore:black-fake'
-include ':Bcore:black-hook'
-include ':Bcore:pine-xposed'
-include ':Bcore:pine-core'
-include ':Bcore:pine-xposed-res'
-include ':android-mirror'
+pluginManagement {
+    repositories {
+        maven { url "https://www.jitpack.io" }
 
-rootProject.name = "BlackBox"
+        google()
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        maven { url "https://www.jitpack.io" }
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "NewBlackbox"
+
+include ':app'
+include(":black-reflection")
+include(":compiler")
+include ':Bcore'

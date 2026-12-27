@@ -17,7 +17,6 @@ import android.net.Uri;
 import android.os.Binder;
 import android.os.RemoteException;
 import android.text.TextUtils;
-import android.util.Log;
 
 import java.io.File;
 import java.io.InputStream;
@@ -45,19 +44,12 @@ import top.niunaijun.blackbox.utils.AbiUtils;
 import top.niunaijun.blackbox.utils.FileUtils;
 import top.niunaijun.blackbox.utils.Slog;
 import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
-import top.niunaijun.blackbox.utils.compat.XposedParserCompat;
+
 
 import static android.content.pm.PackageManager.MATCH_DIRECT_BOOT_UNAWARE;
 
 
-/**
- * Created by Milk on 4/1/21.
- * * ∧＿∧
- * (`･ω･∥
- * 丶　つ０
- * しーＪ
- * 此处无Bug
- */
+
 public class BPackageManagerService extends IBPackageManagerService.Stub implements ISystemService {
     public static final String TAG = "BPackageManagerService";
     public static BPackageManagerService sService = new BPackageManagerService();
@@ -65,7 +57,6 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     private final ComponentResolver mComponentResolver;
     private static final BUserManagerService sUserManager = BUserManagerService.get();
     private final List<PackageMonitor> mPackageMonitors = new ArrayList<>();
-
 
     final Map<String, BPackageSettings> mPackages = mSettings.mPackages;
     final Object mInstallLock = new Object();
@@ -108,9 +99,9 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             return null;
         }
         flags = updateFlags(flags, userId);
-        // reader
+        
         synchronized (mPackages) {
-            // Normalize package name to handle renamed packages and static libs
+            
             BPackageSettings ps = mPackages.get(packageName);
             if (ps != null) {
                 BPackage p = ps.pkg;
@@ -127,8 +118,8 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 intent, resolvedType, flags, userId);
         if (query != null) {
             if (query.size() >= 1) {
-                // If there is more than one service with the same priority,
-                // just arbitrarily pick the first one.
+                
+                
                 return query.get(0);
             }
         }
@@ -147,10 +138,10 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             final List<ResolveInfo> list = new ArrayList<>(1);
             final ServiceInfo si = getServiceInfo(comp, flags, userId);
             if (si != null) {
-                // When specifying an explicit component, we prevent the service from being
-                // used when either 1) the service is in an instant application and the
-                // caller is not the same instant application or 2) the calling package is
-                // ephemeral and the activity is not visible to ephemeral applications.
+                
+                
+                
+                
                 final ResolveInfo ri = new ResolveInfo();
                 ri.serviceInfo = si;
                 list.add(ri);
@@ -158,7 +149,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             return list;
         }
 
-        // reader
+        
         synchronized (mPackages) {
             String pkgName = intent.getPackage();
             if (pkgName != null) {
@@ -202,12 +193,12 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             if (N == 1) {
                 return query.get(0);
             } else if (N > 1) {
-                // If there is more than one activity with the same priority,
-                // then let the user decide between them.
+                
+                
                 ResolveInfo r0 = query.get(0);
                 ResolveInfo r1 = query.get(1);
-                // If the first activity has a higher priority, or a different
-                // default, then it is always desirable to pick it.
+                
+                
                 if (r0.priority != r1.priority
                         || r0.preferredOrder != r1.preferredOrder
                         || r0.isDefault != r1.isDefault) {
@@ -232,10 +223,10 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             final List<ResolveInfo> list = new ArrayList<>(1);
             final ActivityInfo ai = getActivity(comp, flags, userId);
             if (ai != null) {
-                // When specifying an explicit component, we prevent the activity from being
-                // used when either 1) the calling package is normal and the activity is within
-                // an ephemeral application or 2) the calling package is ephemeral and the
-                // activity is not visible to ephemeral applications.
+                
+                
+                
+                
                 final ResolveInfo ri = new ResolveInfo();
                 ri.activityInfo = ai;
                 list.add(ri);
@@ -243,7 +234,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             }
         }
 
-        // reader
+        
         synchronized (mPackages) {
             return mComponentResolver.queryActivities(intent, resolvedType, flags, userId);
         }
@@ -272,16 +263,6 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     }
 
     @Override
-    public int getUidByPid(int pid) {
-        ProcessRecord processByPid = BProcessManagerService.get().findProcessByPid(pid);
-        if (processByPid != null) {
-            return processByPid.buid;
-        }
-
-        return -1;
-    }
-
-    @Override
     public PackageInfo getPackageInfo(String packageName, int flags, int userId) {
         if (!sUserManager.exists(userId)) return null;
         if (Objects.equals(packageName, BlackBoxCore.getHostPkg())) {
@@ -295,9 +276,9 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
         flags = updateFlags(flags, userId);
         BPackageSettings ps = null;
-        // reader
+        
         synchronized (mPackages) {
-            // Normalize package name to handle renamed packages and static libs
+            
             ps = mPackages.get(packageName);
         }
         if (ps != null) {
@@ -375,22 +356,22 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     @Override
     public List<PackageInfo> getInstalledPackages(int flags, int userId) {
         final int callingUid = Binder.getCallingUid();
-//        if (getInstantAppPackageName(callingUid) != null) {
-//            return ParceledListSlice.emptyList();
-//        }
+
+
+
         if (!sUserManager.exists(userId)) return Collections.emptyList();
 
-        // writer
+        
         synchronized (mPackages) {
             ArrayList<PackageInfo> list;
             list = new ArrayList<>(mPackages.size());
             for (BPackageSettings ps : mPackages.values()) {
-//                if (filterSharedLibPackageLPr(ps, callingUid, userId, flags)) {
-//                    continue;
-//                }
-//                if (filterAppAccessLPr(ps, callingUid, userId)) {
-//                    continue;
-//                }
+
+
+
+
+
+
                 PackageInfo pi = getPackageInfo(ps.pkg.packageName, flags, userId);
                 if (pi != null) {
                     list.add(pi);
@@ -404,20 +385,20 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                                                                        int callingUid) {
         if (!sUserManager.exists(userId)) return Collections.emptyList();
 
-        // writer
+        
         synchronized (mPackages) {
             ArrayList<ApplicationInfo> list;
             list = new ArrayList<>(mPackages.size());
             Collection<BPackageSettings> packageSettings = mPackages.values();
             for (BPackageSettings ps : packageSettings) {
-//                if (filterSharedLibPackageLPr(ps, Binder.getCallingUid(), userId, flags)) {
-//                    continue;
-//                }
-//                if (filterAppAccessLPr(ps, callingUid, userId)) {
-//                    continue;
-//                }
-                if (GmsCore.isGoogleAppOrService(ps.pkg.packageName))
-                    continue;
+
+
+
+
+
+
+
+
                 ApplicationInfo ai = PackageManagerCompat.generateApplicationInfo(ps.pkg, flags,
                         ps.readUserState(userId), userId);
                 if (ai != null) {
@@ -444,10 +425,10 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             final List<ResolveInfo> list = new ArrayList<>(1);
             final ActivityInfo ai = getActivityInfo(comp, flags, userId);
             if (ai != null) {
-                // When specifying an explicit component, we prevent the activity from being
-                // used when either 1) the calling package is normal and the activity is within
-                // an ephemeral application or 2) the calling package is ephemeral and the
-                // activity is not visible to ephemeral applications.
+                
+                
+                
+                
                 final ResolveInfo ri = new ResolveInfo();
                 ri.activityInfo = ai;
                 list.add(ri);
@@ -455,7 +436,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             return list;
         }
 
-        // reader
+        
         List<ResolveInfo> result;
         synchronized (mPackages) {
             if (pkgName != null) {
@@ -468,8 +449,8 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                             intent, resolvedType, flags, pkg.activities, userId);
                 }
                 if (result == null || result.size() == 0) {
-                    // the caller wants to resolve for a particular package; however, there
-                    // were no installed results, so, try to find an ephemeral result
+                    
+                    
                     if (result == null) {
                         result = new ArrayList<>();
                     }
@@ -495,10 +476,10 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             final List<ResolveInfo> list = new ArrayList<>(1);
             final ActivityInfo ai = getReceiverInfo(comp, flags, userId);
             if (ai != null) {
-                // When specifying an explicit component, we prevent the activity from being
-                // used when either 1) the calling package is normal and the activity is within
-                // an instant application or 2) the calling package is ephemeral and the
-                // activity is not visible to instant applications.
+                
+                
+                
+                
                 ResolveInfo ri = new ResolveInfo();
                 ri.activityInfo = ai;
                 list.add(ri);
@@ -506,7 +487,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             return list;
         }
 
-        // reader
+        
         synchronized (mPackages) {
             String pkgName = intent.getPackage();
             BPackageSettings bPackageSettings = mPackages.get(pkgName);
@@ -545,9 +526,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 BPackageSettings ps = mPackages.get(packageName);
                 if (ps == null)
                     return;
-                if (ps.installOption.isFlag(InstallOption.FLAG_XPOSED) && userId != BUserHandle.USER_XPOSED) {
-                    return;
-                }
+
                 if (!isInstalled(packageName, userId)) {
                     return;
                 }
@@ -555,7 +534,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 BProcessManagerService.get().killPackageAsUser(packageName, userId);
                 int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, removeApp, userId);
                 if (i < 0) {
-                    // todo
+                    
                 }
 
                 if (removeApp) {
@@ -578,15 +557,6 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 if (ps == null)
                     return;
                 BProcessManagerService.get().killAllByPackageName(packageName);
-                if (ps.installOption.isFlag(InstallOption.FLAG_XPOSED)) {
-                    for (BUserInfo user : BUserManagerService.get().getAllUsers()) {
-                        int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, true, user.id);
-                        if (i < 0) {
-                            continue;
-                        }
-                        onPackageUninstalled(packageName, true, user.id);
-                    }
-                } else {
                     for (Integer userId : ps.getUserIds()) {
                         int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, true, userId);
                         if (i < 0) {
@@ -594,7 +564,6 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                         }
                         onPackageUninstalled(packageName, true, userId);
                     }
-                }
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
             }
@@ -621,7 +590,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     @Override
     public void deleteUser(int userId) throws RemoteException {
         synchronized (mPackages) {
-            for (BPackageSettings ps : new java.util.ArrayList<>(mPackages.values())) {
+            for (BPackageSettings ps : mPackages.values()) {
                 uninstallPackageAsUser(ps.pkg.packageName, userId);
             }
         }
@@ -680,64 +649,40 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         long l = System.currentTimeMillis();
         InstallResult result = new InstallResult();
         File apkFile = null;
-        File tempFile = null;
-        File bundleDir = null;
-        BundleInstaller bundle = null;
         try {
             if (!sUserManager.exists(userId)) {
                 sUserManager.createUser(userId);
             }
             if (option.isFlag(InstallOption.FLAG_URI_FILE)) {
-                String name = BundleInstaller.displayName(file);
-                String obbPkg = BundleInstaller.obbPackage(name);
-                if (obbPkg != null) {
-                    if (!mPackages.containsKey(obbPkg)) {
-                        return result.installError("Install " + obbPkg + " first, then add its OBB.");
-                    }
-                    File dir = BundleInstaller.obbDir(obbPkg, userId);
-                    FileUtils.mkdirs(dir);
-                    FileUtils.copyFile(BlackBoxCore.getContext().getContentResolver()
-                            .openInputStream(Uri.parse(file)), new File(dir, new File(name).getName()));
-                    result.packageName = obbPkg;
-                    return result;
-                }
                 apkFile = new File(BEnvironment.getCacheDir(), UUID.randomUUID().toString() + ".apk");
                 InputStream inputStream = BlackBoxCore.getContext().getContentResolver().openInputStream(Uri.parse(file));
                 FileUtils.copyFile(inputStream, apkFile);
-                tempFile = apkFile;
             } else {
                 apkFile = new File(file);
             }
-            if (BundleInstaller.isBundle(apkFile)) {
-                bundleDir = new File(BEnvironment.getCacheDir(), "bundle-" + UUID.randomUUID());
-                bundle = BundleInstaller.extract(apkFile, bundleDir);
-                apkFile = bundle.base;
-            }
 
-            if (option.isFlag(InstallOption.FLAG_XPOSED) && userId != BUserHandle.USER_XPOSED) {
-                return new InstallResult().installError("Please install the XP module in XP module management");
-            }
-            if (option.isFlag(InstallOption.FLAG_XPOSED) && !XposedParserCompat.isXPModule(apkFile.getAbsolutePath())) {
-                return new InstallResult().installError("not a XP module");
-            }
+
 
             PackageInfo packageArchiveInfo = BlackBoxCore.getPackageManager().getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
             if (packageArchiveInfo == null) {
                 return result.installError("getPackageArchiveInfo error.Please check whether APK is normal.");
             }
 
-            String[] splitPaths = null;
-            if (bundle != null) {
-                splitPaths = new String[bundle.splits.size()];
-                for (int i = 0; i < splitPaths.length; i++) {
-                    splitPaths[i] = bundle.splits.get(i).getAbsolutePath();
-                }
-            } else if (option.isFlag(InstallOption.FLAG_SYSTEM)) {
-                splitPaths = BlackBoxCore.getPackageManager()
-                        .getApplicationInfo(packageArchiveInfo.packageName, 0).splitSourceDirs;
+            
+            String packageName = packageArchiveInfo.packageName;
+            String hostPackageName = BlackBoxCore.getHostPkg();
+            if (packageName.equals(hostPackageName)) {
+                return result.installError("Cannot clone BlackBox app from within BlackBox. This would create infinite recursion and is not allowed for security reasons.");
             }
-            boolean support = (bundle == null || !bundle.isWrongAbi())
-                    && AbiUtils.isSupport(apkFile, splitPaths);
+            
+            
+            if (packageName.contains("blackbox") || packageName.contains("niunaijun") || 
+                packageName.contains("vspace") || packageName.contains("virtual")) {
+                
+                Slog.w(TAG, "Installing potentially BlackBox-related app: " + packageName + ". Proceed with caution.");
+            }
+
+            boolean support = AbiUtils.isSupport(apkFile);
             if (!support) {
                 String msg = packageArchiveInfo.applicationInfo.loadLabel(BlackBoxCore.getPackageManager()) + "[" + packageArchiveInfo.packageName + "]";
                 return result.installError(packageArchiveInfo.packageName,
@@ -752,21 +697,9 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             if (option.isFlag(InstallOption.FLAG_SYSTEM)) {
                 aPackage.applicationInfo = BlackBoxCore.getPackageManager().getPackageInfo(aPackage.packageName, 0).applicationInfo;
             }
-            if (bundle != null && !bundle.splits.isEmpty()) {
-                String[] paths = new String[bundle.splits.size()];
-                String[] names = new String[paths.length];
-                for (int i = 0; i < paths.length; i++) {
-                    File split = bundle.splits.get(i);
-                    paths[i] = split.getAbsolutePath();
-                    names[i] = split.getName().replace(".apk", "");
-                }
-                aPackage.applicationInfo.splitSourceDirs = paths;
-                aPackage.applicationInfo.splitPublicSourceDirs = paths;
-                aPackage.applicationInfo.splitNames = names;
-            }
             BPackageSettings bPackageSettings = mSettings.getPackageLPw(aPackage.packageName, aPackage, option);
 
-            // stop pkg
+            
             BProcessManagerService.get().killPackageAsUser(aPackage.packageName, userId);
 
             int i = BPackageInstallerService.get().installPackageAsUser(bPackageSettings, userId);
@@ -780,24 +713,13 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             mComponentResolver.removeAllComponents(bPackageSettings.pkg);
             mComponentResolver.addAllComponents(bPackageSettings.pkg);
             mSettings.scanPackage(aPackage.packageName);
-            if (bundle != null) {
-                for (File obb : bundle.obbs) {
-                    BundleInstaller.copyObb(obb, aPackage.packageName, userId);
-                }
-            } else if (option.isFlag(InstallOption.FLAG_SYSTEM)) {
-                BundleInstaller.copyHostObb(aPackage.packageName, userId);
-            }
             onPackageInstalled(bPackageSettings.pkg.packageName, userId);
             return result;
         } catch (Throwable t) {
             t.printStackTrace();
-            result.installError(String.valueOf(t.getMessage()));
         } finally {
-            if (tempFile != null) {
-                FileUtils.deleteDir(tempFile);
-            }
-            if (bundleDir != null) {
-                FileUtils.deleteDir(bundleDir);
+            if (apkFile != null && option.isFlag(InstallOption.FLAG_URI_FILE)) {
+                FileUtils.deleteDir(apkFile);
             }
             Slog.d(TAG, "install finish: " + (System.currentTimeMillis() - l) + "ms");
         }
@@ -823,17 +745,15 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         return processName;
     }
 
-    /**
-     * Update given flags based on encryption status of current user.
-     */
+    
     private int updateFlags(int flags, int userId) {
         if ((flags & (PackageManager.MATCH_DIRECT_BOOT_UNAWARE
                 | PackageManager.MATCH_DIRECT_BOOT_AWARE)) != 0) {
-            // Caller expressed an explicit opinion about what encryption
-            // aware/unaware components they want to see, so fall through and
-            // give them what they want
+            
+            
+            
         } else {
-            // Caller expressed no opinion, so match based on user state
+            
             flags |= PackageManager.MATCH_DIRECT_BOOT_AWARE | MATCH_DIRECT_BOOT_UNAWARE;
         }
         return flags;
@@ -859,7 +779,6 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     }
 
     void onPackageUninstalled(String packageName, boolean isRemove, int userId) {
-        FileUtils.deleteDir(BundleInstaller.obbDir(packageName, userId));
         for (PackageMonitor packageMonitor : mPackageMonitors) {
             packageMonitor.onPackageUninstalled(packageName, isRemove, userId);
         }

@@ -18,9 +18,7 @@ import android.os.Message;
 import android.os.RemoteException;
 import android.util.Log;
 
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -45,20 +43,14 @@ import top.niunaijun.blackbox.utils.compat.ActivityManagerCompat;
 
 import static android.content.pm.PackageManager.GET_ACTIVITIES;
 
-/**
- * Created by Milk on 4/5/21.
- * * ∧＿∧
- * (`･ω･∥
- * 丶　つ０
- * しーＪ
- * 此处无Bug
- */
+
+@SuppressWarnings({"deprecation", "unchecked"})
 public class ActivityStack {
     public static final String TAG = "ActivityStack";
 
     private final ActivityManager mAms;
     private final Map<Integer, TaskRecord> mTasks = new LinkedHashMap<>();
-    private final Map<String, ActivityRecord> mLaunchingActivities = new HashMap<>();
+    private final Set<ActivityRecord> mLaunchingActivities = new HashSet<>();
 
     public static final int LAUNCH_TIME_OUT = 0;
     private final Handler mHandler = new Handler(Looper.getMainLooper()) {
@@ -66,9 +58,9 @@ public class ActivityStack {
         public void handleMessage(Message msg) {
             switch (msg.what) {
                 case LAUNCH_TIME_OUT:
-                    String token = (String) msg.obj;
-                    if (token != null) {
-                        mLaunchingActivities.remove(token);
+                    ActivityRecord record = (ActivityRecord) msg.obj;
+                    if (record != null) {
+                        mLaunchingActivities.remove(record);
                     }
                     break;
                 default:
@@ -86,7 +78,6 @@ public class ActivityStack {
     }
 
     public int startActivitiesLocked(int userId, Intent[] intents, String[] resolvedTypes, IBinder resultTo, Bundle options) {
-        Log.d(TAG, "startActivityLocked1");
         if (intents == null) {
             throw new NullPointerException("intents is null");
         }
@@ -103,7 +94,6 @@ public class ActivityStack {
     }
 
     public int startActivityLocked(int userId, Intent intent, String resolvedType, IBinder resultTo, String resultWho, int requestCode, int flags, Bundle options) {
-        Log.d(TAG, "startActivityLocked2");
         synchronized (mTasks) {
             synchronizeTasks();
         }
@@ -112,7 +102,7 @@ public class ActivityStack {
         if (resolveInfo == null || resolveInfo.activityInfo == null) {
             return 0;
         }
-        Slog.d(TAG, "startActivityLocked : " + resolveInfo.activityInfo);
+        Log.d(TAG, "startActivityLocked : " + resolveInfo.activityInfo);
         ActivityInfo activityInfo = resolveInfo.activityInfo;
 
         ActivityRecord sourceRecord = findActivityRecordByToken(userId, resultTo);
@@ -133,7 +123,6 @@ public class ActivityStack {
         boolean clearTask = containsFlag(intent, Intent.FLAG_ACTIVITY_CLEAR_TASK);
 
         TaskRecord taskRecord = null;
-        Log.d(TAG, String.valueOf(activityInfo.launchMode));
         switch (activityInfo.launchMode) {
             case ActivityInfo.LAUNCH_SINGLE_TOP:
             case ActivityInfo.LAUNCH_MULTIPLE:
@@ -148,11 +137,11 @@ public class ActivityStack {
                 break;
         }
 
-        // 如果还没有task则新启动一个task
+        
         if (taskRecord == null || taskRecord.needNewTask()) {
             return startActivityInNewTaskLocked(userId, intent, activityInfo, resultTo, launchModeFlags);
         }
-        // 移至前台
+        
         mAms.moveTaskToFront(taskRecord.id, 0);
 
         boolean notStartToFront = false;
@@ -174,18 +163,18 @@ public class ActivityStack {
 
         if (clearTop) {
             if (targetActivityRecord != null) {
-                // 目标栈上面所有activity出栈
+                
                 synchronized (targetActivityRecord.task.activities) {
                     for (int i = targetActivityRecord.task.activities.size() - 1; i >= 0; i--) {
                         ActivityRecord next = targetActivityRecord.task.activities.get(i);
                         if (next != targetActivityRecord) {
                             next.finished = true;
-                            Slog.d(TAG, "makerFinish: " + next.component.toString());
+                            Log.d(TAG, "makerFinish: " + next.component.toString());
                         } else {
                             if (singleTop) {
                                 newIntentRecord = targetActivityRecord;
                             } else {
-                                // clearTop并且不是singleTop，目标也finish，重建。
+                                
                                 targetActivityRecord.finished = true;
                             }
                             break;
@@ -199,14 +188,14 @@ public class ActivityStack {
             if (ComponentUtils.intentFilterEquals(topActivityRecord.intent, intent)) {
                 newIntentRecord = topActivityRecord;
             } else {
-//                synchronized (mLaunchingActivities) {
-//                    for (ActivityRecord launchingActivity : mLaunchingActivities.values()) {
-//                        if (!launchingActivity.finished && launchingActivity.component.equals(intent.getComponent())) {
-//                            // todo update onNewIntent from intent
-//                            ignore = true;
-//                        }
-//                    }
-//                }
+                synchronized (mLaunchingActivities) {
+                    for (ActivityRecord launchingActivity : mLaunchingActivities) {
+                        if (!launchingActivity.finished && launchingActivity.component.equals(intent.getComponent())) {
+                            
+                            ignore = true;
+                        }
+                    }
+                }
             }
         }
 
@@ -216,9 +205,9 @@ public class ActivityStack {
             } else {
                 ActivityRecord record = findActivityRecordByComponentName(userId, ComponentUtils.toComponentName(activityInfo));
                 if (record != null) {
-                    // 需要调用目标onNewIntent
+                    
                     newIntentRecord = record;
-                    // 目标栈上面所有activity出栈
+                    
                     synchronized (taskRecord.activities) {
                         for (int i = taskRecord.activities.size() - 1; i >= 0; i--) {
                             ActivityRecord next = taskRecord.activities.get(i);
@@ -237,17 +226,17 @@ public class ActivityStack {
             newIntentRecord = topActivityRecord;
         }
 
-        // clearTask finish All
+        
         if (clearTask && newTask) {
             for (ActivityRecord activity : taskRecord.activities) {
                 activity.finished = true;
             }
+            finishAllActivity(userId);
         }
-
-        finishAllActivity(userId);
+        
 
         if (newIntentRecord != null) {
-            // 通知onNewIntent
+            
             deliverNewIntentLocked(newIntentRecord, intent);
             return 0;
         } else if (ignore) {
@@ -270,7 +259,6 @@ public class ActivityStack {
     }
 
     private void deliverNewIntentLocked(ActivityRecord activityRecord, Intent intent) {
-        Log.d(TAG, "deliverNewIntentLocked");
         try {
             activityRecord.processRecord.bActivityThread.handleNewIntent(activityRecord.token, intent);
         } catch (RemoteException e) {
@@ -280,8 +268,7 @@ public class ActivityStack {
 
     private Intent startActivityProcess(int userId, Intent intent, ActivityInfo
             info, ActivityRecord record) {
-        Log.d(TAG, "startActivityProcess");
-        ProxyActivityRecord stubRecord = new ProxyActivityRecord(userId, info, intent, record.mBToken);
+        ProxyActivityRecord stubRecord = new ProxyActivityRecord(userId, info, intent, record);
         ProcessRecord targetApp = BProcessManagerService.get().startProcessLocked(info.packageName, info.processName, userId, -1, Binder.getCallingPid());
         if (targetApp == null) {
             throw new RuntimeException("Unable to create process, name:" + info.name);
@@ -291,7 +278,6 @@ public class ActivityStack {
 
     private int startActivityInNewTaskLocked(int userId, Intent intent, ActivityInfo
             activityInfo, IBinder resultTo, int launchMode) {
-        Log.d(TAG, "startActivityInNewTaskLocked");
         ActivityRecord record = newActivityRecord(intent, activityInfo, resultTo, userId);
         Intent shadow = startActivityProcess(userId, intent, activityInfo, record);
 
@@ -308,7 +294,6 @@ public class ActivityStack {
                                           IBinder resultTo, String resultWho, int requestCode, int flags,
                                           Bundle options,
                                           int userId, ActivityRecord sourceRecord, ActivityInfo activityInfo, int launchMode) {
-        Log.d(TAG, "startActivityInSourceTask");
         ActivityRecord selfRecord = newActivityRecord(intent, activityInfo, resultTo, userId);
         Intent shadow = startActivityProcess(userId, intent, activityInfo, selfRecord);
         shadow.setAction(UUID.randomUUID().toString());
@@ -322,7 +307,6 @@ public class ActivityStack {
     private int realStartActivityLocked(IInterface appThread, Intent intent, String resolvedType,
                                         IBinder resultTo, String resultWho, int requestCode, int flags,
                                         Bundle options) {
-        Log.d(TAG, "realStartActivityLocked");
         try {
             flags &= ~ActivityManagerCompat.START_FLAG_DEBUG;
             flags &= ~ActivityManagerCompat.START_FLAG_NATIVE_DEBUGGING;
@@ -337,7 +321,6 @@ public class ActivityStack {
     }
 
     private ActivityRecord getTopActivityRecord() {
-        Log.d(TAG, "getTopActivityRecord");
         synchronized (mTasks) {
             synchronizeTasks();
         }
@@ -347,35 +330,9 @@ public class ActivityStack {
         return tasks.get(tasks.size() - 1).getTopActivityRecord();
     }
 
-    // 销毁进程
-    void processDied(ProcessRecord processRecord) {
-
-        Log.d(TAG, "processDied");
-        synchronized (mTasks) {
-            synchronizeTasks();
-            for (int i = mTasks.size() - 1; i >= 0; i--) {
-                TaskRecord taskRecord = mTasks.get(i);
-                synchronized (taskRecord.activities) {
-                    Iterator<ActivityRecord> iterator = taskRecord.activities.iterator();
-                    while (iterator.hasNext()) {
-                        ActivityRecord activityRecord = iterator.next();
-                        if (activityRecord.processRecord.pid != processRecord.pid) {
-                            continue;
-                        }
-                        iterator.remove();
-                        if (taskRecord.activities.isEmpty()) {
-                            mTasks.remove(taskRecord.id);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private Intent getStartStubActivityIntentInner(Intent intent, int vpid,
                                                    int userId, ProxyActivityRecord target,
                                                    ActivityInfo activityInfo) {
-        Log.d(TAG, "getStartStubActivityIntentInner");
         Intent shadow = new Intent();
         TypedArray typedArray = null;
         try {
@@ -403,13 +360,11 @@ public class ActivityStack {
                 typedArray.recycle();
             }
         }
-        ProxyActivityRecord.saveStub(shadow, intent, target.mActivityInfo, target.mActivityToken, target.mUserId);
+        ProxyActivityRecord.saveStub(shadow, intent, target.mActivityInfo, target.mActivityRecord, target.mUserId);
         return shadow;
     }
 
     private void finishAllActivity(int userId) {
-
-        Log.d(TAG, "finishAllActivity");
         for (TaskRecord task : mTasks.values()) {
             for (ActivityRecord activity : task.activities) {
                 if (activity.userId == userId) {
@@ -426,20 +381,17 @@ public class ActivityStack {
 
     ActivityRecord newActivityRecord(Intent intent, ActivityInfo info, IBinder resultTo,
                                      int userId) {
-        Log.d(TAG, "newActivityRecord");
         ActivityRecord targetRecord = ActivityRecord.create(intent, info, resultTo, userId);
         synchronized (mLaunchingActivities) {
-            mLaunchingActivities.put(targetRecord.mBToken, targetRecord);
-            Message obtain = Message.obtain(mHandler, LAUNCH_TIME_OUT, targetRecord.mBToken);
-            mHandler.sendMessageDelayed(obtain, 15000);
+            mLaunchingActivities.add(targetRecord);
+            Message obtain = Message.obtain(mHandler, LAUNCH_TIME_OUT, targetRecord);
+            mHandler.sendMessageDelayed(obtain, 2000);
         }
         return targetRecord;
     }
 
     private ActivityRecord findActivityRecordByComponentName(int userId, ComponentName
             componentName) {
-
-        Log.d(TAG, "findActivityRecordByComponentName");
         ActivityRecord record = null;
         for (TaskRecord next : mTasks.values()) {
             if (userId == next.userId) {
@@ -455,7 +407,6 @@ public class ActivityStack {
     }
 
     private ActivityRecord findActivityRecordByToken(int userId, IBinder token) {
-        Log.d(TAG, "findActivityRecordByToken");
         ActivityRecord record = null;
         if (token != null) {
             for (TaskRecord next : mTasks.values()) {
@@ -473,7 +424,6 @@ public class ActivityStack {
     }
 
     private TaskRecord findTaskRecordByTaskAffinityLocked(int userId, String taskAffinity) {
-        Log.d(TAG, "findTaskRecordByTaskAffinityLocked");
         synchronized (mTasks) {
             for (TaskRecord next : mTasks.values()) {
                 if (userId == next.userId && next.taskAffinity.equals(taskAffinity))
@@ -484,7 +434,6 @@ public class ActivityStack {
     }
 
     private TaskRecord findTaskRecordByTokenLocked(int userId, IBinder token) {
-        Log.d(TAG, "findTaskRecordByTokenLocked");
         synchronized (mTasks) {
             for (TaskRecord next : mTasks.values()) {
                 if (userId == next.userId) {
@@ -500,14 +449,10 @@ public class ActivityStack {
     }
 
     public void onActivityCreated(ProcessRecord processRecord, int taskId, IBinder
-            token, String activityToken) {
-        Log.d(TAG, "onActivityCreated");
-        ActivityRecord record = mLaunchingActivities.get(activityToken);
-        if (record == null) return;
-
+            token, ActivityRecord record) {
         synchronized (mLaunchingActivities) {
-            mLaunchingActivities.remove(activityToken);
-            mHandler.removeMessages(LAUNCH_TIME_OUT, activityToken);
+            mLaunchingActivities.remove(record);
+            mHandler.removeMessages(LAUNCH_TIME_OUT, record);
         }
         synchronized (mTasks) {
             synchronizeTasks();
@@ -521,29 +466,24 @@ public class ActivityStack {
             record.processRecord = processRecord;
             record.task = taskRecord;
             taskRecord.addTopActivity(record);
-            Slog.d(TAG, "onActivityCreated : " + record.component.toString());
+            Log.d(TAG, "onActivityCreated : " + record.component.toString());
         }
     }
 
-    // bug: multiple activities belonged to same app.
     public void onActivityResumed(int userId, IBinder token) {
-        Log.d(TAG, "onActivityResumed");
         synchronized (mTasks) {
             synchronizeTasks();
             ActivityRecord activityRecord = findActivityRecordByToken(userId, token);
             if (activityRecord == null) {
                 return;
             }
-            Slog.d(TAG, "onActivityResumed : " + activityRecord.component.toString());
-            synchronized (activityRecord.task.activities) {
-                activityRecord.task.removeActivity(activityRecord);
-                activityRecord.task.addTopActivity(activityRecord);
-            }
+            Log.d(TAG, "onActivityResumed : " + activityRecord.component.toString());
+            activityRecord.task.removeActivity(activityRecord);
+            activityRecord.task.addTopActivity(activityRecord);
         }
     }
 
     public void onActivityDestroyed(int userId, IBinder token) {
-        Log.d(TAG, "onActivityDestroyed");
         synchronized (mTasks) {
             synchronizeTasks();
             ActivityRecord activityRecord = findActivityRecordByToken(userId, token);
@@ -551,15 +491,12 @@ public class ActivityStack {
                 return;
             }
             activityRecord.finished = true;
-            Slog.d(TAG, "onActivityDestroyed : " + activityRecord.component.toString());
-            synchronized (activityRecord.task.activities) {
-                activityRecord.task.removeActivity(activityRecord);
-            }
+            Log.d(TAG, "onActivityDestroyed : " + activityRecord.component.toString());
+            activityRecord.task.removeActivity(activityRecord);
         }
     }
 
     public void onFinishActivity(int userId, IBinder token) {
-        Log.d(TAG, "onFinishActivity");
         synchronized (mTasks) {
             synchronizeTasks();
             ActivityRecord activityRecord = findActivityRecordByToken(userId, token);
@@ -567,12 +504,11 @@ public class ActivityStack {
                 return;
             }
             activityRecord.finished = true;
-            Slog.d(TAG, "onFinishActivity : " + activityRecord.component.toString());
+            Log.d(TAG, "onFinishActivity : " + activityRecord.component.toString());
         }
     }
 
     public String getCallingPackage(IBinder token, int userId) {
-        Log.d(TAG, "getCallingPackage");
         synchronized (mTasks) {
             synchronizeTasks();
             ActivityRecord activityRecordByToken = findActivityRecordByToken(userId, token);
@@ -587,8 +523,6 @@ public class ActivityStack {
     }
 
     public ComponentName getCallingActivity(IBinder token, int userId) {
-
-        Log.d(TAG, "getCallingActivity");
         synchronized (mTasks) {
             synchronizeTasks();
             ActivityRecord activityRecordByToken = findActivityRecordByToken(userId, token);
@@ -602,9 +536,9 @@ public class ActivityStack {
         }
     }
 
+    @SuppressWarnings("deprecation")
     private void synchronizeTasks() {
         List<ActivityManager.RecentTaskInfo> recentTasks = mAms.getRecentTasks(100, 0);
-        List<ActivityManager.AppTask> appTasks = mAms.getAppTasks();
         Map<Integer, TaskRecord> newTacks = new LinkedHashMap<>();
         for (int i = recentTasks.size() - 1; i >= 0; i--) {
             ActivityManager.RecentTaskInfo next = recentTasks.get(i);

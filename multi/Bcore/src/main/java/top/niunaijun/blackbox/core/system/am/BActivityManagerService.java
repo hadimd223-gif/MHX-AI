@@ -30,14 +30,7 @@ import top.niunaijun.blackbox.utils.Slog;
 
 import static android.content.pm.PackageManager.GET_META_DATA;
 
-/**
- * Created by Milk on 3/31/21.
- * * ∧＿∧
- * (`･ω･∥
- * 丶　つ０
- * しーＪ
- * 此处无Bug
- */
+
 public class BActivityManagerService extends IBActivityManagerService.Stub implements ISystemService {
     public static final String TAG = "BActivityManagerService";
     private static final BActivityManagerService sService = new BActivityManagerService();
@@ -112,18 +105,16 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     }
 
     @Override
-    public void onActivityCreated(int taskId, IBinder token, String activityToken) throws RemoteException {
+    public void onActivityCreated(int taskId, IBinder token, IBinder activityRecord) throws RemoteException {
         int callingPid = Binder.getCallingPid();
         ProcessRecord process = BProcessManagerService.get().findProcessByPid(callingPid);
         if (process == null) {
             return;
         }
-
-        // crash by BinderProxy cast
-        // ActivityRecord record = (ActivityRecord) activityRecord;
+        ActivityRecord record = (ActivityRecord) activityRecord;
         UserSpace userSpace = getOrCreateSpaceLocked(process.userId);
         synchronized (userSpace.mStack) {
-            userSpace.mStack.onActivityCreated(process, taskId, token, activityToken);
+            userSpace.mStack.onActivityCreated(process, taskId, token, record);
         }
     }
 

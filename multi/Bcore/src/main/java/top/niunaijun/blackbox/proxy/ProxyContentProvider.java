@@ -5,26 +5,17 @@ import android.content.ContentValues;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.entity.AppConfig;
 import top.niunaijun.blackbox.utils.compat.BundleCompat;
 
-/**
- * Created by Milk on 3/30/21.
- * * ∧＿∧
- * (`･ω･∥
- * 丶　つ０
- * しーＪ
- * 此处无Bug
- */
-public class ProxyContentProvider extends ContentProvider {
-    public static final String TAG = "ProxyContentProvider";
 
+public class ProxyContentProvider extends ContentProvider {
     @Override
     public boolean onCreate() {
         return false;
@@ -37,10 +28,10 @@ public class ProxyContentProvider extends ContentProvider {
             assert extras != null;
             extras.setClassLoader(AppConfig.class.getClassLoader());
             AppConfig appConfig = extras.getParcelable(AppConfig.KEY);
-            BActivityThread.currentActivityThread().initProcess(appConfig);
+            BlackBoxCore.currentActivityThread().initProcess(appConfig);
 
             Bundle bundle = new Bundle();
-            BundleCompat.putBinder(bundle, "_Black_|_client_", BActivityThread.currentActivityThread());
+            BundleCompat.putBinder(bundle, "_Black_|_client_", BlackBoxCore.currentActivityThread());
             return bundle;
         }
         return super.call(method, arg, extras);
@@ -49,34 +40,28 @@ public class ProxyContentProvider extends ContentProvider {
     @Nullable
     @Override
     public Cursor query(@NonNull Uri uri, @Nullable String[] projection, @Nullable String selection, @Nullable String[] selectionArgs, @Nullable String sortOrder) {
-//        uri.toString();
-        Log.d(TAG, uri.toString());
         return null;
     }
 
     @Nullable
     @Override
     public String getType(@NonNull Uri uri) {
-        Log.d(TAG, uri.toString());
         return null;
     }
 
     @Nullable
     @Override
     public Uri insert(@NonNull Uri uri, @Nullable ContentValues values) {
-        Log.d(TAG, uri.toString());
         return null;
     }
 
     @Override
     public int delete(@NonNull Uri uri, @Nullable String selection, @Nullable String[] selectionArgs) {
-        Log.d(TAG, uri.toString());
         return 0;
     }
 
     @Override
     public int update(@NonNull Uri uri, @Nullable ContentValues values, @Nullable String selection, @Nullable String[] selectionArgs) {
-        Log.d(TAG, uri.toString());
         return 0;
     }
 

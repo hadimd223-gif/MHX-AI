@@ -7,31 +7,22 @@ import android.content.pm.PackageManager;
 import android.os.Environment;
 import android.os.Process;
 import android.text.TextUtils;
-import android.util.Log;
 
 import java.io.File;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 import top.niunaijun.blackbox.BlackBoxCore;
-import top.niunaijun.blackbox.app.BActivityThread;
+
 import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.utils.FileUtils;
 import top.niunaijun.blackbox.utils.TrieTree;
 
-/**
- * Created by Milk on 4/9/21.
- * * ∧＿∧
- * (`･ω･∥
- * 丶　つ０
- * しーＪ
- * 此处无Bug
- */
+
 @SuppressLint("SdCardPath")
 public class IOCore {
     public static final String TAG = "IOCore";
@@ -39,7 +30,6 @@ public class IOCore {
     private static final IOCore sIOCore = new IOCore();
     private static final TrieTree mTrieTree = new TrieTree();
     private static final TrieTree sBlackTree = new TrieTree();
-    private static final int systemUserId = BlackBoxCore.getHostUserId();;
     private final Map<String, String> mRedirectMap = new LinkedHashMap<>();
 
     private static final Map<String, Map<String, String>> sCachePackageRedirect = new HashMap<>();
@@ -48,12 +38,11 @@ public class IOCore {
         return sIOCore;
     }
 
-    // 路径前缀匹配，重定向
-    // /data/data/com.google/  ----->  /data/data/com.virtual/data/com.google/
+    
     public void addRedirect(String origPath, String redirectPath) {
         if (TextUtils.isEmpty(origPath) || TextUtils.isEmpty(redirectPath) || mRedirectMap.get(origPath) != null)
             return;
-        //Add the key to TrieTree
+        
         mTrieTree.add(origPath);
         mRedirectMap.put(origPath, redirectPath);
         File redirectFile = new File(redirectPath);
@@ -67,11 +56,9 @@ public class IOCore {
         if (TextUtils.isEmpty(path))
             return;
         sBlackTree.add(path);
-        NativeCore.addWhiteList(path);
     }
 
     public String redirectPath(String path) {
-
         if (TextUtils.isEmpty(path))
             return path;
         if (path.contains("/blackbox/")) {
@@ -81,7 +68,7 @@ public class IOCore {
         if (!TextUtils.isEmpty(search))
             return search;
 
-        //Search the key from TrieTree
+        
         String key = mTrieTree.search(path);
         if (!TextUtils.isEmpty(key))
             path = path.replace(key, Objects.requireNonNull(mRedirectMap.get(key)));
@@ -100,7 +87,7 @@ public class IOCore {
         if (TextUtils.isEmpty(path))
             return path;
 
-        //Search the key from TrieTree
+        
         String key = mTrieTree.search(path);
         if (!TextUtils.isEmpty(key))
             path = path.replace(key, Objects.requireNonNull(rule.get(key)));
@@ -115,50 +102,44 @@ public class IOCore {
         return new File(redirectPath(pathStr, rule));
     }
 
-    // 由于正常情况Application已完成重定向，以下重定向是怕代码写死。
+    
+
     public void enableRedirect(Context context) {
         Map<String, String> rule = new LinkedHashMap<>();
         Set<String> blackRule = new HashSet<>();
+        String packageName = context.getPackageName();
 
         try {
-            //修改所有已安装的路径, 支持xposed module
+            ApplicationInfo packageInfo = BlackBoxCore.getBPackageManager().getApplicationInfo(packageName, PackageManager.GET_META_DATA, BlackBoxCore.getUserId());
             int systemUserId = BlackBoxCore.getHostUserId();
-            List<ApplicationInfo> installedApplications = BlackBoxCore.getBPackageManager().getInstalledApplications(PackageManager.GET_META_DATA, BActivityThread.getUserId());
-            for (ApplicationInfo packageInfo : installedApplications) {
-                rule.put(String.format("/data/data/%s/lib", packageInfo.packageName), packageInfo.nativeLibraryDir);
-                rule.put(String.format("/data/user/%d/%s/lib", systemUserId, packageInfo.packageName), packageInfo.nativeLibraryDir);
+            rule.put(String.format("/data/data/%s/lib", packageName), packageInfo.nativeLibraryDir);
+            rule.put(String.format("/data/user/%d/%s/lib", systemUserId, packageName), packageInfo.nativeLibraryDir);
 
-                rule.put(String.format("/data/data/%s", packageInfo.packageName), packageInfo.dataDir);
-                rule.put(String.format("/data/user/%d/%s", systemUserId, packageInfo.packageName), packageInfo.dataDir);
-            }
+            rule.put(String.format("/data/data/%s", packageName), packageInfo.dataDir);
+            rule.put(String.format("/data/user/%d/%s", systemUserId, packageName), packageInfo.dataDir);
+
+            
+            File profilesRoot = new File(BEnvironment.getVirtualRoot(), "profiles");
+            FileUtils.mkdirs(profilesRoot.getAbsolutePath());
+            
+            rule.put("/data/misc/profiles", profilesRoot.getAbsolutePath());
+
+            File profilesCurDir = new File(profilesRoot, String.format("cur/%d/%s", BlackBoxCore.getUserId(), packageName));
+            File profilesRefDir = new File(profilesRoot, String.format("ref/%d/%s", BlackBoxCore.getUserId(), packageName));
+            FileUtils.mkdirs(profilesCurDir.getAbsolutePath());
+            FileUtils.mkdirs(profilesRefDir.getAbsolutePath());
+            rule.put(String.format("/data/misc/profiles/cur/%d/%s", BlackBoxCore.getUserId(), packageName), profilesCurDir.getAbsolutePath());
+            rule.put(String.format("/data/misc/profiles/ref/%d/%s", BlackBoxCore.getUserId(), packageName), profilesRefDir.getAbsolutePath());
 
             if (BlackBoxCore.getContext().getExternalCacheDir() != null && context.getExternalCacheDir() != null) {
-                File external = BEnvironment.getExternalUserDir(BActivityThread.getUserId());
+                File external = BEnvironment.getExternalUserDir(BlackBoxCore.getUserId());
 
-                // sdcard
+                
                 rule.put("/sdcard", external.getAbsolutePath());
                 rule.put(String.format("/storage/emulated/%d", systemUserId), external.getAbsolutePath());
 
                 blackRule.add("/sdcard/Pictures");
                 blackRule.add(String.format("/storage/emulated/%d/Pictures", systemUserId));
-                blackRule.add(String.format("/storage/emulated/%d/%s", systemUserId, Environment.DIRECTORY_PODCASTS));
-                blackRule.add(String.format("/storage/emulated/%d/%s", systemUserId, Environment.DIRECTORY_RINGTONES));
-                blackRule.add(String.format("/storage/emulated/%d/%s", systemUserId, Environment.DIRECTORY_ALARMS));
-                blackRule.add(String.format("/storage/emulated/%d/%s", systemUserId, Environment.DIRECTORY_NOTIFICATIONS));
-                blackRule.add(String.format("/storage/emulated/%d/%s", systemUserId, Environment.DIRECTORY_PICTURES));
-                blackRule.add(String.format("/storage/emulated/%d/%s", systemUserId, Environment.DIRECTORY_MOVIES));
-                blackRule.add(String.format("/storage/emulated/%d/%s", systemUserId, Environment.DIRECTORY_DOWNLOADS));
-                blackRule.add(String.format("/storage/emulated/%d/%s", systemUserId, Environment.DIRECTORY_DCIM));
-                blackRule.add(String.format("/storage/emulated/%d/%s", systemUserId, Environment.DIRECTORY_MUSIC));
-                blackRule.add(String.format("/sdcard/%s", Environment.DIRECTORY_PODCASTS));
-                blackRule.add(String.format("/sdcard/%s", Environment.DIRECTORY_RINGTONES));
-                blackRule.add(String.format("/sdcard/%s", Environment.DIRECTORY_ALARMS));
-                blackRule.add(String.format("/sdcard/%s", Environment.DIRECTORY_NOTIFICATIONS));
-                blackRule.add(String.format("/sdcard/%s", Environment.DIRECTORY_PICTURES));
-                blackRule.add(String.format("/sdcard/%s", Environment.DIRECTORY_MOVIES));
-                blackRule.add(String.format("/sdcard/%s", Environment.DIRECTORY_DOWNLOADS));
-                blackRule.add(String.format("/sdcard/%s", Environment.DIRECTORY_DCIM));
-                blackRule.add(String.format("/sdcard/%s", Environment.DIRECTORY_MUSIC));
             }
             if (BlackBoxCore.get().isHideRoot()) {
                 hideRoot(rule);
@@ -190,7 +171,7 @@ public class IOCore {
     }
 
     private void proc(Map<String, String> rule) {
-        int appPid = BActivityThread.getAppPid();
+        int appPid = BlackBoxCore.getAppPid();
         int pid = Process.myPid();
         String selfProc = "/proc/self/";
         String proc = "/proc/" + pid + "/";

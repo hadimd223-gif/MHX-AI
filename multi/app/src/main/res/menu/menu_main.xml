@@ -4,21 +4,6 @@
 
 
     <item
-        android:id="@+id/main_files"
-        android:title="Space Files"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/main_crash"
-        android:title="Crash Log (fix6)"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/main_google"
-        android:title="@string/google_login"
-        app:showAsAction="never" />
-
-    <item
             android:id="@+id/main_setting"
             android:title="@string/setting"
             app:showAsAction="never" />

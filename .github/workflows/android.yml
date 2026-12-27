@@ -55,15 +55,15 @@ jobs:
         with:
           name: MHX-Checker-apk
           path: checker/build/outputs/apk/debug/*.apk
-      # ---- MHX MULTI APP (own Gradle 7.3.3 + JDK 11; a failure here does not stop the other apps) ----
+      # ---- MHX MULTI APP (own Gradle 8.14 + JDK 21; a failure here does not stop the other apps) ----
       - name: Install NDK and CMake for MULTI APP
         continue-on-error: true
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;23.1.7779620" "cmake;3.18.1" "platforms;android-32" "build-tools;30.0.3"
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.13846066" "platforms;android-35" "build-tools;35.0.0"
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 11 }
+        with: { distribution: temurin, java-version: 21 }
       - name: Build MHX MULTI APP
         working-directory: multi
-        run: bash gradlew :app:assembleBlackBox64Debug --no-daemon --stacktrace
+        run: bash gradlew :app:assembleDebug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: MHX-MULTI-APP-apk

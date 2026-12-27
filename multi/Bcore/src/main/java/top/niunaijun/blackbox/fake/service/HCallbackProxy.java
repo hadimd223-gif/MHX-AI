@@ -4,7 +4,6 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ServiceInfo;
-import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Message;
@@ -38,16 +37,9 @@ import top.niunaijun.blackbox.utils.Slog;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 
 
-/**
- * Created by Milk on 3/31/21.
- * * ∧＿∧
- * (`･ω･∥
- * 丶　つ０
- * しーＪ
- * 此处无Bug
- */
+
 public class HCallbackProxy implements IInjectHook, Handler.Callback {
-    public static final String TAG = "HCallbackProxy";
+    public static final String TAG = "HCallbackStub";
     private Handler.Callback mOtherCallback;
     private AtomicBoolean mBeing = new AtomicBoolean(false);
 
@@ -79,8 +71,7 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
     public boolean handleMessage(@NonNull Message msg) {
         if (!mBeing.getAndSet(true)) {
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-//                    Log.d(TAG, "BuildCompat.isPie()");
+                if (BuildCompat.isPie()) {
                     if (msg.what == BRActivityThreadH.get().EXECUTE_TRANSACTION()) {
                         if (handleLaunchActivity(msg.obj)) {
                             getH().sendMessageAtFrontOfQueue(Message.obtain(msg));
@@ -109,24 +100,13 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
         return false;
     }
 
-    private static Object readField(Object target, String name) {
-        try {
-            java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            return field.get(target);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     private Object getLaunchActivityItem(Object clientTransaction) {
-        // Android 15+ keeps the items in mTransactionItems
-        List<?> mActivityCallbacks = (List<?>) readField(clientTransaction, "mTransactionItems");
+        List<Object> mActivityCallbacks = BRClientTransaction.get(clientTransaction).mActivityCallbacks();
+
         if (mActivityCallbacks == null) {
-            mActivityCallbacks = (List<?>) readField(clientTransaction, "mActivityCallbacks");
-        }
-        if (mActivityCallbacks == null)
+            Slog.e(TAG, "mActivityCallbacks is null for clientTransaction: " + clientTransaction);
             return null;
+        }
 
         for (Object obj : mActivityCallbacks) {
             if (BRLaunchActivityItem.getRealClass().getName().equals(obj.getClass().getCanonicalName())) {
@@ -139,10 +119,10 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
     private boolean handleLaunchActivity(Object client) {
         Object r;
         if (BuildCompat.isPie()) {
-            // ClientTransaction
+            
             r = getLaunchActivityItem(client);
         } else {
-            // ActivityClientRecord
+            
             r = client;
         }
         if (r == null)
@@ -152,9 +132,7 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
         IBinder token;
         if (BuildCompat.isPie()) {
             intent = BRLaunchActivityItem.get(r).mIntent();
-            // Android 15+ moved the token into the launch item
-            Object itemToken = readField(r, "mActivityToken");
-            token = itemToken != null ? (IBinder) itemToken : (IBinder) readField(client, "mActivityToken");
+            token = BRClientTransaction.get(client).mActivityToken();
         } else {
             ActivityThreadActivityClientRecordContext clientRecordContext = BRActivityThreadActivityClientRecord.get(r);
             intent = clientRecordContext.intent();
@@ -172,7 +150,7 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
 
                 Intent launchIntentForPackage = BlackBoxCore.getBPackageManager().getLaunchIntentForPackage(activityInfo.packageName, stubRecord.mUserId);
                 intent.setExtrasClassLoader(this.getClass().getClassLoader());
-                ProxyActivityRecord.saveStub(intent, launchIntentForPackage, stubRecord.mActivityInfo, stubRecord.mActivityToken, stubRecord.mUserId);
+                ProxyActivityRecord.saveStub(intent, launchIntentForPackage, stubRecord.mActivityInfo, stubRecord.mActivityRecord, stubRecord.mUserId);
                 if (BuildCompat.isPie()) {
                     LaunchActivityItemContext launchActivityItemContext = BRLaunchActivityItem.get(r);
                     launchActivityItemContext._set_mIntent(intent);
@@ -184,7 +162,7 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
                 }
                 return true;
             }
-            // bind
+            
             if (!BActivityThread.currentActivityThread().isInit()) {
                 BActivityThread.currentActivityThread().bindApplication(activityInfo.packageName,
                         activityInfo.processName);
@@ -192,9 +170,13 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
             }
 
             int taskId = BRIActivityManager.get(BRActivityManagerNative.get().getDefault()).getTaskForActivity(token, false);
-            BlackBoxCore.getBActivityManager().onActivityCreated(taskId, token, stubRecord.mActivityToken);
+            BlackBoxCore.getBActivityManager().onActivityCreated(taskId, token, stubRecord.mActivityRecord);
 
-            if (BuildCompat.isS()) {
+            if(BuildCompat.isTiramisu()){
+                LaunchActivityItemContext launchActivityItemContext = BRLaunchActivityItem.get(r);
+                launchActivityItemContext._set_mIntent(stubRecord.mTarget);
+                launchActivityItemContext._set_mInfo(activityInfo);
+            } else if (BuildCompat.isS()) {
                 Object record = BRActivityThread.get(BlackBoxCore.mainThread()).getLaunchingActivity(token);
                 ActivityThreadActivityClientRecordContext clientRecordContext = BRActivityThreadActivityClientRecord.get(record);
                 clientRecordContext._set_intent(stubRecord.mTarget);

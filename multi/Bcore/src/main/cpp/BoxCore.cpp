@@ -1,6 +1,6 @@
-//
-// Created by Milk on 4/9/21.
-//
+
+
+
 
 #include "BoxCore.h"
 #include "Log.h"
@@ -9,10 +9,12 @@
 #include <JniHook/JniHook.h>
 #include <Hook/VMClassLoaderHook.h>
 #include <Hook/UnixFileSystemHook.h>
-#include <Hook/SystemPropertiesHook.h>
+#include <Hook/FileSystemHook.h>
 #include <Hook/BinderHook.h>
+#include <Hook/DexFileHook.h>
 #include <Hook/RuntimeHook.h>
 #include "Utils/HexDump.h"
+#include "hidden_api.h"
 
 struct {
     JavaVM *vm;
@@ -47,8 +49,7 @@ int BoxCore::getCallingUid(JNIEnv *env, int orig) {
 
 jstring BoxCore::redirectPathString(JNIEnv *env, jstring path) {
     env = ensureEnvCreated();
-    return (jstring) env->CallStaticObjectMethod(VMEnv.NativeCoreClass, VMEnv.redirectPathString,
-                                                 path);
+    return (jstring) env->CallStaticObjectMethod(VMEnv.NativeCoreClass, VMEnv.redirectPathString, path);
 }
 
 jobject BoxCore::redirectPathFile(JNIEnv *env, jobject path) {
@@ -72,13 +73,11 @@ JavaVM *BoxCore::getJavaVM() {
 void nativeHook(JNIEnv *env) {
     BaseHook::init(env);
     UnixFileSystemHook::init(env);
+    FileSystemHook::init();
     VMClassLoaderHook::init(env);
 
-    // SystemPropertiesHook会引起小米k40，安卓11上的抖音崩溃
-    //SystemPropertiesHook::init(env);
-
-    RuntimeHook::init(env);
     BinderHook::init(env);
+    DexFileHook::init(env);
 }
 
 void hideXposed(JNIEnv *env, jclass clazz) {
@@ -101,29 +100,44 @@ void init(JNIEnv *env, jobject clazz, jint api_level) {
     JniHook::InitJniHook(env, api_level);
 }
 
-// IO类添加重定向规则
 void addIORule(JNIEnv *env, jclass clazz, jstring target_path,
                jstring relocate_path) {
+    ALOGD("set addIORule");
     IO::addRule(env->GetStringUTFChars(target_path, JNI_FALSE),
                 env->GetStringUTFChars(relocate_path, JNI_FALSE));
 }
 
-// IO类添加白名单规则
-void addWhiteList(JNIEnv *env, jclass clazz, jstring path) {
-    IO::addWhiteList(env->GetStringUTFChars(path, JNI_FALSE));
-}
-
 void enableIO(JNIEnv *env, jclass clazz) {
+    ALOGD("set enableIO");
     IO::init(env);
     nativeHook(env);
 }
 
+bool disableHiddenApi(JNIEnv *env, jclass clazz) {
+    ALOGD("set disableHiddenApi");
+    if(!disable_hidden_api(env)){
+        ALOGD("set disableHiddenApi Fail!!!");
+        return false;
+    }
+    return true;
+}
+
+bool disableResourceLoading(JNIEnv *env, jclass clazz) {
+    ALOGD("set disableResourceLoading");
+    if(!disable_resource_loading()){
+        ALOGD("set disableResourceLoading Fail!!!");
+        return false;
+    }
+    return true;
+}
+
 static JNINativeMethod gMethods[] = {
-        {"hideXposed",   "()V",                                     (void *) hideXposed},
-        {"addIORule",    "(Ljava/lang/String;Ljava/lang/String;)V", (void *) addIORule},
-        {"enableIO",     "()V",                                     (void *) enableIO},
-        {"init",         "(I)V",                                    (void *) init},
-        {"addWhiteList", "(Ljava/lang/String;)V",                   (void *) addWhiteList},
+        {"disableHiddenApi", "()Z",                               (void *) disableHiddenApi},
+        {"disableResourceLoading", "()Z",                         (void *) disableResourceLoading},
+        {"hideXposed", "()V",                                     (void *) hideXposed},
+        {"addIORule",  "(Ljava/lang/String;Ljava/lang/String;)V", (void *) addIORule},
+        {"enableIO",   "()V",                                     (void *) enableIO},
+        {"init",       "(I)V",                                    (void *) init},
 };
 
 int registerNativeMethods(JNIEnv *env, const char *className,
@@ -159,4 +173,3 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     registerMethod(env);
     return JNI_VERSION_1_6;
 }
-
