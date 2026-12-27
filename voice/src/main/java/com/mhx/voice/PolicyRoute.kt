@@ -37,7 +37,7 @@ object PolicyRoute {
 
     // ---- live "clone voice": the privileged helper itself records the mic, changes it and feeds the other apps
     @Volatile var live = false
-    @Volatile var female = true
+    @Volatile var preset = 1
     @Volatile private var liveThread: Thread? = null
     @Volatile var peakNow = 0
     @Volatile var sentFrames = 0L
@@ -61,7 +61,7 @@ object PolicyRoute {
         return MicService.on
     }
 
-    fun startLive(ctx: Context, asFemale: Boolean): String? {
+    fun startLive(ctx: Context, asPreset: Int): String? {
         val p = proc
         if (!ready || p == null) return "AudioPolicy route is not active: " + error.take(90)
         if (!uidExcluded) return "This phone cannot keep MHX VOICE out of the mic route"
@@ -83,12 +83,12 @@ object PolicyRoute {
             if (!send(1)) { rec.release(); return "helper pipe closed" }
             if (!active.await(3, TimeUnit.SECONDS) || actErr.isNotEmpty()) { rec.release(); return "policy activation failed $actErr" }
         }
-        female = asFemale; sentFrames = 0L; peakNow = 0; live = true
+        preset = asPreset; sentFrames = 0L; peakNow = 0; live = true
         liveThread = Thread {
             val mic = ShortArray(frames)
             val bytes = ByteArray(1 + frames * c * 2)
             var changer: VoiceChanger? = null
-            var fem = female
+            var cur = preset
             try {
                 rec.startRecording()
                 while (live && proc === p) {
@@ -99,7 +99,7 @@ object PolicyRoute {
                     for (s in mic) peak = maxOf(peak, Math.abs(s.toInt()))
                     peakNow = peak
                     var v = changer
-                    if (v == null || fem != female) { fem = female; v = VoiceChanger(r, fem); changer = v }
+                    if (v == null || cur != preset) { cur = preset; v = VoiceChanger(r, cur); changer = v }
                     v.process(mic, frames)
                     for (k in 0 until frames) for (j in 0 until c) {
                         val o = 1 + (k * c + j) * 2

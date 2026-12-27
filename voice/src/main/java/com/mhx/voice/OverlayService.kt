@@ -80,6 +80,13 @@ class OverlayService : Service() {
     private val genders = ArrayList<TextView>()
     private lateinit var cloneBox: LinearLayout
     private lateinit var liveBtn: TextView
+    private val sliders = ArrayList<android.widget.SeekBar>()
+    private val sliderText = ArrayList<TextView>()
+    private val adjKeys = arrayOf("vol", "noise", "tone", "sharp")
+    private val adjNames = arrayOf("Volume", "Noise reduction", "Tone", "চিকন / ভারী")
+    private val adjMin = intArrayOf(0, 0, -12, -10)
+    private val adjMax = intArrayOf(100, 100, 12, 10)
+    private val adjDef = intArrayOf(50, 0, 0, 0)
     private val listener: (String) -> Unit = { id ->
         ui.post {
             refreshPlaying(id)
@@ -289,24 +296,61 @@ class OverlayService : Service() {
         p.addView(sv, LinearLayout.LayoutParams(-1, scrollH()))
 
         cloneBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val genderRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         genders.clear()
-        listOf("👩 মেয়ের কণ্ঠ", "👨 ছেলের কণ্ঠ").forEachIndexed { i, t ->
-            val c = pill(t) {
-                prefs().edit().putBoolean("clonefemale", i == 0).apply()
-                Thread { PolicyRoute.female = i == 0 }.start()      // switches at once, also while running
-                paintClone()
+        val names = listOf("🚫\nNone", "👩\nমেয়ে", "👨\nছেলে", "😎\nSmooth", "🐿\nCartoon", "👽\nAlien", "🧝\nElf", "🗿\nHeavy", "🎚\nCustomize")
+        names.chunked(3).forEachIndexed { row, list ->
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            list.forEachIndexed { col, t ->
+                val id = row * 3 + col
+                val c = pill(t) {
+                    if (id == 8 && VoiceChanger.customF0 <= 0) { say("আগে অডিও আপলোড করুন", BAD); return@pill }
+                    prefs().edit().putInt("clonepreset", id).apply()
+                    PolicyRoute.preset = id      // switches at once, also while running
+                    loadAdjust(id)
+                    paintClone()
+                }
+                genders.add(c)
+                line.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (col > 0) leftMargin = dp(6) })
             }
-            genders.add(c)
-            genderRow.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i == 1) leftMargin = dp(8) })
+            repeat(3 - list.size) { line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(6) }) }
+            cloneBox.addView(line, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
         }
-        cloneBox.addView(genderRow, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val up = pill("⬆ ৩০ সেকেন্ডের অডিও আপলোড") {
+            startActivity(Intent(this, PickVoiceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        paintPill(up, false)
+        cloneBox.addView(up, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val saved = getSharedPreferences("mhxclone", Context.MODE_PRIVATE)
+        VoiceChanger.customF0 = saved.getFloat("f0", 0f).toDouble()
+        VoiceChanger.customTilt = saved.getFloat("tilt", 0f).toDouble()
+        sliders.clear(); sliderText.clear()
+        adjKeys.indices.forEach { k ->
+            val label = TextView(this).apply { textSize = 12f; setTextColor(MUTED) }
+            val bar = android.widget.SeekBar(this).apply { max = adjMax[k] - adjMin[k] }
+            bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: android.widget.SeekBar?, v: Int, user: Boolean) {
+                    val value = v + adjMin[k]
+                    showAdjust(k, value)
+                    if (user) {
+                        saved.edit().putInt(adjKeys[k] + prefs().getInt("clonepreset", 1), value).apply()
+                        setAdjust(k, value)
+                    }
+                }
+                override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+            })
+            sliders.add(bar); sliderText.add(label)
+            cloneBox.addView(label, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+            cloneBox.addView(bar, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        loadAdjust(prefs().getInt("clonepreset", 1))
         liveBtn = pill("") { toggleLive() }.apply { textSize = 16f; setPadding(dp(10), dp(15), dp(10), dp(15)) }
         cloneBox.addView(liveBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         val rep = pill("📋 রিপোর্ট কপি করুন") { copyReport() }
         paintPill(rep, false)
         cloneBox.addView(rep, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-        p.addView(cloneBox, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val cs = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(cloneBox) }
+        p.addView(cs, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         PolicyRoute.onLiveEnd = { why -> ui.post { paintClone(); say("⚠ $why", BAD) } }
 
         panel = p
@@ -342,13 +386,41 @@ class OverlayService : Service() {
         cloneTab = clone
         tabs.forEachIndexed { i, c -> paintPill(c, (i == 1) == clone) }
         scroll?.visibility = if (clone) View.GONE else View.VISIBLE
-        cloneBox.visibility = if (clone) View.VISIBLE else View.GONE
+        (cloneBox.parent as View).apply {
+            visibility = if (clone) View.VISIBLE else View.GONE
+            if (clone) layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { height = scrollH() }
+        }
         paintClone()
     }
 
+    private fun showAdjust(k: Int, v: Int) {
+        sliderText[k].text = adjNames[k] + "   " + (if (k >= 2 && v > 0) "+$v" else "$v")
+    }
+
+    private fun setAdjust(k: Int, v: Int) {
+        when (k) {
+            0 -> VoiceChanger.adjVolume = v
+            1 -> VoiceChanger.adjNoise = v
+            2 -> VoiceChanger.adjTone = v
+            else -> VoiceChanger.adjSharp = v
+        }
+    }
+
+    /** Every voice keeps its own slider positions. */
+    private fun loadAdjust(id: Int) {
+        if (sliders.size < adjKeys.size) return
+        val saved = getSharedPreferences("mhxclone", Context.MODE_PRIVATE)
+        adjKeys.indices.forEach { k ->
+            val v = saved.getInt(adjKeys[k] + id, adjDef[k])
+            sliders[k].progress = v - adjMin[k]
+            showAdjust(k, v)
+            setAdjust(k, v)
+        }
+    }
+
     private fun paintClone() {
-        val fem = prefs().getBoolean("clonefemale", true)
-        genders.forEachIndexed { i, c -> paintPill(c, (i == 0) == fem) }
+        val sel = prefs().getInt("clonepreset", 1)
+        genders.forEachIndexed { i, c -> paintPill(c, i == sel) }
         val on = PolicyRoute.live
         liveBtn.text = if (cloneBusy) "চালু হচ্ছে…" else if (on) "■  Stop" else "▶  Start"
         liveBtn.isEnabled = !cloneBusy
@@ -390,7 +462,7 @@ class OverlayService : Service() {
         if (!sessionOk()) { stopSelf(); return }
         goForeground()      // adds the microphone service type if the permission was granted after the window opened
         cloneBusy = true; paintClone()
-        val fem = prefs().getBoolean("clonefemale", true)
+        val sel = prefs().getInt("clonepreset", 1)
         Thread {
             var connectedNow = false
             val err = try {
@@ -400,7 +472,7 @@ class OverlayService : Service() {
                     if (Inject.mode == "root") Priv.run("appops set $packageName RECORD_AUDIO allow", Inject.mode, 5000)
                     if (PolicyRoute.always) { PolicyRoute.disarm(); PolicyRoute.always = false }
                     if (!PolicyRoute.ready) PolicyRoute.arm(this, Inject.mode, true)
-                    if (running) PolicyRoute.startLive(this, fem) else null
+                    if (running) PolicyRoute.startLive(this, sel) else null
                 }
             } catch (t: Throwable) { t.message ?: "error" }
             ui.post {

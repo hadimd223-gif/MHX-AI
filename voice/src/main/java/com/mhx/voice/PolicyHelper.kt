@@ -212,7 +212,7 @@ object PolicyHelper {
                         continue
                     }
                     var c = changer
-                    if (c == null || female != liveFemale) { female = liveFemale; c = VoiceChanger(rate, female); changer = c }
+                    if (c == null || female != liveFemale) { female = liveFemale; c = VoiceChanger(rate, if (female) 1 else 2); changer = c }
                     c.process(mic, n)
                     for (i in 0 until n) for (k in 0 until ch) {
                         val o = (i * ch + k) * 2
