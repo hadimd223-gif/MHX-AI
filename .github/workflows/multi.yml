@@ -1,0 +1,24 @@
+name: Build MHX MULTI APP
+on:
+  workflow_dispatch:
+  push:
+    paths: ['multi/**']
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Install NDK and CMake
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;23.1.7779620" "cmake;3.18.1" "platforms;android-32" "build-tools;30.0.3"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '11' }
+      - name: Build APK
+        working-directory: multi
+        run: bash gradlew :app:assembleBlackBox64Debug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MHX-MULTI-APP
+          path: multi/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
