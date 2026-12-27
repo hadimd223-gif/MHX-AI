@@ -34,7 +34,7 @@ public class NativeCore {
         System.loadLibrary("blackbox");
         ShadowHook.init(new ShadowHook.ConfigBuilder()
                 .setMode(ShadowHook.Mode.SHARED)
-                .setDebuggable(true)
+                .setDebuggable(false)
                 .build());
     }
     public static native void init(int apiLevel);

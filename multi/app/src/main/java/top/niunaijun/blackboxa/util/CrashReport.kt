@@ -8,7 +8,7 @@ import top.niunaijun.blackbox.core.CrashHandler
 
 object CrashReport {
     fun share(context: Context) {
-        val text = StringBuilder("MHX fix2 | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) | ")
+        val text = StringBuilder("MHX fix4 | Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) | ")
             .append("${Build.MANUFACTURER} ${Build.MODEL} | ${Build.SUPPORTED_ABIS.joinToString()}\n")
         // also covers native crashes, which the Java handler cannot see
         if (Build.VERSION.SDK_INT >= 30) {

@@ -26,6 +26,13 @@ final class BundleInstaller {
     private static final String[] ABIS = {"arm64_v8a", "armeabi_v7a", "armeabi", "x86_64", "x86"};
 
     File base;
+    // bundle has per-ABI splits, but none for this box
+    private boolean sawAbiSplit;
+    private boolean sawMyAbiSplit;
+
+    boolean isWrongAbi() {
+        return sawAbiSplit && !sawMyAbiSplit;
+    }
     final List<File> splits = new ArrayList<>();
     final List<File> obbs = new ArrayList<>();
 
@@ -54,7 +61,11 @@ final class BundleInstaller {
                 String name = new File(entry.getName()).getName();
                 boolean apk = name.endsWith(".apk");
                 if (entry.isDirectory() || (!apk && !name.endsWith(".obb"))) continue;
-                if (apk && isOtherAbi(name, abi)) continue;
+                if (apk && isAbiSplit(name)) {
+                    out.sawAbiSplit = true;
+                    if (isOtherAbi(name, abi)) continue;
+                    out.sawMyAbiSplit = true;
+                }
                 File target = new File(dir, name);
                 FileUtils.copyFile(zip.getInputStream(entry), target);
                 if (!apk) {
@@ -75,6 +86,15 @@ final class BundleInstaller {
 
     private static boolean isSplitName(String name) {
         return name.startsWith("config.") || name.startsWith("split_");
+    }
+
+    private static boolean isAbiSplit(String name) {
+        for (String abi : ABIS) {
+            if (name.endsWith("config." + abi + ".apk") || name.endsWith("config_" + abi + ".apk")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isOtherAbi(String name, String mine) {

@@ -5,7 +5,7 @@
 
     <item
         android:id="@+id/main_crash"
-        android:title="Crash Log (fix2)"
+        android:title="Crash Log (fix4)"
         app:showAsAction="never" />
 
     <item

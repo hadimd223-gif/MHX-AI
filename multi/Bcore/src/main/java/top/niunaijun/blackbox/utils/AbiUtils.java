@@ -40,6 +40,20 @@ public class AbiUtils {
         }
     }
 
+    /** Split apps keep their libraries in config.*.apk, so check every APK together. */
+    public static boolean isSupport(File base, String[] splits) {
+        AbiUtils all = new AbiUtils(base);
+        if (splits != null) {
+            for (String split : splits) {
+                all.mLibs.addAll(new AbiUtils(new File(split)).mLibs);
+            }
+        }
+        if (all.isEmptyAib()) {
+            return true;
+        }
+        return BlackBoxCore.is64Bit() ? all.is64Bit() : all.is32Bit();
+    }
+
     public AbiUtils(File apkFile) {
         ZipFile zipFile = null;
         try {

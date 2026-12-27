@@ -621,7 +621,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     @Override
     public void deleteUser(int userId) throws RemoteException {
         synchronized (mPackages) {
-            for (BPackageSettings ps : mPackages.values()) {
+            for (BPackageSettings ps : new java.util.ArrayList<>(mPackages.values())) {
                 uninstallPackageAsUser(ps.pkg.packageName, userId);
             }
         }
@@ -726,7 +726,18 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 return result.installError("getPackageArchiveInfo error.Please check whether APK is normal.");
             }
 
-            boolean support = AbiUtils.isSupport(apkFile);
+            String[] splitPaths = null;
+            if (bundle != null) {
+                splitPaths = new String[bundle.splits.size()];
+                for (int i = 0; i < splitPaths.length; i++) {
+                    splitPaths[i] = bundle.splits.get(i).getAbsolutePath();
+                }
+            } else if (option.isFlag(InstallOption.FLAG_SYSTEM)) {
+                splitPaths = BlackBoxCore.getPackageManager()
+                        .getApplicationInfo(packageArchiveInfo.packageName, 0).splitSourceDirs;
+            }
+            boolean support = (bundle == null || !bundle.isWrongAbi())
+                    && AbiUtils.isSupport(apkFile, splitPaths);
             if (!support) {
                 String msg = packageArchiveInfo.applicationInfo.loadLabel(BlackBoxCore.getPackageManager()) + "[" + packageArchiveInfo.packageName + "]";
                 return result.installError(packageArchiveInfo.packageName,
@@ -848,6 +859,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     }
 
     void onPackageUninstalled(String packageName, boolean isRemove, int userId) {
+        FileUtils.deleteDir(BundleInstaller.obbDir(packageName, userId));
         for (PackageMonitor packageMonitor : mPackageMonitors) {
             packageMonitor.onPackageUninstalled(packageName, isRemove, userId);
         }
