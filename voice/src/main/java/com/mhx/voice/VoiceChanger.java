@@ -57,11 +57,11 @@ public final class VoiceChanger {
         written += n;
         detect();
         boolean custom = preset == P.length;
-        double[] p = custom ? new double[]{customF0 > 0 ? customF0 : avgF0, 0.5, 2.2, 1, customTilt} : P[preset];
-        double want = clamp(p[0] / avgF0, p[1], p[2]);
+        double[] cfg = custom ? new double[]{customF0 > 0 ? customF0 : avgF0, 0.5, 2.2, 1, customTilt} : P[preset];
+        double want = clamp(cfg[0] / avgF0, cfg[1], cfg[2]);
         want *= Math.pow(2, adjTone / 12.0);
         ratio += (want - ratio) * 0.15;                      // glide, no jumps
-        double formant = custom ? clamp(Math.pow(want, 0.3), 0.8, 1.22) : p[3];
+        double formant = custom ? clamp(Math.pow(want, 0.3), 0.8, 1.22) : cfg[3];
         formant *= 1 + adjSharp * 0.025;
         long end = written - delay;
         while (true) {
@@ -97,7 +97,7 @@ public final class VoiceChanger {
                 emitted = p + 1;
             }
             low += 0.1f * (v - low);                         // tone: brighter female, warmer male
-            v += (float) p[4] * low;
+            v += (float) cfg[4] * low;
             long now = clock++;
             if (preset == 5) {                               // alien: metallic ring + short echo
                 v *= (float) (0.45 + 0.55 * Math.sin(2 * Math.PI * 75 * now / rate));
