@@ -4,6 +4,11 @@
 
 
     <item
+        android:id="@+id/main_crash"
+        android:title="Crash Log (fix2)"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/main_google"
         android:title="@string/google_login"
         app:showAsAction="never" />

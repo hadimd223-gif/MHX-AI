@@ -28,6 +28,7 @@ class App : Application() {
         super.attachBaseContext(base)
         mContext = base!!
         AppManager.doAttachBaseContext(base)
+        top.niunaijun.blackbox.core.CrashHandler.create()
 
     }
 

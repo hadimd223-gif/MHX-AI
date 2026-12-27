@@ -109,8 +109,24 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
         return false;
     }
 
+    private static Object readField(Object target, String name) {
+        try {
+            java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private Object getLaunchActivityItem(Object clientTransaction) {
-        List<Object> mActivityCallbacks = BRClientTransaction.get(clientTransaction).mActivityCallbacks();
+        // Android 15+ keeps the items in mTransactionItems
+        List<?> mActivityCallbacks = (List<?>) readField(clientTransaction, "mTransactionItems");
+        if (mActivityCallbacks == null) {
+            mActivityCallbacks = (List<?>) readField(clientTransaction, "mActivityCallbacks");
+        }
+        if (mActivityCallbacks == null)
+            return null;
 
         for (Object obj : mActivityCallbacks) {
             if (BRLaunchActivityItem.getRealClass().getName().equals(obj.getClass().getCanonicalName())) {
@@ -136,7 +152,9 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
         IBinder token;
         if (BuildCompat.isPie()) {
             intent = BRLaunchActivityItem.get(r).mIntent();
-            token = BRClientTransaction.get(client).mActivityToken();
+            // Android 15+ moved the token into the launch item
+            Object itemToken = readField(r, "mActivityToken");
+            token = itemToken != null ? (IBinder) itemToken : (IBinder) readField(client, "mActivityToken");
         } else {
             ActivityThreadActivityClientRecordContext clientRecordContext = BRActivityThreadActivityClientRecord.get(r);
             intent = clientRecordContext.intent();

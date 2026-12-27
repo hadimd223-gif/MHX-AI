@@ -62,7 +62,6 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 11 }
       - name: Build MHX MULTI APP
-        continue-on-error: true
         working-directory: multi
         run: bash gradlew :app:assembleBlackBox64Debug --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
