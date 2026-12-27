@@ -680,16 +680,38 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         long l = System.currentTimeMillis();
         InstallResult result = new InstallResult();
         File apkFile = null;
+        File tempFile = null;
+        File bundleDir = null;
+        BundleInstaller bundle = null;
         try {
             if (!sUserManager.exists(userId)) {
                 sUserManager.createUser(userId);
             }
             if (option.isFlag(InstallOption.FLAG_URI_FILE)) {
+                String name = BundleInstaller.displayName(file);
+                String obbPkg = BundleInstaller.obbPackage(name);
+                if (obbPkg != null) {
+                    if (!mPackages.containsKey(obbPkg)) {
+                        return result.installError("Install " + obbPkg + " first, then add its OBB.");
+                    }
+                    File dir = BundleInstaller.obbDir(obbPkg, userId);
+                    FileUtils.mkdirs(dir);
+                    FileUtils.copyFile(BlackBoxCore.getContext().getContentResolver()
+                            .openInputStream(Uri.parse(file)), new File(dir, new File(name).getName()));
+                    result.packageName = obbPkg;
+                    return result;
+                }
                 apkFile = new File(BEnvironment.getCacheDir(), UUID.randomUUID().toString() + ".apk");
                 InputStream inputStream = BlackBoxCore.getContext().getContentResolver().openInputStream(Uri.parse(file));
                 FileUtils.copyFile(inputStream, apkFile);
+                tempFile = apkFile;
             } else {
                 apkFile = new File(file);
+            }
+            if (BundleInstaller.isBundle(apkFile)) {
+                bundleDir = new File(BEnvironment.getCacheDir(), "bundle-" + UUID.randomUUID());
+                bundle = BundleInstaller.extract(apkFile, bundleDir);
+                apkFile = bundle.base;
             }
 
             if (option.isFlag(InstallOption.FLAG_XPOSED) && userId != BUserHandle.USER_XPOSED) {
@@ -719,6 +741,18 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             if (option.isFlag(InstallOption.FLAG_SYSTEM)) {
                 aPackage.applicationInfo = BlackBoxCore.getPackageManager().getPackageInfo(aPackage.packageName, 0).applicationInfo;
             }
+            if (bundle != null && !bundle.splits.isEmpty()) {
+                String[] paths = new String[bundle.splits.size()];
+                String[] names = new String[paths.length];
+                for (int i = 0; i < paths.length; i++) {
+                    File split = bundle.splits.get(i);
+                    paths[i] = split.getAbsolutePath();
+                    names[i] = split.getName().replace(".apk", "");
+                }
+                aPackage.applicationInfo.splitSourceDirs = paths;
+                aPackage.applicationInfo.splitPublicSourceDirs = paths;
+                aPackage.applicationInfo.splitNames = names;
+            }
             BPackageSettings bPackageSettings = mSettings.getPackageLPw(aPackage.packageName, aPackage, option);
 
             // stop pkg
@@ -735,13 +769,24 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             mComponentResolver.removeAllComponents(bPackageSettings.pkg);
             mComponentResolver.addAllComponents(bPackageSettings.pkg);
             mSettings.scanPackage(aPackage.packageName);
+            if (bundle != null) {
+                for (File obb : bundle.obbs) {
+                    BundleInstaller.copyObb(obb, aPackage.packageName, userId);
+                }
+            } else if (option.isFlag(InstallOption.FLAG_SYSTEM)) {
+                BundleInstaller.copyHostObb(aPackage.packageName, userId);
+            }
             onPackageInstalled(bPackageSettings.pkg.packageName, userId);
             return result;
         } catch (Throwable t) {
             t.printStackTrace();
+            result.installError(String.valueOf(t.getMessage()));
         } finally {
-            if (apkFile != null && option.isFlag(InstallOption.FLAG_URI_FILE)) {
-                FileUtils.deleteDir(apkFile);
+            if (tempFile != null) {
+                FileUtils.deleteDir(tempFile);
+            }
+            if (bundleDir != null) {
+                FileUtils.deleteDir(bundleDir);
             }
             Slog.d(TAG, "install finish: " + (System.currentTimeMillis() - l) + "ms");
         }

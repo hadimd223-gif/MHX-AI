@@ -26,6 +26,12 @@ public class CopyExecutor implements Executor {
         try {
             if (!option.isFlag(InstallOption.FLAG_SYSTEM)) {
                 NativeUtils.copyNativeLib(new File(ps.pkg.baseCodePath), BEnvironment.getAppLibDir(ps.pkg.packageName));
+                String[] splits = ps.pkg.applicationInfo.splitSourceDirs;
+                if (splits != null) {
+                    for (String split : splits) {
+                        NativeUtils.copyNativeLib(new File(split), BEnvironment.getAppLibDir(ps.pkg.packageName));
+                    }
+                }
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -36,6 +42,7 @@ public class CopyExecutor implements Executor {
             File origFile = new File(ps.pkg.baseCodePath);
             File newFile = BEnvironment.getBaseApkDir(ps.pkg.packageName);
             try {
+                if (newFile.exists() && !newFile.equals(origFile)) newFile.delete();
                 if (option.isFlag(InstallOption.FLAG_URI_FILE)) {
                     boolean b = FileUtils.renameTo(origFile, newFile);
                     if (!b) {
@@ -46,6 +53,23 @@ public class CopyExecutor implements Executor {
                 }
                 // update baseCodePath
                 ps.pkg.baseCodePath = newFile.getAbsolutePath();
+                newFile.setReadOnly();
+                String[] splits = ps.pkg.applicationInfo.splitSourceDirs;
+                if (splits != null) {
+                    String[] copied = new String[splits.length];
+                    for (int i = 0; i < splits.length; i++) {
+                        File from = new File(splits[i]);
+                        File to = new File(BEnvironment.getAppDir(ps.pkg.packageName), from.getName());
+                        if (!to.equals(from)) {
+                            to.delete();
+                            FileUtils.copyFile(from, to);
+                        }
+                        to.setReadOnly();
+                        copied[i] = to.getAbsolutePath();
+                    }
+                    ps.pkg.applicationInfo.splitSourceDirs = copied;
+                    ps.pkg.applicationInfo.splitPublicSourceDirs = copied;
+                }
             } catch (IOException e) {
                 e.printStackTrace();
                 return -1;

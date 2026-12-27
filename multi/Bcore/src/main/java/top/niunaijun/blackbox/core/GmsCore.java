@@ -59,7 +59,7 @@ public class GmsCore {
                 continue;
             }
             InstallResult installResult = blackBoxCore.installPackageAsUser(packageName, userId);
-            if (!installResult.success) {
+            if (!installResult.success && GMS_PKG.equals(packageName)) {
                 return installResult;
             }
         }
@@ -77,9 +77,10 @@ public class GmsCore {
         Set<String> googleApps = new HashSet<>();
 
         googleApps.addAll(GOOGLE_SERVICE);
-        googleApps.addAll(GOOGLE_APP);
-
         InstallResult installResult = installPackages(googleApps, userId);
+        if (installResult.success) {
+            installResult = installPackages(GOOGLE_APP, userId);
+        }
         if (!installResult.success) {
             uninstallGApps(userId);
             return installResult;

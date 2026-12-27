@@ -222,18 +222,16 @@ public class FileUtils {
         }
     }
 
-    public static void copyFile(InputStream inputStream, File target) {
+    public static void copyFile(InputStream inputStream, File target) throws IOException {
         FileOutputStream outputStream = null;
         try {
             outputStream = new FileOutputStream(target);
-            byte[] data = new byte[4096];
+            byte[] data = new byte[1024 * 1024];
             int len;
             while ((len = inputStream.read(data)) != -1) {
                 outputStream.write(data, 0, len);
             }
             outputStream.flush();
-        } catch (Throwable e) {
-            //ignore
         } finally {
             closeQuietly(inputStream);
             closeQuietly(outputStream);
@@ -249,7 +247,7 @@ public class FileUtils {
             FileChannel iChannel = inputStream.getChannel();
             FileChannel oChannel = outputStream.getChannel();
 
-            ByteBuffer buffer = ByteBuffer.allocate(1024);
+            ByteBuffer buffer = ByteBuffer.allocate(1024 * 1024);
             while (true) {
                 buffer.clear();
                 int r = iChannel.read(buffer);

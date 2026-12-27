@@ -166,6 +166,10 @@ class AppsRepository {
 
         if (installResult.success) {
             updateAppSortList(userId, installResult.packageName, true)
+            // add Google Play services to this space automatically
+            if (blackBoxCore.isSupportGms && !blackBoxCore.isInstallGms(userId)) {
+                blackBoxCore.installGms(userId)
+            }
             resultLiveData.postValue(getString(R.string.install_success))
         } else {
             resultLiveData.postValue(getString(R.string.install_fail, installResult.msg))

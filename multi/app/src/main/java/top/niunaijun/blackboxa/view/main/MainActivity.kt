@@ -18,6 +18,7 @@ import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.databinding.ActivityMainBinding
 import top.niunaijun.blackboxa.util.Resolution
 import top.niunaijun.blackboxa.util.inflate
+import top.niunaijun.blackboxa.util.toast
 import top.niunaijun.blackboxa.view.apps.AppsFragment
 import top.niunaijun.blackboxa.view.base.LoadingActivity
 import top.niunaijun.blackboxa.view.fake.FakeManagerActivity
@@ -176,6 +177,10 @@ class MainActivity : LoadingActivity() {
                 startActivity(intent)
             }
 
+            R.id.main_google -> {
+                googleLogin(currentUser)
+            }
+
             R.id.fake_location -> {
 ///                toast("Still Developing")
                 val intent = Intent(this, FakeManagerActivity::class.java)
@@ -185,6 +190,23 @@ class MainActivity : LoadingActivity() {
         }
 
         return true
+    }
+
+    private fun googleLogin(userId: Int) {
+        val core = BlackBoxCore.get()
+        if (!core.isSupportGms) {
+            toast(R.string.google_missing)
+            return
+        }
+        toast(R.string.google_preparing)
+        Thread {
+            val result = core.installGms(userId)
+            val opened = result.success && core.launchApk("com.android.vending", userId)
+            runOnUiThread {
+                scanUser()
+                if (!opened) toast(R.string.google_failed)
+            }
+        }.start()
     }
 
     companion object {

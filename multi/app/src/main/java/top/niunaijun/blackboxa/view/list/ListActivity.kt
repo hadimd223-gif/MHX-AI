@@ -136,7 +136,7 @@ class ListActivity : BaseActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId == R.id.list_choose) {
-            openDocumentedResult.launch("application/vnd.android.package-archive")
+            openDocumentedResult.launch("*/*")
         }
         return true
     }
