@@ -177,6 +177,10 @@ class MainActivity : LoadingActivity() {
                 startActivity(intent)
             }
 
+            R.id.main_files -> {
+                top.niunaijun.blackboxa.util.SpaceFiles.open(this, currentUser)
+            }
+
             R.id.main_crash -> {
                 top.niunaijun.blackboxa.util.CrashReport.share(this)
             }

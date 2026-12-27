@@ -33,7 +33,7 @@ public class NativeCore {
         new File("");
         System.loadLibrary("blackbox");
         ShadowHook.init(new ShadowHook.ConfigBuilder()
-                .setMode(ShadowHook.Mode.SHARED)
+                .setMode(ShadowHook.Mode.UNIQUE)
                 .setDebuggable(false)
                 .build());
     }
