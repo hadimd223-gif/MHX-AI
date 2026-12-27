@@ -1,6 +1,11 @@
 package top.niunaijun.blackboxa.view.main
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.RippleDrawable
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -17,7 +22,7 @@ import top.niunaijun.blackboxa.R
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val SERVER = "https://CHANGE-ME.example.com"   // your server.py address
+private const val SERVER = "https://zkeftuyj7t.apps.bot-hosting.cloud"
 
 class LoginActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("mhx", Context.MODE_PRIVATE) }
@@ -27,32 +32,77 @@ class LoginActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.parseColor("#0A0620")
+        window.navigationBarColor = Color.parseColor("#04101F")
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+        fun space(top: Int, w: Int = -1, h: Int = -2) =
+            LinearLayout.LayoutParams(w, h).apply { topMargin = px(top); gravity = Gravity.CENTER_HORIZONTAL }
+
+        val page = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors("#1B0B45", "#07122B", "#04101F"))
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(64, 64, 64, 64)
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#102A48"), Color.parseColor("#060D17")))
+            setPadding(px(24), px(28), px(24), px(28))
         }
-        box.addView(ImageView(this).apply { setImageResource(R.drawable.mhx_logo); adjustViewBounds = true })
+
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.mhx_logo)
+            background = round(24, "#FF06101F")
+            clipToOutline = true
+            elevation = px(18).toFloat()
+        }
+        box.addView(logo, space(0, px(220), px(220)))
+        box.addView(TextView(this).apply {
+            text = "MHX MULTI APP"; textSize = 28f; gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD); letterSpacing = 0.08f; setTextColor(Color.WHITE)
+            setShadowLayer(px(14).toFloat(), 0f, 0f, Color.parseColor("#35C8FF"))
+        }, space(18))
+        box.addView(TextView(this).apply {
+            text = "PREMIUM ACCESS"; textSize = 12f; gravity = Gravity.CENTER
+            letterSpacing = 0.4f; setTextColor(Color.parseColor("#FFC857"))
+        }, space(2))
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(18), px(20), px(18), px(20))
+            background = round(26, "#22FFFFFF").apply { setStroke(px(1), Color.parseColor("#5535C8FF")) }
+        }
         input = EditText(this).apply {
-            hint = "Password"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            hint = "Enter password"; setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#8FA9C2"))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            gravity = Gravity.CENTER
+            setPadding(px(16), px(14), px(16), px(14))
+            background = round(16, "#AA050B18").apply { setStroke(px(1), Color.parseColor("#7C5CFF")) }
         }
-        box.addView(input, -1, -2)
-        box.addView(button("LOGIN", "#1D7FE0") { login(input.text.toString().trim()) }, -1, -2)
-        box.addView(button("GET FREE PASSWORD (24 HOURS)", "#E89A1C") {
+        card.addView(input, space(0))
+        card.addView(button("LOGIN", "#00C6FF", "#7C5CFF") { login(input.text.toString().trim()) }, space(16, -1, px(54)))
+        card.addView(button("GET FREE PASSWORD (24 HOURS)", "#FFB23E", "#FF4D7A") {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$SERVER/multikey?c=$device")))
-        }, -1, -2)
-        status = TextView(this).apply { setTextColor(Color.WHITE); gravity = Gravity.CENTER }
-        box.addView(status)
-        setContentView(ScrollView(this).apply { isFillViewport = true; addView(box) })
+        }, space(12, -1, px(54)))
+        status = TextView(this).apply { setTextColor(Color.parseColor("#FFD9A0")); gravity = Gravity.CENTER }
+        card.addView(status, space(14))
+        box.addView(card, space(24))
+
+        setContentView(ScrollView(this).apply { background = page; isFillViewport = true; addView(box) })
+        ObjectAnimator.ofFloat(logo, "translationY", 0f, -px(8).toFloat()).apply {
+            duration = 1800; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE; start()
+        }
         prefs.getString("key", null)?.let { login(it) }
     }
 
-    private fun button(label: String, color: String, action: () -> Unit) = Button(this).apply {
-        text = label; setTextColor(Color.WHITE)
-        background = GradientDrawable().apply { setColor(Color.parseColor(color)); cornerRadius = 40f }
+    private fun colors(vararg c: String) = c.map { Color.parseColor(it) }.toIntArray()
+
+    private fun round(radius: Int, color: String) = GradientDrawable().apply {
+        setColor(Color.parseColor(color)); cornerRadius = radius * resources.displayMetrics.density
+    }
+
+    private fun button(label: String, from: String, to: String, action: () -> Unit) = Button(this).apply {
+        text = label; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD)
+        background = RippleDrawable(ColorStateList.valueOf(Color.parseColor("#66FFFFFF")),
+            GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors(from, to)).apply {
+                cornerRadius = 18 * resources.displayMetrics.density
+            }, null)
         setOnClickListener { action() }
     }
 

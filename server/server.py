@@ -2615,7 +2615,7 @@ def ver_code(v):
 
 
 APP_IDS = ("ai", "glory", "keyboard", "voice", "panel", "multi")
-APP_PKG = {"ai": "com.mhx.ai", "glory": "com.mhx.glory", "keyboard": "com.mhx.keyboard", "voice": "com.mhx.voice", "panel": "com.mhx.panel", "multi": "top.niunaijun.blackboxa64"}
+APP_PKG = {"ai": "com.mhx.ai", "glory": "com.mhx.glory", "keyboard": "com.mhx.keyboard", "voice": "com.mhx.voice", "panel": "com.mhx.panel", "multi": "com.mhx.multi"}
 APP_NAMES = {"ai": "MHX AI", "glory": "Guild Gloryboard (GLORY BOT)", "keyboard": "MHX Keyboard", "voice": "M H X VOICE", "panel": "MHX PANEL", "multi": "MHX MULTI APP"}
 # name of the GitHub Actions artifact that holds each app's APK (see .github/workflows/android.yml)
 APP_ARTIFACT = {"ai": "mhx-ai", "glory": "glory", "keyboard": "keyboard", "voice": "voice", "panel": "panel", "multi": "multi"}
