@@ -271,12 +271,44 @@ object PolicyHelper {
         if (built == null) { out("FAIL no AudioPolicy configuration worked on this phone"); return }
 
         var cur: Built? = built
+        // Player: keeps a small cushion (40 ms) so that late frames do not become audible gaps
+        Thread {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+            var dry = true
+            var werr = false
+            while (true) {
+                try {
+                    val frame = queue.poll(40, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    if (frame == null) { dry = true; continue }
+                    if (dry) {
+                        var waited = 0
+                        while (queue.size < 3 && waited++ < 15) Thread.sleep(4)
+                        dry = false
+                    }
+                    var done = 0
+                    var tries = 0
+                    while (done < frame.size && tries++ < 100) {
+                        val w = synchronized(trackLock) { cur?.track?.write(frame, done, frame.size - done, AudioTrack.WRITE_NON_BLOCKING) ?: -1 }
+                        if (w < 0) {
+                            if (cur != null && !werr) { werr = true; out("LOG track.write error $w") }
+                            break
+                        }
+                        done += w
+                        if (done < frame.size) Thread.sleep(3)
+                    }
+                } catch (t: Throwable) { dry = true }
+            }
+        }.apply { isDaemon = true }.start()
+
         fun release() {
             stopLive()
+            queue.clear()
             val b = cur ?: return
             cur = null
-            try { b.track.stop() } catch (_: Throwable) {}
-            try { b.track.release() } catch (_: Throwable) {}
+            synchronized(trackLock) {                       // never release while the player is writing
+                try { b.track.stop() } catch (_: Throwable) {}
+                try { b.track.release() } catch (_: Throwable) {}
+            }
             unregister(am, b.policy)
         }
         // "auto": the policy only exists while the app asks for it (voice playing) -> the normal mic works the rest of the time
@@ -287,8 +319,8 @@ object PolicyHelper {
         // stdin protocol, one tag byte each:  0 = a 20 ms PCM frame follows | 1 = activate policy | 2 = deactivate policy
         val buf = ByteArray(rate / 100 * ch * 2)
         val inp = System.`in`
-        var werr = false
-        var catching = false
+        val queue = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+        val trackLock = Any()
         try {
             while (true) {
                 val tag = inp.read()
@@ -303,21 +335,9 @@ object PolicyHelper {
                         }
                         val b = cur
                         // never queue up old speech: drop frames while a backlog is waiting, and never block on the track
-                        // normal jitter is kept (dropping it chops the voice); only a real backlog (> 150 ms) is skipped
-                        val waiting = inp.available()
-                        if (waiting > buf.size * 15) catching = true else if (waiting < buf.size * 4) catching = false
-                        if (b != null && !catching) {
-                            // wait briefly for room instead of throwing the rest of the frame away; never block for good
-                            var w = 0
-                            var done = 0
-                            var waited = 0
-                            while (done < buf.size && waited < 20) {
-                                w = b.track.write(buf, done, buf.size - done, AudioTrack.WRITE_NON_BLOCKING)
-                                if (w < 0) break
-                                done += w
-                                if (done < buf.size) { Thread.sleep(2); waited++ }
-                            }
-                            if (w < 0 && !werr) { werr = true; out("LOG track.write error $w") }
+                        if (b != null) {                              // hand over to the player thread, never wait here
+                            queue.offer(buf.copyOf())
+                            while (queue.size > 20) queue.poll()      // > 200 ms behind: forget the oldest
                         }
                     }
                     1 -> {

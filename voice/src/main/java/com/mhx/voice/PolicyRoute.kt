@@ -90,6 +90,7 @@ object PolicyRoute {
             var changer: VoiceChanger? = null
             var cur = preset
             try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
                 rec.startRecording()
                 while (live && proc === p) {
                     val n = rec.read(mic, 0, frames)

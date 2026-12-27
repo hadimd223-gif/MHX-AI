@@ -28,7 +28,7 @@ public final class VoiceChanger {
         this.rate = rate;
         this.preset = preset < 0 || preset > P.length ? 0 : preset;
         tMin = rate / 400; tMax = rate / 80; tUn = rate / 200;
-        delay = rate * 3 / 100;                              // 30 ms
+        delay = rate / 20;                                   // 50 ms: every grain has all its input, no cut edges
         period = tUn;
     }
 
@@ -78,9 +78,10 @@ public final class VoiceChanger {
                 if (o < emitted) continue;
                 double src = a + j * f;
                 long k = (long) Math.floor(src);
-                if (k < 0 || k + 1 >= written) continue;
+                if (k < 1 || k + 2 >= written) continue;
                 float fr = (float) (src - k);
-                float x = in[(int) (k & M)] * (1 - fr) + in[(int) ((k + 1) & M)] * fr;
+                float y0 = in[(int) ((k - 1) & M)], y1 = in[(int) (k & M)], y2 = in[(int) ((k + 1) & M)], y3 = in[(int) ((k + 2) & M)];
+                float x = y1 + 0.5f * fr * (y2 - y0 + fr * (2 * y0 - 5 * y1 + 4 * y2 - y3 + fr * (3 * (y1 - y2) + y3 - y0)));   // cubic: less hiss
                 float w = (float) (0.5 + 0.5 * Math.cos(Math.PI * j / half));
                 out[(int) (o & M)] += x * w;
                 wt[(int) (o & M)] += w;
@@ -118,9 +119,9 @@ public final class VoiceChanger {
         for (int i = 0; i < n; i++) e += (double) buf[i] * buf[i];
         double rms = Math.sqrt(e / n);
         double from = gain;
-        if (rms > 200) {
+        if (rms > 350) {                                     // do not pump up room hiss
             level += (rms - level) * (rms > level ? 0.3 : 0.04);
-            gain += (clamp(4500 / level, 0.4, 5) - gain) * 0.15;
+            gain += (clamp(4500 / level, 0.5, 2.5) - gain) * 0.15;
         }
         for (int i = 0; i < n; i++) {
             double v = buf[i] * (from + (gain - from) * i / n);
