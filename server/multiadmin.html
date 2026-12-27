@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MHX MULTI APP</title>
+<style>body{background:#0b1626;color:#eaf6ff;font:15px system-ui;max-width:640px;margin:auto;padding:16px}input,select,button{font:inherit;padding:10px;margin:4px 0;border-radius:10px;border:1px solid #24466b;background:#102238;color:#fff}button{background:#1d7fe0}div.r{border-bottom:1px solid #24466b;padding:8px 0;word-break:break-all}</style>
+<h2>MHX MULTI APP</h2><input id="p" type="password" placeholder="Admin password"><button onclick="go()">Open</button>
+<h3 id="n"></h3><select id="t"><option value="user">User password</option><option value="public">Public password</option><option value="admin">Admin password</option></select>
+<select id="d"><option>1</option><option>3</option><option>7</option><option>15</option><option>30</option></select> days
+<input id="k" placeholder="Custom password (optional)"><button onclick="go({act:'new',type:t.value,days:+d.value,key:k.value})">Create</button>
+<h3>Shortener API link</h3><input id="l" style="width:100%"><button onclick="go({act:'link',link:l.value})">Save</button><small id="dn"></small>
+<h3>Passwords</h3><div id="ks"></div><h3>Users</h3><div id="us"></div>
+<script>
+function row(box,text,label,body){const r=document.createElement('div'),b=document.createElement('button');r.className='r';r.textContent=text+' ';b.textContent=label;b.onclick=()=>go(body);r.append(b);box.append(r)}
+async function go(body){const r=await fetch('/api/admin/multi',{method:'POST',headers:{'Content-Type':'application/json','X-Admin':p.value},body:JSON.stringify(body||{})});const j=await r.json();if(!r.ok)return alert(j.error);
+n.textContent='Users: '+Object.keys(j.users).length+' | Active free keys: '+j.free;l.value=j.link;dn.textContent=' Done URL: '+j.done;ks.textContent=us.textContent='';
+for(const[key,v]of Object.entries(j.keys))row(ks,key+' | '+v.type+' | '+(v.days||'∞')+' days','Delete',{act:'del',key});
+for(const[id,u]of Object.entries(j.users))row(us,u.name+' | '+u.type+' | '+new Date(u.seen*1000).toLocaleString(),u.banned?'Unban':'Ban',{act:'ban',device:id})}
+</script>
